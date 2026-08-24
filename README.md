@@ -1,15 +1,23 @@
-# Joom Pulse
+# IAnalytic
 
-**Quanto custa importar o que já vende no Mercado Livre.**
+**Busca de produto para importar: o que já vende no Mercado Livre e quanto
+custa comprar lá fora.**
 
-Você dá uma foto ou uma palavra. O painel mostra, lado a lado, por quanto o
-produto vende no Mercado Livre e quanto custa importar o mesmo item pela
-JoomPro, com o nome do fornecedor, a quantidade mínima do pedido e a margem
-que sobra.
+Você dá uma palavra ou uma foto. O IAnalytic entra nas suas contas e procura o
+produto em três lugares: a Joom Pulse diz o quanto se vende daquilo no Mercado
+Livre, a JoomPro diz por quanto dá para importar o mesmo item, com fornecedor e
+pedido mínimo, e a API do Mercado Livre diz quem já vende, por qual preço e
+quantas visitas o anúncio recebe por dia.
 
-Na tela o painel se chama **IAnalytic**. Joom Pulse e JoomPro são serviços da
-Joom: é de lá que vêm, respectivamente, a demanda do Mercado Livre e o custo
-de importação.
+O painel põe os três números lado a lado e desconta comissão, frete e imposto
+do preço de venda. O que sobra é a margem. É ela que responde se vale a pena
+importar, e é o número que costuma faltar na hora de decidir.
+
+As contas são suas e o programa roda na sua máquina. Nada do que ele mede sai
+daqui.
+
+Joom Pulse e JoomPro são serviços da Joom, não são nossos. O nome antigo deste
+programa era Joom Pulse, e o pacote e a licença ainda saem assim.
 
 ---
 
