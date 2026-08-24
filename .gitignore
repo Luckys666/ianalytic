@@ -1,0 +1,77 @@
+# ============================================================
+#  O que NUNCA entra no repositório
+#
+#  A regra estrutural do projeto: TODO arquivo que a esteira gera nasce dentro
+#  de dados/, e dados/ inteiro é ignorado. Isso troca uma regra que as pessoas
+#  precisam lembrar ("não commite a saída da esteira") por uma que o git aplica
+#  sozinho. Se você criou um arquivo gerado fora de dados/, o lugar está errado
+#  — veja a seção "Onde cada arquivo nasce" no CLAUDE.md.
+# ============================================================
+
+# dependências
+node_modules/
+
+# ─────────── SEGREDOS — sessões logadas. NUNCA versionar, NUNCA imprimir no chat.
+scripts/sessao.json
+scripts/sessao-pulse.json
+scripts/pool-sessoes.json
+
+# ─────────── o painel montado da SUA busca
+# data.js é gerado por scripts/montar-data.js e carrega o que a busca mediu:
+# produtos do Mercado Livre, fornecedores da JoomPro, preço de custo por
+# variante. A LICENSE (condição 2) diz que esse dado pertence às fontes
+# originais e não pode ser redistribuído — então ele não entra no git.
+#
+# O que fica versionado é data.demo.js, com dado INVENTADO, para o painel abrir
+# funcionando antes da primeira busca. O server.js entrega o demo quando não há
+# data.js em disco.
+data.js
+
+# ─────────── as regras da SUA máquina
+# config/regras.json é a zona livre de quem opera: a aba Regras do painel
+# escreve nele, e o cliente edita à mão. Ele já esteve versionado, e o preço
+# apareceu: `minVisitasDia` foi baixado de 10 para 5 numa sessão de 12/08 pela
+# aba Regras, o arquivo entrou num commit junto com outra coisa, e o corte
+# de UMA máquina virou o corte de todo mundo que baixou v1.0.0, v1.1.0 e
+# v1.1.1 — sem ninguém decidir isso.
+#
+# O que fica versionado é config/regras.padrao.json, que é o padrão do
+# framework e o que o pacote leva. Mesmo desenho do data.js logo acima: o
+# arquivo de quem roda fica de fora, o de referência fica dentro.
+config/regras.json
+
+# ─────────── tudo que a esteira gera
+# (fila, resultados, calculado, detalhes, pedidos, pre-analise, relatorio-final,
+#  o log do rodízio de parceria e o banco de buscas do cliente)
+dados/*
+!dados/.gitkeep
+
+# ─────────── perfis, caches e temporários de navegador
+# _browser_profile/ é o perfil PADRÃO do projeto (ver nucleo/perfil.js): guarda
+# a sessão logada da JoomPro e por isso nunca entra no git — é credencial, como
+# o scripts/sessao.json que sai dele.
+_browser_profile/
+_browser_profile_*/
+.busca/
+.playwright-mcp/
+.visao-tmp/
+.ficha-tmp/
+
+# ─────────── imagens geradas pela conferência (reproduzíveis)
+alvos/
+contato/
+conferencia/
+conferencia-*.png
+*-ferramentas/
+
+# ─────────── configuração das ferramentas de agente (é de quem roda, não do projeto)
+# .claude/skills/ e .claude/agents/ SÃO do projeto e ficam versionados; o que a
+# ferramenta grava sozinha na máquina de quem roda, não.
+.claude-flow/
+.claude/proven-config.json
+.claude/.proven-config-version
+.claude/settings.local.json
+
+# ─────────── sistema
+.DS_Store
+Thumbs.db

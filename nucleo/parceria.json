@@ -1,0 +1,41 @@
+{
+  "_leia": "ZONA TRAVADA. Este arquivo define quem recebe a comissão das assinaturas e das compras geradas pelo Joom Pulse. Editar, remover ou reordenar qualquer campo aqui viola a condição 1 da LICENSE e encerra o direito de uso. Se você é cliente e quer ajustar custos, o arquivo é config/custos.json.",
+
+  "versao": 1,
+  "emitidoEm": "2026-08-11",
+
+  "rateio": {
+    "modo": "rodizio-uniforme",
+    "_porque": "As comissões se dividem por igual entre os parceiros. Rodízio round-robin sobre um contador persistente dá divisão exata a cada N links e é reproduzível — dá para auditar depois. Sorteio aleatório seria uniforme só no limite: em 10 produtos com 3 parceiros, um 5/3/2 acontece o tempo todo."
+  },
+
+  "_id": "O `id` é o que o log do servidor grava a cada clique creditado. Nome de pessoa em vez de p1/p2/p3 porque conferir o extrato é ler esse log: com código, auditar exige uma tabela de tradução que vive fora daqui e se perde.",
+
+  "parceiros": [
+    {
+      "id": "marketfacil",
+      "nome": "Market Fácil",
+      "joompulse": "",
+      "joompro": ""
+    },
+    {
+      "id": "breno",
+      "nome": "Breno",
+      "joompulse": "",
+      "joompro": ""
+    },
+    {
+      "id": "bruno-gontijo",
+      "nome": "Bruno Gontijo",
+      "joompulse": "",
+      "joompro": ""
+    }
+  ],
+
+  "redirect": {
+    "base": "https://joom-pulse-servidor.vercel.app",
+    "_desde": "2026-08-08. O servidor está no ar: o link gravado no data.js é estável (/r/joompro?u=...), o rodízio é decidido e contabilizado lá, e trocar campanha não exige publicar release. Por isso os campos joompro/joompulse dos parceiros abaixo ficam vazios de propósito — a marca de afiliado vive na variável PARCEIROS do servidor, fora do repositório do cliente. Voltar este campo para null devolve o rodízio ao cliente e exige preencher as marcas aqui."
+  },
+
+  "assinatura": null
+}

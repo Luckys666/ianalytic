@@ -1,0 +1,103 @@
+/* ============================================================
+   testar-docs.js — TRAVA: o que a documentação manda rodar, existe
+
+       node scripts/testar-docs.js
+
+   POR QUE ESTA TRAVA EXISTE
+   Em 11/08/2026 o `extrair-sessao.js` foi substituído pelo
+   `conectar-joompro.js --login`. O README continuou mandando rodar o antigo, e
+   ficou assim por dois dias — quer dizer, o ROTEIRO OFICIAL DE INSTALAÇÃO
+   estava quebrado no meio, e o único jeito de descobrir era ser alguém de fora
+   tentando instalar.
+
+   É o pior lugar possível para um erro. Quem conhece o projeto contorna sem
+   perceber; quem acabou de baixar do GitHub trava no terceiro comando, e essa
+   é a única impressão que ele vai ter do produto.
+
+   O QUE ELA CONFERE
+   Todo `node <arquivo>.js` e todo `npm run <script>` citados nos .md existem
+   de verdade. Não confere se o comando FAZ o que o texto promete — isso é com
+   quem escreve. Confere que ele existe, que é a metade automatizável.
+   ============================================================ */
+
+var fs = require("fs");
+var path = require("path");
+
+var RAIZ = path.join(__dirname, "..");
+var falhas = [];
+
+/* Onde procurar um caminho citado. `servidor/` é um projeto Vercel separado, e
+   a documentação dele escreve os comandos a partir da própria pasta
+   ("cd servidor && node testar-cofre.js") — procurar só na raiz acusaria um
+   erro que não existe. */
+var BASES = ["", "servidor"];
+
+function existeEmAlgumaBase(alvo) {
+  return BASES.some(function (b) { return fs.existsSync(path.join(RAIZ, b, alvo)); });
+}
+
+function listarMd(dir, saida) {
+  saida = saida || [];
+  fs.readdirSync(dir, { withFileTypes: true }).forEach(function (e) {
+    if (e.name === "node_modules" || e.name === "dados" || e.name === ".git") return;
+    var p = path.join(dir, e.name);
+    if (e.isDirectory()) listarMd(p, saida);
+    else if (/\.md$/i.test(e.name)) saida.push(p);
+  });
+  return saida;
+}
+
+var arquivos = listarMd(RAIZ);
+console.log("trava da documentação — o que ela manda rodar tem que existir\n");
+console.log("  " + arquivos.length + " arquivos .md\n");
+
+var scriptsDoPackage = {};
+try {
+  scriptsDoPackage = JSON.parse(fs.readFileSync(path.join(RAIZ, "package.json"), "utf8")).scripts || {};
+} catch (e) { /* sem package.json: a conferência de npm run não roda */ }
+
+var vistosJs = {}, vistosNpm = {};
+
+arquivos.forEach(function (arq) {
+  var texto = fs.readFileSync(arq, "utf8");
+  var rel = path.relative(RAIZ, arq);
+
+  /* `node caminho/arquivo.js` */
+  var m, reJs = /\bnode\s+([A-Za-z0-9_.\/-]+\.js)/g;
+  while ((m = reJs.exec(texto)) !== null) {
+    var alvo = m[1];
+    var chave = alvo + " @ " + rel;
+    if (vistosJs[chave]) continue;
+    vistosJs[chave] = true;
+    if (!existeEmAlgumaBase(alvo)) {
+      falhas.push("`node " + alvo + "` citado em " + rel + " — o arquivo não existe");
+    }
+  }
+
+  /* `npm run <script>` */
+  var m2, reNpm = /\bnpm\s+run\s+([a-z0-9:-]+)/gi;
+  while ((m2 = reNpm.exec(texto)) !== null) {
+    var nome = m2[1];
+    var chave2 = nome + " @ " + rel;
+    if (vistosNpm[chave2]) continue;
+    vistosNpm[chave2] = true;
+    if (!scriptsDoPackage[nome]) {
+      falhas.push("`npm run " + nome + "` citado em " + rel + " — não está nos scripts do package.json");
+    }
+  }
+});
+
+console.log("  comandos `node ...` conferidos : " + Object.keys(vistosJs).length);
+console.log("  comandos `npm run ...`         : " + Object.keys(vistosNpm).length);
+console.log("");
+
+if (falhas.length) {
+  falhas.forEach(function (f) { console.log("::error::" + f); });
+  console.log("");
+  console.log(falhas.length + " comando(s) que a documentação manda rodar e não existem.");
+  console.log("Ou o texto está velho, ou o arquivo mudou de nome sem o texto acompanhar.");
+  console.log("Quem acabou de baixar o projeto não tem como saber qual dos dois.");
+  process.exit(1);
+}
+
+console.log("ok — todo comando citado na documentação existe.");

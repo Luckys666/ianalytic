@@ -1,0 +1,72 @@
+{
+  "_nota": "Limiares da pré-análise de anúncios (etapa modular). As regras por extenso vivem em docs/regras/pre-analise.md — mudou aqui, muda lá. Quem lê este arquivo: scripts/pre-analise.js.",
+  "demanda": {
+    "visitasDiaVendeTodoDia": 100,
+    "avaliacoesMesAtivo": 3,
+    "notaBoa": 4.5,
+    "notaMinima": 4.0
+  },
+  "pulse": {
+    "_nota": "Anéis 0-100 da Etapa 1 (desenho das 3 etapas). O Pulse Index é a média ponderada dos anéis medidos (pulse.pesos; anel sem medição sai da conta e os pesos renormalizam). Sem nenhum anel medido, cai no potencial ajustado.",
+    "visitasDiaNota100": 10,
+    "avaliacoesMesNota70": 10,
+    "pesos": {
+      "_nota": "Ordem de importância padrão — ajuste se o seu nicho pesa diferente: visitas > avaliações > vendedores > dominância (competicao) > sazonalidade > palavras-chave.",
+      "visitas": 0.3,
+      "avaliacoes": 0.25,
+      "vendedores": 0.18,
+      "competicao": 0.12,
+      "sazonalidade": 0.1,
+      "palavras": 0.05
+    }
+  },
+  "titulo": {
+    "maxChars": 60,
+    "bomAproveitamento": 45,
+    "palavrasProibidas": [
+      "promocao", "promoção", "oferta", "imperdivel", "imperdível",
+      "frete gratis", "frete grátis", "barato", "liquidacao", "liquidação",
+      "melhor preco", "melhor preço", "aproveite", "envio imediato", "top", "premium"
+    ]
+  },
+  "ficha": {
+    "camposQueViramBusca": ["BRAND", "MODEL", "MANUFACTURER", "LINE", "GTIN", "MPN"],
+    "nomesQueViramBusca": ["marca", "modelo", "fabricante", "linha", "gtin", "ean", "mpn", "codigo universal de produto", "modelo detalhado"],
+    "completudeBoa": 0.6
+  },
+  "descricao": {
+    "minChars": 300
+  },
+  "vocabulario": {
+    "maxTrends": 30,
+    "maxSugestoesPorSeed": 10,
+    "maxSeedsAutosuggest": 6,
+    "pesoTrends": 3,
+    "pesoSugestao": 2,
+    "topFaltantesNoRelatorio": 12
+  },
+  "estimativas": {
+    "conversaoMinPct": 0.5,
+    "conversaoMaxPct": 15,
+    "lideresParaMedir": 8
+  },
+  "pesosPotencial": {
+    "demanda": 0.55,
+    "oportunidade": 0.45,
+    "qualidade": 0
+  },
+  "potencialAjustado": {
+    "fatorCategoriaMax": 0.15,
+    "confiancaPorVeredito": {
+      "consistente": 1,
+      "inflada": 0.9,
+      "trafegoFraco": 0.95,
+      "naoSustenta": 0.8,
+      "semDado": 1
+    }
+  },
+  "veredito": {
+    "forte": 70,
+    "valeOlhar": 45
+  }
+}

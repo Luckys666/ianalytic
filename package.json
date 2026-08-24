@@ -1,0 +1,24 @@
+{
+  "name": "joom-pulse",
+  "version": "1.1.1",
+  "description": "Quanto custa importar o que já vende no Mercado Livre — painel que cruza preço de venda no ML com custo de importação na JoomPro.",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "instalar": "node instalar.js",
+    "conferir": "node instalar.js --conferir",
+    "buscar": "node scripts/buscar.js",
+    "entrar": "node scripts/conectar-joompro.js --login",
+    "testar": "node scripts/testar-calculo.js && node scripts/testar-links.js && node scripts/testar-regras.js && node scripts/testar-funcao.js && node scripts/testar-kit.js && node scripts/testar-base.js && node scripts/testar-banco.js && node scripts/testar-pedido.js && node scripts/testar-lote.js && node scripts/testar-foto.js && node scripts/testar-trava.js && node scripts/testar-visao.js && node scripts/testar-conferencia.js && node scripts/testar-navegador.js && node scripts/testar-instalacao.js && node scripts/testar-servidor.js && node scripts/testar-comando-da-tela.js && node scripts/testar-docs.js && node scripts/testar-distribuicao.js && node scripts/testar-links-do-pacote.js",
+    "demo": "node scripts/montar-demo.js",
+    "conferir-parceria": "node scripts/conferir-parceria.js",
+    "postinstall": "node instalar.js --pos-npm"
+  },
+  "dependencies": {
+    "playwright-core": "^1.61.1"
+  }
+}

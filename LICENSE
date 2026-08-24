@@ -1,0 +1,61 @@
+JOOM PULSE — LICENÇA DE USO
+Versão 3, 16 de agosto de 2026
+SPDX-License-Identifier: LicenseRef-JoomPulse-3.0
+
+Copyright (c) 2026 Lucas Sertori
+
+Este software é gratuito. Fica concedida, sem custo, a qualquer pessoa que
+obtenha uma cópia deste software e dos arquivos que o acompanham, permissão para
+usar, copiar, modificar e distribuir o software, sujeita às três condições
+abaixo.
+
+Não é uma licença de código aberto: as condições 1 e 3 restringem o que se pode
+fazer com as cópias.
+
+
+1. OS LINKS DE INDICAÇÃO FICAM
+
+Os links de saída para a JoomPro e para a Joom Pulse creditam o parceiro que
+entregou esta cópia. Eles não podem ser alterados, removidos, contornados ou
+desabilitados — o que inclui os arquivos nucleo/parceria.json e nucleo/links.js,
+e qualquer alteração que faça um link de saída deixar de creditar o parceiro
+correspondente.
+
+É por causa desta condição que o software é gratuito: a indicação é o que o
+sustenta. Removê-la é ficar com o produto e tirar o que paga por ele.
+
+
+2. OS DADOS NÃO VIAJAM JUNTO
+
+Preços, fornecedores e métricas de mercado pertencem às suas fontes originais e
+chegam até você pela sua própria conta. Esta licença não concede direito de
+redistribuí-los: o que se compartilha é o programa, nunca o resultado das
+buscas. O acesso às fontes é sempre pela sua conta e em ritmo de uso humano.
+
+O que o software gera na sua máquina é seu e fica com você — nada é enviado ao
+titular desta licença.
+
+
+3. O CRÉDITO E A CONTA CONTINUAM SENDO OS MESMOS
+
+Este aviso de copyright e esta licença devem acompanhar todas as cópias. O
+software não pode ser vendido nem apresentado como produto próprio. Cobrar pelo
+seu trabalho — implantação, treinamento, consultoria, operar a busca para um
+cliente — é permitido e esperado; o que não se cobra é o software.
+
+Alterada a fórmula de nucleo/calculo-ml.js, o resultado deixa de sair com a
+marca Joom Pulse: um relatório com a conta trocada não circula como se fosse
+nosso.
+
+
+Descumprir qualquer uma das três condições encerra imediatamente o direito de
+uso concedido por esta licença, sem necessidade de aviso.
+
+
+O SOFTWARE É FORNECIDO "COMO ESTÁ", SEM GARANTIA DE QUALQUER TIPO, EXPRESSA OU
+IMPLÍCITA, INCLUINDO MAS NÃO SE LIMITANDO ÀS GARANTIAS DE COMERCIALIZAÇÃO,
+ADEQUAÇÃO A UMA FINALIDADE ESPECÍFICA E NÃO VIOLAÇÃO. AS MARGENS, CUSTOS E
+ESTIMATIVAS QUE ELE APRESENTA SÃO CALCULADOS A PARTIR DE DADOS DE TERCEIROS E
+SERVEM PARA APOIAR A DECISÃO, NÃO PARA SUBSTITUÍ-LA — A DECISÃO DE IMPORTAR É DE
+QUEM COMPRA. EM NENHUMA HIPÓTESE O TITULAR DESTA LICENÇA RESPONDERÁ POR QUALQUER
+RECLAMAÇÃO, DANO OU PREJUÍZO DECORRENTE DO USO DESTE SOFTWARE.

@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IAnalytic — quanto custa importar o que já vende</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<main>
+
+  <!-- ─────────────  TOPO  ─────────────
+       Eram duas faixas empilhadas — a marca com o título, e embaixo o convite
+       para criar a conta. Juntas ocupavam a primeira dobra inteira e empurravam
+       a busca, que é o produto, para fora da tela. Agora dividem a MESMA
+       largura: o que o painel faz à esquerda, o que ele precisa à direita.
+
+       O href do convite aponta para o próprio servidor, nunca para o domínio da
+       Joom: quem monta a URL final é o nucleo/links.js, do lado do Node. Assim o
+       front não carrega link de parceria nenhum e a trava de CI vale para ele. -->
+  <header class="topo">
+    <div class="topo__say">
+      <!-- A marca era uma nuvem de pontos 3D amostrada de uma imagem que nunca
+           foi versionada. Agora é texto: o "IA" na cor da marca porque é a
+           leitura do nome, e o ponto guarda a batida do índice. -->
+      <p class="marca"><span class="marca__nome"><span class="marca__ia">IA</span>nalytic</span></p>
+      <h1 class="hero__title">Descubra o que vale a pena importar</h1>
+      <p class="hero__lead">
+        A partir de uma foto ou do nome do produto, cruzamos os preços e a demanda
+        reais no Mercado Livre com o custo de importação na JoomPro e mostramos a
+        margem de contribuição de cada oportunidade.
+      </p>
+    </div>
+
+    <aside class="assine" aria-labelledby="assine-h">
+      <h2 id="assine-h" class="assine__titulo">Roda com a sua conta Joom</h2>
+      <p class="assine__lead">
+        Gratuito. A demanda chega pelo MCP da Joom Pulse e o custo, da sua
+        sessão na JoomPro — sem as duas, a busca não tem de onde tirar número.
+        Criar a conta por aqui é o que mantém o projeto de pé, sem custo a mais
+        para você.
+      </p>
+      <a class="btn btn--go assine__cta" href="/ir/assinatura" target="_blank" rel="noopener">
+        <span class="btn__dot" aria-hidden="true"></span>
+        Criar minha conta Joom Pulse
+      </a>
+    </aside>
+  </header>
+
+  <p class="semparceria" id="semparceria" hidden role="status"></p>
+
+  <!-- ─────────────  NAVEGAÇÃO  ─────────────
+       Seis assuntos que não se misturam: buscar é a operação; pesquisa é o
+       mercado antes do custo; histórico é o que já rodou; conexões é o dado
+       estar chegando; memória é quanto sai de cada venda; regras é o que você
+       aceita. Estavam todos empilhados numa página só, e o mais usado (buscar)
+       ficava do lado do menos usado. -->
+  <nav class="nav" aria-label="Seções do painel">
+    <button class="nav__aba is-ativa" data-aba="buscar"   aria-current="page">Buscar</button>
+    <button class="nav__aba" data-aba="pesquisa">Pesquisa</button>
+    <button class="nav__aba" data-aba="historico">Histórico</button>
+    <button class="nav__aba" data-aba="conexoes">Conexões</button>
+    <button class="nav__aba" data-aba="memoria">Memória de custos</button>
+    <button class="nav__aba" data-aba="regras">Regras da busca</button>
+  </nav>
+
+  <!-- ─────────────  COMPOSITOR DA BUSCA  ───────────── -->
+  <section class="composer" data-aba="buscar" aria-labelledby="composer-h">
+    <h2 id="composer-h" class="section__title">Como você quer procurar</h2>
+
+    <!-- Aviso de pré-voo: a busca depende de três conexões, e as três podiam
+         estar caídas sem que nada aparecesse AQUI — o estado delas vivia numa
+         aba só, longe de quem ia buscar. Quem não soubesse disso clicava em
+         "Procurar", esperava, e não recebia nada nem explicação. -->
+    <div class="prevoo" id="prevoo" hidden role="status"></div>
+
+    <form id="search-form" class="form">
+      <div class="field">
+        <label class="field__label" for="kw">Palavra-chave</label>
+        <input class="field__input" id="kw" name="kw" type="text"
+               placeholder="fone de ouvido bluetooth" autocomplete="off">
+      </div>
+
+      <div class="ou-divisor" aria-hidden="true"><span>ou</span></div>
+
+      <!-- ── área de arquivos ── -->
+      <div class="field">
+        <div class="field__labelrow">
+          <label class="field__label" for="file-input">Foto do Produto</label>
+          <button type="button" class="linkbtn" id="clear-files" hidden>Remover todas</button>
+        </div>
+
+        <div class="drop" id="drop" tabindex="0" role="button">
+          <input id="file-input" class="drop__input" type="file"
+                 accept="image/*" multiple>
+          <div class="drop__inner">
+            <svg class="drop__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" stroke="currentColor"
+                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M3.5 15v3a2.5 2.5 0 0 0 2.5 2.5h12a2.5 2.5 0 0 0 2.5-2.5v-3"
+                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <p class="drop__text"><strong>Arraste as fotos aqui</strong> ou clique para escolher</p>
+            <p class="drop__sub">JPG, PNG ou WEBP · até 8&nbsp;MB cada</p>
+          </div>
+        </div>
+
+        <ul class="shots" id="shots" aria-live="polite"></ul>
+      </div>
+
+      <div class="form__foot">
+        <button type="submit" class="btn btn--go" id="go">
+          <span class="btn__dot" aria-hidden="true"></span>
+          Procurar produto
+        </button>
+        <button type="button" class="btn btn--ghost" id="reset">Limpar tudo</button>
+        <p class="form__msg" id="form-msg" role="status" aria-live="polite"></p>
+      </div>
+      <!-- caminho de volta depois do "Limpar tudo": a busca sai da tela mas
+           continua inteira na base, e sem isto não há como saber disso -->
+      <p class="form__voltar" id="busca-dispensada" hidden></p>
+    </form>
+  </section>
+
+  <!-- ─────────────  ANDAMENTO  ───────────── -->
+  <section class="andamento" id="andamento" data-aba="buscar" hidden aria-labelledby="andamento-h">
+    <div class="andamento__topo">
+      <h2 id="andamento-h" class="section__title">Andamento da busca</h2>
+      <p class="andamento__pct num" id="andamento-pct">0%</p>
+    </div>
+
+    <div class="barra">
+      <div class="barra__fill" id="barra-fill"></div>
+    </div>
+
+    <!-- Uma barra parada é indistinguível de uma barra lenta, e a esteira leva
+         minutos de verdade. Sem esta linha, o pedido que nunca foi iniciado
+         ficava em 9% para sempre, calado — o pior estado possível: o painel
+         parecia estar trabalhando. -->
+    <p class="andamento__alerta" id="andamento-alerta" hidden role="status"></p>
+
+    <!-- escritórios pixel (JoomPulse + JoomPro) trabalhando em tempo real -->
+    <div class="pixel-cena" id="pixel-cena" aria-label="Escritórios JoomPulse e JoomPro trabalhando"></div>
+  </section>
+
+  <!-- ─────────────  CONEXÕES  ─────────────
+       "Por que o painel está sem demanda?" quase sempre é uma conexão caída, e
+       a resposta só existia no log de um script. Aqui ela fica na tela, com o
+       comando que resolve cada caso.
+
+       Virou aba própria em 19/08: estava dentro de "Memória de custos", que é
+       sobre quanto sai de cada venda — assunto diferente de o dado estar
+       chegando. Quem vinha consertar um token caído passava pela conta. -->
+  <section class="conexoes" data-aba="conexoes" aria-labelledby="conex-h">
+    <div class="results__head">
+      <h2 id="conex-h" class="section__title">Conexões</h2>
+      <p class="results__meta" id="conex-meta">verificando…</p>
+    </div>
+    <div class="conex__grade" id="conex-grade"></div>
+
+  </section>
+
+  <!-- ─────────────  MEMÓRIA DE CUSTOS  ───────────── -->
+  <section class="custos" data-aba="memoria" aria-labelledby="custos-h">
+    <h2 id="custos-h" class="section__title">Memória de custos</h2>
+
+    <form id="custos-form" class="custos__form">
+      <div class="custos__field">
+        <label class="field__label" for="custo-imposto">Impostos</label>
+        <div class="custos__inputwrap">
+          <input class="field__input custos__input num" id="custo-imposto" type="number"
+                 min="0" max="60" step="0.5" inputmode="decimal" value="7">
+          <span class="custos__suf">%</span>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn--ghost" id="custos-salvar">Salvar e recalcular</button>
+      <p class="form__msg" id="custos-msg" role="status" aria-live="polite"></p>
+
+      <!-- Fechado por padrão de propósito: imposto é o que muda de pessoa para
+           pessoa; o resto quase nunca muda, e deixar tudo aberto faria a
+           decisão parecer mais complicada do que é. -->
+      <details class="avancado">
+        <summary class="avancado__resumo">Configurações avançadas</summary>
+
+        <div class="avancado__grade">
+          <div class="custos__field">
+            <label class="field__label" for="custo-comissao">Comissão do Mercado Livre</label>
+            <div class="custos__inputwrap">
+              <input class="field__input custos__input num" id="custo-comissao" type="number"
+                     min="0" max="40" step="0.5" inputmode="decimal">
+              <span class="custos__suf">%</span>
+            </div>
+            <p class="avancado__nota">Clássico fica perto de 11%, Premium de 16,5%. Confira no seu anúncio.</p>
+            <!-- quanto este campo REALMENTE decide na busca que está na tela:
+                 desde que a comissão passou a ser medida por anúncio, ele é
+                 fallback para quem não teve medição — e a tela não dizia isso -->
+            <p class="avancado__nota avancado__nota--previa" id="custo-comissao-alcance"></p>
+          </div>
+
+          <!-- Custo operacional e TACoS saíram da tela: a margem do painel é de
+               CONTRIBUIÇÃO, e contribuição não desconta custo fixo nem verba de
+               anúncio. Um campo que não muda o número exibido só faz duvidar do
+               número. Os dois seguem no calculo-ml.js, onde entram na margem de
+               LUCRO e no custo-teto. -->
+
+          <div class="custos__field">
+            <label class="field__label" for="custo-peso">Peso padrão do pacote</label>
+            <div class="custos__inputwrap">
+              <input class="field__input custos__input num" id="custo-peso" type="number"
+                     min="0" max="30" step="0.05" inputmode="decimal">
+              <span class="custos__suf">kg</span>
+            </div>
+            <p class="avancado__nota">O frete do ML muda por faixa de peso — peso errado aprova produto que não fecha. Vale para quem não tem peso próprio.</p>
+          </div>
+
+          <div class="custos__field">
+            <label class="field__label" for="custo-margem-min">Margem de lucro mínima</label>
+            <div class="custos__inputwrap">
+              <input class="field__input custos__input num" id="custo-margem-min" type="number"
+                     min="0" max="90" step="1" inputmode="decimal">
+              <span class="custos__suf">%</span>
+            </div>
+            <p class="avancado__nota">Usada no custo-teto: o máximo que dá para pagar no fornecedor e ainda fechar essa margem.</p>
+          </div>
+        </div>
+      </details>
+    </form>
+  </section>
+
+  <!-- ─────────────  HISTÓRICO  ─────────────
+       A base é do cliente e fica na máquina dele. O valor dela não é guardar,
+       é responder: "esse produto eu já olhei?", "essa palavra já medi?". Por
+       isso a seção mostra o acumulado, e não só a última busca. -->
+  <!-- ─────────────  PESQUISA (palavras)  ─────────────
+       O que vem ANTES do custo: quanto o mercado move, quantos disputam, que
+       ticket pratica. Clicar numa palavra filtra os produtos dela no Histórico
+       — é o elo que faz a pesquisa virar decisão em vez de tabela. -->
+  <section class="historico" data-aba="pesquisa" aria-labelledby="pesq-h">
+    <div class="results__head">
+      <h2 id="pesq-h" class="section__title">Pesquisa de palavras</h2>
+      <p class="results__meta" id="pesq-meta"></p>
+    </div>
+
+    <div class="hist__filtros">
+      <label class="hist__busca">
+        <span class="field__label">Filtrar</span>
+        <input class="field__input" id="pesq-filtro" type="search" placeholder="grumet, berloque, folheado…" autocomplete="off">
+      </label>
+      <div class="hist__chips" id="pesq-chips" role="group" aria-label="Filtrar por veredito">
+        <button class="hist__chip is-ativa" data-veredito="">todos</button>
+        <button class="hist__chip" data-veredito="testar">testar</button>
+        <button class="hist__chip" data-veredito="observar">observar</button>
+        <button class="hist__chip" data-veredito="descartar">descartar</button>
+      </div>
+    </div>
+
+    <div class="hist__painel" id="hist-palavras"></div>
+  </section>
+
+  <!-- ─────────────  HISTÓRICO (buscas e produtos)  ───────────── -->
+  <section class="historico" data-aba="historico" aria-labelledby="hist-h">
+    <div class="results__head">
+      <h2 id="hist-h" class="section__title">Histórico</h2>
+      <p class="results__meta" id="hist-meta"></p>
+    </div>
+
+    <div class="hist__abas" role="tablist" aria-label="O que mostrar do histórico">
+      <button class="hist__aba is-ativa" id="aba-produtos" role="tab" aria-selected="true" data-alvo="hist-produtos">Produtos</button>
+      <button class="hist__aba" id="aba-buscas" role="tab" aria-selected="false" data-alvo="hist-buscas">Buscas</button>
+    </div>
+
+    <p class="hist__filtroaviso" id="hist-filtroaviso" hidden></p>
+
+    <div class="hist__painel" id="hist-produtos" role="tabpanel"></div>
+    <div class="hist__painel is-oculto" id="hist-buscas" role="tabpanel"></div>
+
+    <!-- A conferência de um produto: a ficha e os ~35 candidatos que a busca
+         por imagem trouxe, com o veredito de cada um. Vem de /api/conferencia,
+         que lê dados/resultados/ direto — por isso continua acessível mesmo
+         quando o painel principal está sem busca montada. -->
+    <div class="conf" id="conf-painel" hidden></div>
+  </section>
+
+  <!-- ─────────────  REGRAS DA BUSCA  ─────────────
+       Separadas da memória de custos: custo é quanto sai de cada venda, regra é
+       o que você aceita. Baixar o corte de margem não muda a conta — muda quem
+       passa por ela, e a tela precisa deixar isso claro. -->
+  <section class="regras" data-aba="regras" aria-labelledby="regras-h">
+    <div class="results__head">
+      <h2 id="regras-h" class="section__title">Regras da busca</h2>
+      <p class="results__meta">Decidem o que vira card. Valem na próxima vez que a esteira montar o painel.</p>
+    </div>
+
+    <form id="regras-form" class="custos__form">
+      <div class="avancado__grade">
+        <div class="custos__field">
+          <label class="field__label" for="regra-contribuicao">Contribuição mínima</label>
+          <div class="custos__inputwrap">
+            <input class="field__input custos__input num" id="regra-contribuicao" type="number"
+                   min="0" max="95" step="1" inputmode="decimal">
+            <span class="custos__suf">%</span>
+          </div>
+          <p class="avancado__nota">Abaixo disso o produto não vira card — e entra no contador de “sem margem”, nunca some calado.</p>
+        </div>
+
+        <div class="custos__field">
+          <label class="field__label" for="regra-visitas">Demanda mínima</label>
+          <div class="custos__inputwrap">
+            <input class="field__input custos__input num" id="regra-visitas" type="number"
+                   min="0" max="10000" step="1" inputmode="decimal">
+            <span class="custos__suf">visitas/dia</span>
+          </div>
+          <p class="avancado__nota">Medida na API oficial do ML. Só é aplicada quando alguma visita foi medida: sem conta conectada, o corte não roda e o painel avisa.</p>
+          <!-- prévia calculada no cliente sobre a busca que está na tela: diz
+               quantos produtos entrariam com o número digitado, antes de gastar
+               uma esteira inteira para descobrir -->
+          <p class="avancado__nota avancado__nota--previa" id="regra-visitas-previa"></p>
+        </div>
+
+        <div class="custos__field">
+          <label class="field__label" for="regra-fornecedores">Fornecedores por card</label>
+          <div class="custos__inputwrap">
+            <input class="field__input custos__input num" id="regra-fornecedores" type="number"
+                   min="1" max="10" step="1" inputmode="numeric">
+            <span class="custos__suf">un.</span>
+          </div>
+          <p class="avancado__nota">O primeiro é o destaque, escolhido por identidade — nunca por preço. O mais barato costuma ser outro produto.</p>
+        </div>
+
+        <div class="custos__field">
+          <label class="field__label" for="regra-visao">Exigir visão aprovada</label>
+          <div class="custos__inputwrap">
+            <input id="regra-visao" type="checkbox">
+            <span class="custos__suf">só o mesmo produto</span>
+          </div>
+          <p class="avancado__nota">Só entra fornecedor que o refino de visão confirmou. Exige ter rodado com o refino ligado — sem isso ninguém foi julgado e o painel fica vazio.</p>
+        </div>
+
+        <div class="custos__field">
+          <label class="field__label" for="regra-visao-ligada">Refino de visão</label>
+          <div class="custos__inputwrap">
+            <input id="regra-visao-ligada" type="checkbox">
+            <span class="custos__suf">comparar as fotos</span>
+          </div>
+          <p class="avancado__nota">Compara a foto do anúncio com a de cada candidato e confirma se é o <strong>mesmo modelo</strong>, não só a mesma categoria. Custa ~3,5 min por busca e consome tokens da sua conta.</p>
+        </div>
+
+        <div class="custos__field">
+          <label class="field__label" for="regra-modelo">Modelo da visão</label>
+          <div class="custos__inputwrap">
+            <select class="field__input custos__input" id="regra-modelo" style="width:auto">
+              <option value="claude-fable-5">Fable 5 — mais preciso</option>
+              <option value="claude-haiku-4-5-20251001">Haiku 4.5 — mais rápido e barato</option>
+              <option value="claude-sonnet-5">Sonnet 5 — equilíbrio</option>
+            </select>
+          </div>
+          <p class="avancado__nota">O caso que decidiu o padrão: distinguir prata de dourado no mesmo modelo de peça. Modelo mais rápido erra mais nesse tipo de detalhe — e é justamente ele que separa margem real de margem falsa.</p>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn--ghost" id="regras-salvar">Salvar regras</button>
+      <p class="form__msg" id="regras-msg" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <!-- ─────────────  RESULTADOS  ───────────── -->
+  <section class="results" data-aba="buscar" aria-labelledby="results-h">
+    <div class="results__head">
+      <h2 id="results-h" class="section__title">Resultados</h2>
+      <p class="results__meta" id="results-meta"></p>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+</main>
+
+<script src="data.js"></script>
+<script src="nucleo/calculo-ml.js"></script>
+<script src="app.js"></script>
+<!-- Escritórios 3D (JoomPulse + JoomPro) na seção Andamento — Three.js local -->
+<script type="importmap">
+{ "imports": {
+  "three": "./assets/office3d/three.module.js",
+  "three/addons/": "./assets/office3d/addons/"
+}}
+</script>
+<script type="module" src="office3d.js"></script>
+</body>
+</html>

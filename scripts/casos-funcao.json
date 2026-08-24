@@ -1,0 +1,172 @@
+{
+  "_comentario": "Golden set da conferencia funcional (funcao-lexico.js). Cada caso: alvo, titulo, esperado. Rode 'node scripts/testar-funcao.js' apos QUALQUER mudanca no lexico — se algo virar vermelho, uma regra nova quebrou um caso conhecido. Adicione um caso aqui sempre que o Haiku corrigir o lexico em producao (o lexico aprende com o Haiku). classes: exato | variacao | lixo | indefinido. Use 'ou' para aceitar mais de uma (ex: 'exato|variacao') quando o titulo e legitimamente ambiguo.",
+  "casos": [
+    {
+      "grupo": "fusca-som",
+      "alvo": "Caixa de som Bluetooth formato carro Fusca vermelho",
+      "titulo": "Alto-falante Bluetooth sem fio Porsche Fusca WS-1939 subwoofer",
+      "esperado": "exato"
+    },
+    {
+      "grupo": "fusca-som",
+      "alvo": "Caixa de som Bluetooth formato carro Fusca vermelho",
+      "titulo": "Alto-falante Bluetooth Modelo de Carro Fusca Retro",
+      "esperado": "exato|variacao"
+    },
+    {
+      "grupo": "fusca-som",
+      "alvo": "Caixa de som Bluetooth formato carro Fusca vermelho",
+      "titulo": "Transfronteirico 1:32 Modelo de Carro Classico de Liga Brinquedo",
+      "esperado": "lixo"
+    },
+    {
+      "grupo": "fusca-som",
+      "alvo": "Caixa de som Bluetooth formato carro Fusca vermelho",
+      "titulo": "Fusca Retro Liga de Zinco Puxar para Tras",
+      "esperado": "lixo"
+    },
+    {
+      "grupo": "fusca-som",
+      "alvo": "Caixa de som Bluetooth formato carro Fusca vermelho",
+      "titulo": "Enfeites Criativos para Carro Porta-Lencos Sala de Estar",
+      "esperado": "lixo"
+    },
+    {
+      "grupo": "fusca-som",
+      "alvo": "Caixa de som Bluetooth formato carro Fusca vermelho",
+      "titulo": "Fusca Carro de Brinquedo de Liga Leve Infantil",
+      "esperado": "lixo"
+    },
+    {
+      "grupo": "eixo-flexivel",
+      "alvo": "Chicote Eixo Flexivel Para Micro Retificas 1 Metro",
+      "titulo": "Moedor Eletrico Eixo Flexivel Maquina de Gravacao Cabo de Extensao",
+      "esperado": "exato"
+    },
+    {
+      "grupo": "eixo-flexivel",
+      "alvo": "Chicote Eixo Flexivel Para Micro Retificas 1 Metro",
+      "titulo": "Furadeira Eletrica Manual Eixo Flexivel Cabo de Polimento",
+      "esperado": "exato"
+    },
+    {
+      "grupo": "eixo-flexivel",
+      "alvo": "Chicote Eixo Flexivel Para Micro Retificas 1 Metro",
+      "titulo": "Cabo de alimentacao CC macho e femea conector de barra de luz LED",
+      "esperado": "indefinido|lixo"
+    },
+    {
+      "grupo": "eixo-flexivel",
+      "alvo": "Chicote Eixo Flexivel Para Micro Retificas 1 Metro",
+      "titulo": "Conector Impermeavel M8 Plug de Aviacao Cabeca Reta",
+      "esperado": "indefinido|lixo"
+    },
+    {
+      "grupo": "spec-tamanho",
+      "alvo": "Eixo Flexivel para Micro Retifica 1 Metro",
+      "titulo": "Eixo Flexivel Micro Retifica 1 Metro",
+      "esperado": "exato"
+    },
+    {
+      "grupo": "spec-tamanho",
+      "alvo": "Eixo Flexivel para Micro Retifica 1 Metro",
+      "titulo": "Eixo Flexivel Micro Retifica 2 Metros",
+      "esperado": "variacao"
+    },
+    {
+      "grupo": "spec-tamanho",
+      "alvo": "Eixo Flexivel para Micro Retifica 1 Metro",
+      "titulo": "Eixo Flexivel Micro Retifica (sem medida no titulo)",
+      "esperado": "exato|variacao"
+    },
+    {
+      "grupo": "spec-bitola",
+      "alvo": "Parafuso Allen M3 10mm aco inox",
+      "titulo": "Parafuso Allen M3 10mm aco inoxidavel",
+      "esperado": "exato"
+    },
+    {
+      "grupo": "spec-bitola",
+      "alvo": "Parafuso Allen M3 10mm aco inox",
+      "titulo": "Parafuso Allen M4 10mm aco inox",
+      "esperado": "variacao"
+    },
+    {
+      "grupo": "fone",
+      "alvo": "Fone de ouvido Bluetooth TWS intra-auricular",
+      "titulo": "Fone de Ouvido Bluetooth TWS Sem Fio 5.3 Estereo",
+      "esperado": "exato|variacao"
+    },
+    {
+      "grupo": "fone",
+      "alvo": "Fone de ouvido Bluetooth TWS intra-auricular",
+      "titulo": "Capa de Silicone para Estojo AirPods Pro",
+      "esperado": "indefinido|lixo"
+    },
+    {
+      "grupo": "material-liga",
+      "alvo": "Berloque Separador Prata 925 Trevo Rosa Com Certificado",
+      "titulo": "Liga de Prata Xizang Prata Antiga Contas Separadoras",
+      "esperado": "lixo"
+    },
+    {
+      "grupo": "material-liga",
+      "alvo": "Berloque Separador Prata 925 Trevo Rosa Com Certificado",
+      "titulo": "Contas de Liga de Prata Tibetana para Pulseira",
+      "esperado": "lixo"
+    },
+    {
+      "grupo": "material-liga",
+      "alvo": "Berloque Separador Prata 925 Trevo Rosa Com Certificado",
+      "titulo": "Micangas de Liga DIY Novos Produtos",
+      "esperado": "lixo"
+    },
+    {
+      "grupo": "material-liga",
+      "alvo": "Berloque Separador Prata 925 Trevo Rosa Com Certificado",
+      "titulo": "Berloque Separador Prata 925 Coracao Cravejado",
+      "esperado": "exato|variacao"
+    },
+    {
+      "grupo": "material-liga",
+      "alvo": "Berloque Separador Margarida Banhado A Prata 925",
+      "titulo": "Pingente de Flor Margarida Liga Esmalte Acessorios",
+      "esperado": "lixo"
+    },
+    {
+      "grupo": "container-pulseira",
+      "alvo": "Berloque Separador Trevo Rosa Prata 925 Com Certificado",
+      "titulo": "Pulseira de Prata Antiga com Contas Huiyue Panjia DIY com Contas Novo 2025",
+      "esperado": "lixo",
+      "porque": "a pulseira LEVA o berloque — 13/08/2026, era candidata a fornecedora dele"
+    },
+    {
+      "grupo": "container-pulseira",
+      "alvo": "Berloque Esqueleto E Coracao Prata 925",
+      "titulo": "Pulseira com Pingente de Asas de Anjo Huiyue Acessorios Moda",
+      "esperado": "lixo",
+      "porque": "abre com pulseira: e a peca montada, nao o berloque"
+    },
+    {
+      "grupo": "container-destinacao",
+      "alvo": "Berloque Pingente Aviao Pedraria Charm Prata 925",
+      "titulo": "Pendente para Pulseira DIY de Desenho Animado Transfronteirico",
+      "esperado": "indefinido",
+      "porque": "\"para pulseira\" e DESTINACAO — este e o componente, nao o container"
+    },
+    {
+      "grupo": "container-destinacao",
+      "alvo": "Berloque Pingente Aviao Pedraria Charm Prata 925",
+      "titulo": "Acessorios para Pulseira DIY Transfronteiricos Pingente de Liga",
+      "esperado": "lixo",
+      "porque": "destinacao nao classifica como montada; aqui quem corta e o material (liga x prata)"
+    },
+    {
+      "grupo": "container-titulo-chines",
+      "alvo": "Berloque Separador Trevo Rosa Prata 925",
+      "titulo": "Panjia Comercio Exterior 2025 Novo Alfinete Pinoquio Coroa de Amor Noite de Neve Estrela Pulseira com Contas Joias DIY",
+      "esperado": "indefinido",
+      "porque": "o produto e o alfinete; \"pulseira\" aparece no fim como contexto de uso. A regua posicional pura cortava este fornecedor certo"
+    }
+  ]
+}

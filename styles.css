@@ -1,0 +1,2277 @@
+/* ============================================================
+   Joom Pulse — folha de estilo
+   Paleta: tinta / papel / pulso / margem / custo / fio
+   A cor carrega significado: indigo = marca, verde = lucro,
+   coral = custo. Nada de cor decorativa.
+   ============================================================ */
+
+:root{
+  --void:      #0B1020;
+  --void-70:   #4A5268;
+  --void-45:   #79819A;
+  --paper:     #F7F8FC;
+  --card:      #FFFFFF;
+  --pulse:     #4B3BFF;
+  --pulse-dim: #EDEBFF;
+  --gain:      #00C98D;
+  --gain-dim:  #E3F9F1;
+  --cost:      #FF6B4A;
+  --cost-dim:  #FFEDE8;
+  --find:      #FFD84D;   /* marca-texto: o que procurar na JoomPro */
+  --find-ink:  #6B4E00;
+  --hairline:  #E2E6F0;
+
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 22px;
+
+  --shadow: 0 1px 2px rgba(11,16,32,.04), 0 8px 24px -12px rgba(11,16,32,.14);
+
+  --display: "Schibsted Grotesk", system-ui, sans-serif;
+  --body:    "Public Sans", system-ui, sans-serif;
+  --mono:    "JetBrains Mono", ui-monospace, monospace;
+
+  --gutter: clamp(20px, 5vw, 64px);
+  --maxw: 1180px;
+}
+
+*, *::before, *::after{ box-sizing: border-box; }
+
+html{ -webkit-text-size-adjust: 100%; }
+
+body{
+  margin: 0;
+  background: var(--paper);
+  color: var(--void);
+  font-family: var(--body);
+  font-size: 17px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* números sempre em mono e tabulares — coluna de preço tem que alinhar */
+.num{
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+}
+
+:focus-visible{
+  outline: 3px solid var(--pulse);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* ─────────────  TOPO  ───────────── */
+
+
+.brand canvas{ width: 36px; height: 36px; display: block; }
+
+
+/* ─────────────  HERO  ───────────── */
+
+/* ─────────────  TOPO  ─────────────
+   Duas faixas viraram uma. A esquerda diz o que o painel faz; a direita, o que
+   ele precisa para funcionar. Mesma largura de antes (--maxw), metade da
+   altura: a busca volta para a primeira dobra. */
+.topo{
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: clamp(24px, 3.2vw, 44px) var(--gutter) clamp(18px, 2.2vw, 30px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.62fr) minmax(272px, .95fr);
+  gap: clamp(20px, 3.2vw, 52px);
+  align-items: start;
+}
+
+/* O LOGOTIPO. "IA" na cor da marca porque é assim que o nome se lê —
+   IA + Analytic —, e o ponto ao lado bate no compasso do índice (1,35 s),
+   que é o que o logo 3D tinha de próprio antes de sair. */
+.marca{
+  display: flex;
+  align-items: center;
+  gap: .40em;
+  margin: 0 0 clamp(10px, 1.4vw, 16px);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: clamp(22px, 2.3vw, 29px);
+  letter-spacing: -.038em;
+  line-height: 1;
+  color: var(--void);
+}
+.marca::before{
+  content: "";
+  width: .30em;
+  height: .30em;
+  border-radius: 50%;
+  background: var(--pulse);
+  animation: marca-batida 1.35s ease-out infinite;
+}
+.marca__nome{ display: inline; }
+.marca__ia{ color: var(--pulse); }
+
+@keyframes marca-batida{
+  0%        { transform: scale(1);    opacity: .9; }
+  6%        { transform: scale(1.55); opacity: 1;  }
+  14%       { transform: scale(1.05); opacity: .7; }
+  24%       { transform: scale(1.32); opacity: .9; }
+  34%, 100% { transform: scale(1);    opacity: .7; }
+}
+
+@media (prefers-reduced-motion: reduce){
+  .marca::before{ animation: none; }
+}
+
+.hero__title{
+  font-family: var(--display);
+  font-weight: 800;
+  /* claramente MAIOR que o texto de apoio; quebra em linhas parelhas na coluna */
+  font-size: clamp(30px, 3.8vw, 46px);
+  line-height: 1.07;
+  letter-spacing: -.032em;
+  margin: 0 0 16px;
+  text-wrap: balance;
+}
+
+.hero__lead{
+  margin: 0;
+  max-width: 66ch;
+  font-size: clamp(16px, 1.6vw, 18.5px);
+  line-height: 1.62;             /* respiro entre as linhas */
+  color: var(--void-70);
+  text-wrap: balance;            /* linhas parelhas (sem uma última linha órfã) */
+}
+
+/* ─────────────  BLOCOS DE SEÇÃO  ───────────── */
+
+.composer,
+.results{
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: clamp(28px, 4vw, 48px) var(--gutter);
+}
+
+.composer{
+  border-top: 1px solid var(--hairline);
+}
+
+/* ─────────────  ASSINATURA  ─────────────
+   Fica entre o hero e a busca porque é pré-requisito, não rodapé: quem abre o
+   painel sem conta precisa esbarrar nisso antes de digitar uma palavra-chave e
+   receber zero resultado sem entender por quê. */
+
+.assine{
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: clamp(16px, 1.7vw, 22px);
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+}
+
+.assine__titulo{
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(18px, 2vw, 21px);
+  letter-spacing: -.024em;
+  margin: 0 0 4px;
+}
+
+.assine__lead{
+  margin: 0;
+  color: var(--void-70);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.assine__cta{ text-decoration: none; margin-top: 2px; }
+
+/* O aviso de instalação sem parceria. Coral porque é custo — o de alguém.
+   Some por completo quando a parceria está de pé, que é o caso normal. */
+.semparceria{
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 12px var(--gutter);
+  background: var(--cost-dim);
+  color: var(--void-70);
+  font-size: 14px;
+}
+
+.semparceria[hidden]{ display: none; }
+
+.section__title{
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(21px, 2.4vw, 27px);
+  letter-spacing: -.028em;
+  margin: 0 0 6px;
+}
+
+
+/* ─────────────  PRÉ-VOO  ─────────────
+   O que falta ANTES de clicar em "Procurar". Dois tons porque são dois
+   problemas: coral quando falta o custo (sem ele não existe margem, que é a
+   resposta que o painel promete) e âmbar quando a busca só sai mais pobre.
+   Um tom só faria a pessoa tratar os dois do mesmo jeito — e um deles não
+   vale interromper o trabalho. */
+
+.prevoo{
+  margin: 0 0 26px;
+  padding: 16px 18px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline);
+  max-width: 720px;
+}
+
+.prevoo[hidden]{ display: none; }
+
+.prevoo--trava{ border-color: var(--cost);  background: var(--cost-dim); }
+/* Amarelo continua existindo, e não é do portão: é a faixa de "ninguém
+   conferiu estes fornecedores", que aparece no resultado da busca. */
+.prevoo--alerta{ border-color: var(--find); background: #FFFBEB; }
+
+.prevoo__titulo{
+  margin: 0 0 4px;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -.02em;
+}
+
+.prevoo__lead{
+  margin: 0 0 10px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--void-70);
+}
+
+.prevoo__lista{
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 13.5px;
+  color: var(--void-70);
+}
+
+.prevoo__lista li + li{ margin-top: 8px; }
+
+/* As duas saídas do portão lado a lado: a que resolve na hora ("já conectei")
+   e a que leva para onde se conserta. */
+.prevoo__nota{
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--void-45);
+}
+
+.prevoo__acoes{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+.prevoo__acoes .btn{ background: var(--card); }
+.prevoo__lista .conex__cmd{ background: var(--card); margin-top: 6px; }
+
+/* ─────────────  FORMULÁRIO  ───────────── */
+
+.form{
+  display: grid;
+  gap: 26px;
+  max-width: 720px;
+}
+
+/* `display: grid` vence o atributo hidden do navegador, e o formulário
+   continuava na tela com o portão de conexões aberto em cima dele. Mesma
+   armadilha que fez existir o .prevoo[hidden] logo acima. */
+.form[hidden]{ display: none; }
+
+.field{ display: grid; gap: 7px; }
+
+/* separador "ou" entre os dois métodos de busca (palavra-chave × foto do produto) */
+.ou-divisor{
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--void-45);
+  font-family: var(--body);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.ou-divisor::before,
+.ou-divisor::after{
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--hairline);
+}
+
+.field__labelrow{
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field__label{
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -.01em;
+}
+
+.field__input{
+  font-family: var(--body);
+  font-size: 17px;
+  color: var(--void);
+  background: var(--card);
+  border: 1.5px solid var(--hairline);
+  border-radius: var(--r-md);
+  padding: 13px 15px;
+  width: 100%;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+
+.field__input::placeholder{ color: #A8AFC2; }
+
+.field__input:focus{
+  outline: none;
+  border-color: var(--pulse);
+  box-shadow: 0 0 0 4px var(--pulse-dim);
+}
+
+
+.field__help code{
+  font-family: var(--mono);
+  font-size: 12.5px;
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+/* ─────────────  ÁREA DE ARQUIVOS  ───────────── */
+
+.drop{
+  position: relative;
+  border: 1.5px dashed #C9D0E0;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  padding: 30px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+
+.drop:hover{ border-color: var(--pulse); background: #FDFDFF; }
+
+.drop.is-hot{
+  border-color: var(--pulse);
+  border-style: solid;
+  background: var(--pulse-dim);
+  transform: scale(1.008);
+}
+
+.drop__input{
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+.drop__inner{ pointer-events: none; display: grid; gap: 6px; justify-items: center; }
+
+.drop__icon{ width: 30px; height: 30px; color: var(--pulse); }
+
+.drop__text{ margin: 0; font-size: 15.5px; }
+
+.drop__sub{ margin: 0; font-size: 13px; color: var(--void-45); }
+
+/* miniaturas */
+
+.shots{
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+
+.shots:empty{ margin: 0; }
+
+.shot{
+  position: relative;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  aspect-ratio: 1;
+  animation: rise .26s ease both;
+}
+
+.shot__img{
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.shot__kill{
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(11,16,32,.72);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(4px);
+  transition: background .14s ease, transform .14s ease;
+}
+
+.shot__kill:hover{ background: var(--cost); transform: scale(1.1); }
+
+.shot__name{
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 12px 8px 5px;
+  font-size: 11px;
+  color: #fff;
+  background: linear-gradient(transparent, rgba(11,16,32,.82));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─────────────  BOTÕES  ───────────── */
+
+.form__foot{ display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+.form__msg{
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--void-45);
+  flex-basis: 100%;
+}
+
+.form__msg--ok{ color: var(--gain); }
+.form__msg--erro{ color: var(--cost); }
+
+.form__msg:empty{ display: none; }
+
+.btn--go:disabled{ opacity: .55; cursor: progress; transform: none; }
+
+.btn{
+  font-family: var(--body);
+  font-weight: 600;
+  font-size: 16px;
+  border-radius: 999px;
+  padding: 13px 24px;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  transition: transform .14s ease, box-shadow .16s ease, background .16s ease;
+}
+
+.btn--go{
+  background: var(--pulse);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  box-shadow: 0 6px 18px -8px rgba(75,59,255,.8);
+}
+
+.btn--go:hover{ transform: translateY(-1px); box-shadow: 0 10px 24px -8px rgba(75,59,255,.9); }
+
+.btn--go:active{ transform: translateY(0); }
+
+.btn__dot{
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  animation: throb 1.4s ease-in-out infinite;
+}
+
+.btn--ghost{
+  background: transparent;
+  color: var(--void-70);
+  border-color: var(--hairline);
+}
+
+.btn--ghost:hover{ border-color: var(--void-45); color: var(--void); }
+
+.linkbtn{
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--body);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pulse);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.linkbtn:hover{ color: var(--void); }
+
+/* ─────────────  ANDAMENTO  ───────────── */
+
+.andamento{
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: clamp(26px, 4vw, 40px) var(--gutter);
+  border-top: 1px solid var(--hairline);
+}
+
+.andamento__topo{
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.andamento__pct{
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 700;
+  color: var(--pulse);
+  letter-spacing: -.03em;
+}
+
+.andamento.is-completo .andamento__pct{ color: var(--gain); }
+
+.barra{
+  height: 9px;
+  border-radius: 999px;
+  background: var(--hairline);
+  overflow: hidden;
+}
+
+.barra__fill{
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--pulse), var(--gain));
+  transition: width .7s cubic-bezier(.2,.8,.2,1);
+}
+
+/* Barra parada. Coral (custo) e não vermelho de erro: nada quebrou — a busca
+   só não está andando, e a diferença muda o que a pessoa faz a seguir. */
+.andamento__alerta{
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--cost);
+  background: var(--cost-dim);
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--void);
+}
+
+.andamento__alerta[hidden]{ display: none; }
+.andamento__alerta strong{ display: block; margin-bottom: 4px; }
+.andamento__alerta .conex__cmd{ background: var(--card); }
+
+.andamento__alerta-sub{
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--void-70);
+}
+
+/* ─────────────  RESULTADOS  ───────────── */
+
+.results{ border-top: 1px solid var(--hairline); }
+
+.results__head{
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 26px;
+}
+
+.results__meta{ margin: 0; font-size: 14px; color: var(--void-45); }
+
+.cards{ display: grid; gap: 16px; }
+
+/* ─────────────  VISÃO GERAL — GRÁFICOS  ───────────── */
+
+
+/* ponta de dado arredondada, base reta na linha de partida */
+
+
+/* tooltip: o valor lidera, o rótulo acompanha */
+.viz__tip{
+  position: fixed;
+  z-index: 50;
+  display: none;
+  max-width: 300px;
+  background: var(--void);
+  color: #fff;
+  border-radius: 8px;
+  padding: 8px 12px;
+  pointer-events: none;
+  box-shadow: 0 6px 24px rgba(11, 16, 32, .25);
+}
+
+.viz__tipval{ font-size: 13px; font-weight: 700; }
+.viz__tipsub{ font-size: 11.5px; opacity: .78; }
+
+@media (max-width: 860px){
+}
+
+.card{
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  padding: 20px;
+  box-shadow: var(--shadow);
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 20px;
+  animation: rise .34s ease both;
+}
+
+.card__shot{
+  width: 92px;
+  height: 92px;
+  border-radius: var(--r-md);
+  object-fit: cover;
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+}
+
+.card__body{ min-width: 0; }
+
+.card__top{
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 3px;
+}
+
+.card__name{
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -.02em;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.card__where{
+  margin: 0 0 16px;
+  font-size: 13.5px;
+  color: var(--void-45);
+}
+
+/* selo de confiança do casamento: dizer se é idêntico ou apenas
+   semelhante é informação, não enfeite */
+.tag{
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.tag--alta{ background: var(--gain-dim); color: #007D57; }
+.tag--media{ background: #FFF4E0; color: #8A5A00; }
+.tag--baixa{ background: var(--cost-dim); color: #B23A1C; }
+
+/* selo do índice Pulse (0–100): demanda medida ÷ oferta conhecida.
+   Régua de cor do painel — verde bom, âmbar atenção, vermelho fraco;
+   a faixa "boa" veste a cor da marca. cursor: help avisa que o
+   hover abre a conta */
+.iq{
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.iq--alta{ background: var(--gain-dim); color: #007D57; }
+.iq--boa{ background: var(--pulse-dim); color: var(--pulse); }
+.iq--media{ background: #FFF4E0; color: #8A5A00; }
+.iq--fraca{ background: var(--cost-dim); color: #B23A1C; }
+
+/* a ponte preço → custo: o momento do produto */
+.bridge{
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0 14px;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.leg__cap{
+  margin: 0 0 3px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--void-45);
+}
+
+.leg__val{
+  margin: 0;
+  font-size: clamp(23px, 3vw, 29px);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.leg--sell .leg__val{ color: var(--void); }
+.leg--cost .leg__val{ color: var(--cost); }
+
+.leg__sub{
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--void-45);
+}
+
+.bridge__arrow{
+  color: #C9D0E0;
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* barra de margem */
+
+
+/* ── fornecedores: preço mais baixo em cima, mas o lote ao lado,
+      porque o mais barato por peça costuma pedir mais capital ── */
+
+.supp{ margin-top: 18px; }
+
+.supp__cap{
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--void-45);
+}
+
+.supp__descartados{
+  margin: -2px 0 8px;
+  font-size: 11.5px;
+  color: var(--void-45);
+}
+
+.supp__list{ list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+.supp__row{
+  width: 100%;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  font-family: var(--body);
+  background: var(--paper);
+  border: 1.5px solid var(--hairline);
+  border-radius: var(--r-md);
+  padding: 10px 13px;
+  cursor: pointer;
+  transition: border-color .14s ease, background .14s ease;
+}
+
+.supp__row:hover{ border-color: #C9D0E0; background: #fff; }
+
+/* referências do lado da venda: mesma forma, sem seleção */
+.supp--ref{ margin-top: 20px; }
+
+.ref__row{
+  text-decoration: none;
+  color: inherit;
+  display: grid;
+  cursor: default;
+}
+
+.ref__row:hover{ border-color: var(--pulse); }
+
+.ref__row .supp__price{ color: var(--void); }
+
+.supp__row.is-on{
+  border-color: var(--pulse);
+  background: var(--pulse-dim);
+}
+
+.supp__head{
+  display: grid;
+  grid-template-columns: 38px minmax(80px,.9fr) minmax(76px,1fr) minmax(72px,.9fr) auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.supp__end{
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* referências: mais respiro entre "N visitas/30d" e o "abrir ↗" */
+.ref__row .supp__end{ gap: 20px; }
+.supp__open{
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--void-45);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color .14s ease;
+}
+.supp__open:hover,
+.supp__open:focus-visible{ color: var(--pulse); outline: none; }
+
+/* linha de FORNECEDOR (sem "entrada") e de REFERÊNCIA (sem vendedor) usam a
+   MESMA malha de 5 colunas em vez das 6 do .supp__head — sem coluna vazia */
+.supp__head--ref{
+  grid-template-columns: 38px minmax(80px,.9fr) minmax(76px,1fr) auto 1fr;
+}
+
+/* A linha do fornecedor carrega DUAS fotos (anúncio × fornecedor), então a
+   primeira coluna vale por ~166px, não pelos 38px de uma miniatura só. Com a
+   medida antiga o par transbordava e empurrava o preço para fora da linha —
+   o número mais importante da linha ficava invisível. */
+.supp__head--forn{
+  grid-template-columns: 166px minmax(80px,.9fr) minmax(76px,1fr) auto 1fr;
+}
+
+/* O par anúncio × fornecedor, lado a lado. Ver as duas juntas é o que responde
+   "é o mesmo produto?" — separadas, a comparação depende da memória de quem
+   olha, e é assim que um ear cuff passa por argola de prata. */
+.supp__par{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.supp__vs{
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--void-45);
+}
+
+/* A do anúncio ganha a borda da marca; a do fornecedor, a cor de custo. Assim
+   dá para saber qual é qual sem legenda, mesmo de relance. */
+.supp__pic--ml{ border-color: var(--pulse) !important; }
+.supp__pic--forn{ border-color: var(--cost) !important; }
+
+/* A foto do fornecedor é o ÚNICO jeito de responder "é o mesmo produto?" — o
+   título do fornecedor chinês raramente ajuda ("1688 produto"). A 38px ela não
+   respondia nada: dava para ver que havia uma joia, não QUAL. Daí 76px, e o
+   hover amplia para 3x sem tirar ninguém da página. */
+.supp__pic{
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  transition: transform .14s ease, box-shadow .14s ease;
+  transform-origin: left center;
+  cursor: zoom-in;
+}
+
+/* O ZOOM É DO PAR, NÃO DE CADA FOTO.
+   Ampliar uma de cada vez responde a pergunta errada. A pergunta é "as duas são
+   o mesmo produto?", e comparar de memória — amplia uma, decora, amplia a outra
+   — é exatamente como um ear cuff de zircônia passou por uma argola de prata
+   925. Pior: a foto ampliada crescia por cima da vizinha, então enquanto uma
+   estava grande a outra estava escondida.
+   As duas sobem juntas e crescem para LADOS OPOSTOS (a do anúncio ancora pela
+   direita, a do fornecedor pela esquerda), então se afastam do "×" do meio em
+   vez de se cobrirem. */
+.supp__par:hover .supp__pic,
+.supp__par:focus-within .supp__pic{
+  transform: scale(3);
+  box-shadow: var(--shadow);
+  position: relative;
+  z-index: 5;
+}
+
+/* Cada uma mantém a própria cor de borda no zoom — no tamanho grande é o que
+   diz qual é o anúncio e qual é o fornecedor, sem legenda. */
+.supp__par:hover .supp__pic--ml,
+.supp__par:focus-within .supp__pic--ml{ transform-origin: right center; }
+
+.supp__par:hover .supp__pic--forn,
+.supp__par:focus-within .supp__pic--forn{ transform-origin: left center; }
+
+@media (prefers-reduced-motion: reduce){
+  .supp__pic{ transition: none; }
+}
+
+/* marca "usar na busca JoomPro" — mora no canto da foto do anúncio */
+
+.mark{
+  position: absolute;
+  right: -7px;
+  top: -7px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-family: var(--body);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--void-45);
+  background: #fff;
+  border: 1.5px solid var(--hairline);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: border-color .14s ease, background .14s ease, color .14s ease;
+}
+
+.mark:hover{ border-color: var(--pulse); color: var(--pulse); }
+
+.mark.is-on{
+  background: var(--pulse);
+  border-color: var(--pulse);
+  color: #fff;
+}
+
+.supp__marcas{
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--void-45);
+}
+
+.supp__marcas--cheio{ color: var(--cost); font-weight: 600; }
+
+/* âmbar de marca-texto: é o texto que o usuário leva para
+   procurar na JoomPro, já que não existe link por variante */
+.find{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.find__tag{
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--find-ink);
+  flex: none;
+}
+
+.find__name{
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--find-ink);
+  background: var(--find);
+  border-radius: 4px;
+  padding: 3px 8px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.find__pos{
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--find-ink);
+  border: 1.5px solid var(--find);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.supp__tier{
+  font-size: 11.5px;
+  color: var(--void-45);
+  line-height: 1.45;
+}
+
+/* aviso de kit: a conta assume 1 peça por venda e o título sugere mais.
+   Fica mais forte que o .supp__tier de propósito — é o único lugar da linha
+   que avisa que o custo pode estar subestimado. */
+.supp__alerta{
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--warn, #8a5a00);
+  font-weight: 600;
+}
+
+/* ── A CONFERÊNCIA DE UM PRODUTO, aberta pelo histórico ───────────────────
+   A ficha e os ~35 candidatos com o veredito de cada um. Existe porque essa
+   conferência custa minutos de modelo e ficava só no arquivo: sem esta tela,
+   a única forma de vê-la era rodar a esteira inteira de novo. */
+.conf{
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 2px solid var(--pulse);
+}
+
+.conf__topo{
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.conf__titulo{ font: 700 17px/1.3 var(--display); margin: 0; }
+
+.conf__ficha{
+  background: var(--pulse-dim);
+  border-radius: var(--r-md);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.conf__ficha__oque{ font-weight: 700; font-size: 14px; margin-bottom: 8px; }
+
+/* As exigências vêm antes de qualquer número de propósito: são o critério, e o
+   ponto de escrevê-las em português é poder discordar delas. */
+.conf__exig{ margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
+.conf__exig li{ margin-bottom: 4px; }
+
+.conf__resumo{ font-size: 13px; color: var(--void-70); margin: 0 0 12px; }
+
+/* A tabela da conferência tem UMA coluna a mais que a do card: aqui custo e
+   margem são colunas próprias, enquanto no card o custo aparece dentro da
+   célula do fornecedor, junto das fotos e do lote. */
+/* Os seletores são duplos de propósito. A regra do card (`.supp__thead`,
+   `.supp__list--tabela .supp__row`) mora mais abaixo nesta folha e tem a mesma
+   especificidade — sem o par de classes, ela ganharia por ordem e a tabela da
+   conferência voltaria a ter uma coluna a menos. */
+.supp__thead.conf__tabela,
+.conf__lista.supp__list--tabela .supp__row,
+.conf__lista.supp__list--tabela .supp__row--fora{
+  grid-template-columns: minmax(0, 1fr) 66px 66px repeat(var(--reqs, 3), 86px);
+}
+
+/* O aprovado ganha fundo, não só o ✓ — numa lista de 35 a varredura é vertical
+   e a cor de fundo é o que separa os grupos sem precisar ler. */
+.conf__ok{ background: var(--gain-dim) !important; border-color: #9FE3C9 !important; }
+
+.conf__feitas{
+  font-size: 13px;
+  color: var(--void-70);
+  margin: 0 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hist__conferir{
+  border: 1px solid var(--hairline);
+  background: var(--card);
+  color: var(--void-70);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hist__conferir:hover{ border-color: var(--pulse); color: var(--pulse); }
+.hist__conferir:disabled{ opacity: .5; cursor: default; }
+
+/* ── A TABELA DE COMPARAÇÃO ────────────────────────────────────────────────
+   A lista de fornecedores vira tabela quando existe ficha do produto: as 2 ou
+   3 exigências obrigatórias viram colunas de ✓/✗, e cada linha já traz a
+   margem calculada. É o que permite responder "por que este e não o mais
+   barato?" percorrendo a coluna, sem ler o texto de cada recusa.
+   O número de colunas vem do produto (`--reqs`, posto pelo app.js): produtos
+   diferentes exigem coisas diferentes, e travar em três no CSS obrigaria a
+   inventar uma exigência quando o produto só tem duas. */
+.supp__thead,
+.supp__list--tabela .supp__row,
+.supp__list--tabela .supp__row--fora{
+  display: grid;
+  /* 1ª coluna: fotos, custo, lote, "abrir" — tudo o que descreve o fornecedor.
+     2ª: a margem já calculada. Depois, uma coluna por exigência da ficha. */
+  grid-template-columns: minmax(0, 1fr) 64px repeat(var(--reqs, 3), 86px);
+  align-items: center;
+  column-gap: 6px;
+}
+
+.supp__thead{
+  --reqs: 3;
+  /* 14.5 = os 13px de padding da linha + 1.5 da borda dela. Sem isso o
+     cabeçalho fica 2px fora do lugar e as colunas de ✓ não batem com o rótulo
+     — 2px numa coluna de 86px é pouco, mas é o suficiente para a tabela
+     parecer torta. */
+  padding: 0 14.5px 7px;
+  border-bottom: 1px solid var(--hairline);
+  margin-bottom: 8px;
+  align-items: end;
+}
+
+.supp__th{
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--void-45);
+}
+.supp__th--num{ text-align: right; }
+
+/* O rótulo da exigência é escrito curto na ficha (1 a 3 palavras) justamente
+   para caber aqui. Horizontal e quebrando em duas linhas se precisar — a
+   primeira tentativa foi texto vertical em coluna de 32px, e ficou ilegível e
+   sobreposto: economizava largura que a tabela tinha de sobra. */
+.supp__th--req{
+  text-align: center;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: var(--void-70);
+  hyphens: auto;
+}
+
+/* Tudo que não é coluna (variante, degraus, motivo, alerta) atravessa a linha
+   inteira embaixo — senão viraria uma coluna fantasma e desalinharia a tabela. */
+.supp__list--tabela .supp__row > .find,
+.supp__list--tabela .supp__row > .supp__tier,
+.supp__list--tabela .supp__row > .supp__alerta,
+.supp__list--tabela .supp__row > .supp__falta,
+.supp__list--tabela .supp__row > .supp__duvida,
+.supp__list--tabela .supp__row--fora > .supp__falta,
+.supp__list--tabela .supp__row--fora > .supp__duvida{
+  grid-column: 1 / -1;
+}
+
+.supp__margem{
+  font-size: 14px;
+  font-weight: 700;
+  text-align: right;
+  color: var(--void-70);
+}
+
+.supp__req{
+  justify-self: center;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+.supp__req--ok{ color: #067954; }
+.supp__req--nao{ color: #B23C22; }
+.supp__req--duvida{ color: var(--void-45); }
+/* não conferido: mais apagado que a dúvida. "A foto não mostra" é um
+   resultado da conferência; isto é a ausência dela, e as duas não podem
+   ter o mesmo peso na tela. */
+.supp__req--sem{ color: var(--void-45); opacity: .45; }
+
+/* O motivo da reprovação, na própria linha do fornecedor. Coral porque é a cor
+   de custo no projeto, e o que está sendo dito é "este preço não é deste
+   produto". Ver conferir-candidatos.js. */
+.supp__falta{
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #B23C22;
+  font-weight: 600;
+}
+
+/* Diferente de reprovar: a foto simplesmente não mostra aquela característica.
+   Cinza, porque não é acusação — é a informação de que falta informação. */
+.supp__duvida{
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--void-45);
+  font-weight: 500;
+}
+
+/* Abre o resto da busca. Discreto: os 3 primeiros é que são a resposta; os
+   outros 32 são para conferir, não para escolher no susto. */
+.supp__mais{
+  margin-top: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--card);
+  color: var(--void-70);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.supp__mais:hover{ border-color: var(--pulse); color: var(--pulse); }
+
+.supp__price{ font-size: 15px; font-weight: 700; color: var(--cost); }
+
+.supp__moq{ font-size: 13px; color: var(--void); font-weight: 600; }
+
+
+.supp__star{ font-size: 12.5px; color: var(--void-45); white-space: nowrap; }
+
+.supp__visits{ font-size: 12.5px; color: var(--void-70); font-weight: 600; white-space: nowrap; }
+
+/* ── demanda medida: gráficos de visitas × avaliações ── */
+
+.demanda{ margin-top: 14px; }
+
+.demanda__grade{
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.demanda__painel{
+  min-width: 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  padding: 10px 12px 8px;
+}
+
+.demanda__rotulo{ margin: 0; font-size: 11.5px; color: var(--void-45); }
+
+.demanda__valor{
+  margin: 2px 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--void);
+  font-family: var(--mono);
+}
+
+.demanda__valor span{
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--void-70);
+  font-family: var(--body);
+}
+
+.demanda__nota{ margin: 4px 0 0; font-size: 10.5px; color: var(--void-45); }
+
+.demanda__svg{ display: block; width: 100%; }
+
+/* marcas: só o dado é colorido; texto fica nos tons de texto */
+.g-grade{ stroke: var(--hairline); stroke-width: 1; }
+.g-linha{ fill: none; stroke: var(--pulse); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.g-area{ fill: var(--pulse); opacity: .1; }
+.g-barra{ fill: var(--gain); }
+.g-tique{ fill: var(--void-45); font: 10px var(--body); }
+.g-rotulo{ fill: var(--void-70); font: 600 10px var(--body); }
+.g-mira{ stroke: var(--void-45); stroke-width: 1; }
+.g-ponto{ fill: var(--pulse); stroke: var(--card); stroke-width: 2; }
+
+.grafico-tip{
+  position: fixed;
+  display: none;
+  z-index: 40;
+  pointer-events: none;
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow);
+  padding: 5px 9px;
+  font-size: 12px;
+  color: var(--void-70);
+  white-space: nowrap;
+}
+
+.grafico-tip b{ color: var(--void); font-family: var(--mono); }
+
+@media (max-width: 720px){
+  .demanda__grade{ grid-template-columns: 1fr; }
+}
+
+.supp__flag{
+  justify-self: end;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pulse);
+  background: #fff;
+  border: 1px solid var(--pulse-dim);
+  border-radius: 999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+.supp__row.is-on .supp__flag{ background: var(--pulse); color: #fff; border-color: var(--pulse); }
+
+/* conferencia funcional: badge de identidade do fornecedor */
+
+
+.card__note{
+  margin: 14px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--void-70);
+}
+
+.card__facts{
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.fact{
+  font-size: 12.5px;
+  color: var(--void-70);
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  padding: 4px 11px;
+}
+
+.card__links{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.card__links a{
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--pulse);
+  text-decoration: none;
+  border-bottom: 1.5px solid transparent;
+}
+
+.card__links a:hover{ border-bottom-color: var(--pulse); }
+
+/* vazio */
+.blank{
+  border: 1.5px dashed var(--hairline);
+  border-radius: var(--r-lg);
+  padding: 44px 24px;
+  text-align: center;
+  color: var(--void-45);
+}
+
+.blank strong{ color: var(--void); display: block; margin-bottom: 4px; }
+
+/* ─────────────  MEMÓRIA DE CUSTOS  ───────────── */
+
+/* A moldura das seções de formulário: mesma largura e mesmas margens do resto
+   da página. `.regras` entrou aqui depois — a aba nasceu no HTML sem nenhuma
+   regra de CSS, e o efeito era discreto o bastante para passar: os campos não
+   sumiam, só encostavam na borda esquerda da janela numa coluna de 200px,
+   enquanto o resto do painel seguia centralizado. Toda seção nova de aba
+   precisa entrar em ALGUM destes seletores (`.pesquisa`, por exemplo, resolveu
+   isso reusando a classe `historico` no HTML). */
+.custos,
+.regras{
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: clamp(26px, 4vw, 40px) var(--gutter);
+  border-top: 1px solid var(--hairline);
+}
+
+.custos__form{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.custos__field{ display: grid; gap: 7px; }
+
+.custos__inputwrap{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.custos__input{ width: 110px; text-align: right; }
+
+.custos__suf{ font-weight: 600; color: var(--void-45); }
+
+/* ─────────────  CONFIGURAÇÕES AVANÇADAS  ─────────────
+   Ocupa a linha inteira do form (que é flex) para não disputar espaço com o
+   campo de imposto quando aberto. */
+.avancado{
+  flex-basis: 100%;
+  margin-top: 6px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 16px;
+}
+
+.avancado__resumo{
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--void-70);
+  list-style: none;
+}
+.avancado__resumo::-webkit-details-marker{ display: none; }
+.avancado__resumo::before{
+  content: "▸ ";
+  color: var(--pulse);
+}
+details[open] > .avancado__resumo::before{ content: "▾ "; }
+.avancado__resumo:hover{ color: var(--pulse); }
+
+.avancado__grade{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 20px 26px;
+  margin-top: 18px;
+}
+
+/* Dentro de um `.custos__form` a grade é um FLEX ITEM, e flex item não estica
+   sozinho: fica em `flex: 0 1 auto` e encolhe até o conteúdo. O `auto-fit`
+   então divide 315px em vez dos 1050 do formulário e devolve UMA coluna — os
+   campos saem empilhados num corredor estreito, com a página inteira vazia ao
+   lado. Some com a largura toda e o auto-fit volta a fazer o trabalho dele.
+   No `<details class="avancado">`, onde a grade nasceu, o pai não é flex e o
+   problema não aparecia. */
+.custos__form > .avancado__grade{ flex: 1 1 100%; }
+
+/* A nota é o que evita o campo virar chute — fica presa ao campo, não numa
+   legenda solta no fim da seção. */
+.avancado__nota{
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--void-45);
+  max-width: 34ch;
+}
+
+/* ─────────────  CONEXÕES  ───────────── */
+.conexoes{
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: clamp(26px, 4vw, 40px) var(--gutter) 0;
+}
+
+.conex__grade{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.conex__cartao{
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  padding: 16px 18px;
+}
+
+/* A cor está na bolinha, não no cartão inteiro: três cartões coloridos
+   competiriam com os cards de produto, que é onde a decisão acontece. */
+.conex__ponto{
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 8px;
+  background: var(--void-45);
+}
+.conex__cartao--on .conex__ponto{ background: var(--gain); }
+.conex__cartao--off .conex__ponto{ background: var(--cost); }
+.conex__cartao--off{ border-color: var(--cost); }
+
+.conex__nome{
+  margin: 0 0 3px;
+  font-weight: 700;
+  font-size: 15.5px;
+  display: flex;
+  align-items: center;
+}
+
+.conex__oque{ margin: 0 0 10px; font-size: 12.5px; color: var(--void-45); }
+.conex__detalhe{ margin: 0; font-size: 14px; color: var(--void-70); }
+.conex__via{ margin: 4px 0 0; font-size: 12px; color: var(--void-45); }
+
+/* O comando cabia numa linha só e o resto virava rolagem lateral: para copiar,
+   a pessoa tinha que arrastar a barrinha até o fim e selecionar às cegas.
+   Agora quebra, e tem botão. */
+.conex__cmd{
+  display: block;
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: 7px 9px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.conex__copiar{
+  margin-top: 8px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--pulse);
+  background: none;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.conex__copiar:hover{ border-color: var(--pulse); }
+.conex__copiar[data-feito="1"]{ color: var(--gain); border-color: var(--gain); }
+
+/* ─────────────  NAVEGAÇÃO PRINCIPAL  ─────────────
+   Gruda no topo ao rolar: com tabela longa, a aba some da tela e a pessoa
+   perde a noção de onde está. */
+.nav{
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 10px var(--gutter);
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.nav__aba{
+  border: 0;
+  background: transparent;
+  color: var(--void-70);
+  font: inherit;
+  font-weight: 650;
+  font-size: 14.5px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.nav__aba:hover{ background: var(--card); color: var(--pulse); }
+.nav__aba.is-ativa{
+  background: var(--pulse);
+  color: #fff;
+}
+
+/* ─────────────  HISTÓRICO  ───────────── */
+
+.hist__filtros{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px;
+  margin: 18px 0 20px;
+}
+
+.hist__busca{ display: grid; gap: 7px; }
+.hist__busca .field__input{ min-width: 250px; }
+
+.hist__chips{ display: flex; flex-wrap: wrap; gap: 6px; }
+
+.hist__chip{
+  border: 1px solid var(--hairline);
+  background: var(--card);
+  color: var(--void-70);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hist__chip:hover{ border-color: var(--pulse); color: var(--pulse); }
+.hist__chip.is-ativa{ background: var(--pulse-dim); border-color: var(--pulse); color: var(--pulse); }
+
+.hist__link{ color: var(--pulse); text-decoration: none; font-weight: 600; }
+.hist__link:hover{ text-decoration: underline; }
+
+/* Vínculo entre as abas: parece link porque leva a outro lugar, mas é botão
+   porque a navegação acontece dentro da página. */
+.hist__vinculo{
+  border: 0;
+  background: transparent;
+  color: var(--pulse);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.hist__vinculo:hover{ text-decoration: underline; }
+
+.hist__filtroaviso{
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  background: var(--pulse-dim);
+  border-radius: var(--r-sm);
+  font-size: 13.5px;
+  color: var(--void-70);
+}
+
+/* título do card leva ao anúncio — herda a cor para não virar um link azul
+   gritando no meio do cabeçalho, e só se anuncia como link no hover */
+.card__link{ color: inherit; text-decoration: none; }
+.card__link:hover{ color: var(--pulse); text-decoration: underline; }
+
+/* quando a fonte de avaliação não tem histórico por mês, o quadro explica em
+   vez de ficar um retângulo vazio */
+.grafico__vazio{
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--void-45);
+}
+
+.historico{
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: clamp(26px, 4vw, 40px) var(--gutter);
+  border-top: 1px solid var(--hairline);
+}
+
+.hist__abas{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0 20px;
+}
+
+.hist__aba{
+  border: 1px solid var(--hairline);
+  background: var(--card);
+  color: var(--void-70);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hist__aba:hover{ border-color: var(--pulse); color: var(--pulse); }
+.hist__aba.is-ativa{
+  background: var(--pulse-dim);
+  border-color: var(--pulse);
+  color: var(--pulse);
+}
+
+.hist__painel.is-oculto{ display: none; }
+
+/* Tabela larga em tela estreita rola dentro da própria caixa — a página nunca
+   ganha barra horizontal. */
+/* A tabela é mais larga que a tela em qualquer notebook: sobram ~320px de
+   colunas à direita — contribuição, fornecedores e os botões de conferência —
+   e nada dizia que elas existiam. Uma tabela cortada em borda reta parece uma
+   tabela inteira. As sombras nas laterais só aparecem quando há conteúdo
+   ALÉM daquele lado, e somem ao chegar na ponta.
+
+   `background-attachment: local` prende as duas camadas brancas ao conteúdo
+   (rolam junto) e deixa as sombras presas ao quadro (ficam paradas) — é o que
+   faz a sombra sumir sozinha, sem uma linha de JS ouvindo o scroll. */
+.hist__rolagem{
+  overflow-x: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background:
+    linear-gradient(to right,  var(--card) 40%, rgba(255,255,255,0)) left  center,
+    linear-gradient(to left,   var(--card) 40%, rgba(255,255,255,0)) right center,
+    radial-gradient(farthest-side at 0    50%, rgba(11,16,32,.13), rgba(11,16,32,0)) left  center,
+    radial-gradient(farthest-side at 100% 50%, rgba(11,16,32,.13), rgba(11,16,32,0)) right center,
+    var(--card);
+  background-repeat: no-repeat;
+  background-size: 44px 100%, 44px 100%, 16px 100%, 16px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+
+.hist__tabela{
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.hist__tabela th,
+.hist__tabela td{
+  padding: 11px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.hist__tabela th{
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--void-45);
+  font-weight: 700;
+  background: var(--paper);
+  position: sticky;
+  top: 0;
+}
+
+.hist__tabela tbody tr:last-child td{ border-bottom: none; }
+.hist__tabela tbody tr:hover{ background: var(--paper); }
+.hist__tabela .num{ text-align: right; font-variant-numeric: tabular-nums; }
+
+.hist__sub{ color: var(--void-45); font-size: 12px; font-weight: 500; }
+
+/* ── o par de fotos no histórico ──────────────────────────────────────────
+   Anúncio × fornecedor, com o MESMO componente do card (`.supp__par`), então
+   herda o zoom que amplia as duas juntas. Fica na primeira coluna de
+   propósito: a pergunta "confere?" vem antes de qualquer número, porque um
+   custo de R$ 1,62 contra o produto errado não é um bom custo — é ruído. */
+.hist__par{ display: inline-flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+
+/* Menores que no card, e de propósito: aqui são 24 linhas numa tabela, não um
+   produto por vez. A 76px cada linha ficava com a altura de um parágrafo e
+   empurrava contribuição e excluir para fora da parte visível. A 44px a tabela
+   volta a ser lida de relance — e a inspeção fina não se perde, porque o zoom
+   do par leva as duas a 176px, maior do que o card mostrava parado. */
+.hist__par .supp__pic{ width: 44px; height: 44px; }
+.hist__par:hover .supp__pic,
+.hist__par:focus-within .supp__pic{ transform: scale(4); }
+
+/* Lugar da foto que a base não guardou (registro antigo, ou fornecedor sem
+   imagem). Um vazio com moldura diz "não tenho"; a ausência do elemento
+   desalinharia a coluna e faria parecer que o par existe e confere. */
+.supp__pic--vazia{
+  display: inline-block;
+  background: repeating-linear-gradient(45deg, var(--card), var(--card) 6px, var(--paper) 6px, var(--paper) 12px);
+}
+
+.hist__visao{
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+/* A paleta do projeto carrega significado: verde é ganho, coral é custo. Um
+   casamento que confere é o que sustenta a margem; um que difere é o que faz o
+   custo mentir. Por isso estas duas cores, e não um verde/vermelho novo. */
+.hist__visao--ok{ color: #067954; background: var(--gain-dim); }
+.hist__visao--nao{ color: #B23C22; background: var(--cost-dim); }
+
+/* Discreto até a hora de usar: excluir não é a ação principal de uma linha de
+   histórico, e um botão vermelho em cada linha vira ruído — e convite a clique
+   sem querer. Some para o vermelho no hover. */
+.hist__excluir{
+  border: 1px solid transparent;
+  background: none;
+  color: var(--void-45);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.hist__excluir:hover{
+  color: #B23C22;
+  border-color: var(--cost);
+  background: var(--cost-dim);
+}
+.hist__excluir:disabled{ opacity: .45; cursor: progress; }
+
+.hist__selo{
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.hist__selo--testar{ background: var(--gain-dim); color: #067a56; }
+.hist__selo--observar{ background: var(--pulse-dim); color: var(--pulse); }
+.hist__selo--descartar{ background: var(--cost-dim); color: #b23c22; }
+.hist__selo--na{ background: var(--paper); color: var(--void-45); }
+
+.hist__vazio{
+  margin: 0;
+  padding: 22px;
+  border: 1px dashed var(--hairline);
+  border-radius: var(--r-md);
+  color: var(--void-45);
+  font-size: 14px;
+}
+
+/* Segunda linha do cabeçalho: o que a coluna mede, em português corrente.
+   Minúscula e sem o letter-spacing do título — é apoio, não outro título. */
+.hist__th-dica{
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--void-45);
+  opacity: .85;
+}
+
+/* Legenda da tabela. Existe porque tooltip nativo não se descobre: nada na
+   tela avisa que há texto no hover, e no celular hover não existe. */
+.hist__legenda{
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.hist__legenda p{
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--void-70);
+}
+
+.hist__legenda p:last-child{ margin-bottom: 0; }
+.hist__legenda .hist__visao{ margin-right: 4px; }
+
+/* ─────────────  ANÁLISE (custo-teto + ROI)  ───────────── */
+
+.analise{
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--hairline);
+}
+
+
+.analise__chips{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+/* verde = dentro da régua, coral = fora; a cor É a informação,
+   igual ao resto do painel */
+.chip{
+  font-size: 12.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 4px 11px;
+  white-space: nowrap;
+}
+
+.chip--ok{ background: var(--gain-dim); color: #007D57; }
+.chip--alerta{ background: var(--cost-dim); color: #B23A1C; }
+
+/* conta aberta: cada parcela que sai do preço, auditável de olho */
+.analise__conta{
+  margin: 9px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--void-45);
+}
+
+.analise__peso{
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.analise__pesotag{
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--void-45);
+}
+
+.analise__pesosel{
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--void);
+  background: var(--card);
+  border: 1.5px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.analise__pesosel:focus{
+  outline: none;
+  border-color: var(--pulse);
+  box-shadow: 0 0 0 3px var(--pulse-dim);
+}
+
+/* ─────────────  RODAPÉ  ───────────── */
+
+.foot{
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 26px var(--gutter) 56px;
+  border-top: 1px solid var(--hairline);
+}
+
+.foot p{
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--void-45);
+  max-width: 76ch;
+}
+
+.foot strong{ color: var(--void-70); }
+
+/* ─────────────  MOVIMENTO  ───────────── */
+
+@keyframes rise{
+  from{ opacity: 0; transform: translateY(9px); }
+  to{ opacity: 1; transform: none; }
+}
+
+@keyframes throb{
+  0%, 100%{ transform: scale(1);   opacity: 1; }
+  50%     { transform: scale(1.5); opacity: .55; }
+}
+
+/* ─────────────  RESPONSIVO  ───────────── */
+
+@media (max-width: 860px){
+  .topo{
+    grid-template-columns: 1fr;
+    padding-top: 20px;
+  }
+  /* empilhado, o titulo pode quebrar naturalmente */
+  .hero__title{ white-space: normal; font-size: clamp(26px, 7vw, 36px); }
+}
+
+@media (max-width: 560px){
+  body{ font-size: 16px; }
+  .card{ grid-template-columns: 1fr; }
+  .card__shot{ width: 100%; height: 150px; }
+  .bridge{ grid-template-columns: 1fr; gap: 12px; }
+  .bridge__arrow{ transform: rotate(90deg); justify-self: start; }
+
+  .supp__head{
+    grid-template-columns: 1fr 1fr;
+    row-gap: 4px;
+  }
+  .supp__flag{ grid-column: 1 / -1; justify-self: start; }
+}
+
+/* ─────────────  MOVIMENTO REDUZIDO  ───────────── */
+
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+}
+
+/* ─────────────  ESCRITÓRIOS PIXEL (andamento em tempo real)  ───────────── */
+
+.pixel-cena{
+  margin-top: 18px;
+  width: 100%;
+  border-radius: 14px;
+  background: #e9edf2;
+  border: 1px solid rgba(20,30,50,.08);
+  box-shadow: 0 6px 22px rgba(20,30,50,.10);
+  overflow: hidden;
+  position: relative;   /* âncora das etiquetas HTML do 3D */
+}
+.pixel-cena canvas{ display: block; width: 100%; }
+
+/* ═════ Pulse Index — Etapa 1 (pré-análise) ═════
+   O anel 0-100 e as 6 métricas. Só aparecem quando dados/pre-analise/
+   ultimo.json existe; sem a Etapa 1 o card não muda. */
+   vale olhar, coral fraco — nada de cor decorativa. */
+
+.pulsebox{
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  padding: 12px 16px;
+  margin: 14px 0 2px;
+  background: var(--card);
+}
+
+.pulsebox__head{
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pulsebox__anel{ flex: none; display: block; }
+.pulsebox__anel svg{ width: 64px; height: 64px; display: block; }
+
+.pulsebox__foto{
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  border: 1px solid var(--hairline);
+  flex: none;
+}
+
+.pulsebox__info{ flex: 1; min-width: 0; }
+
+.pulsebox__cap{
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--void-70);
+}
+
+.pulsebox__sub{
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--void-45);
+}
+
+.pulsebox__btn{
+  flex: none;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--card);
+  padding: 7px 16px;
+  font: 600 13px/1 var(--body);
+  color: var(--void);
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.pulsebox__btn:hover{ border-color: var(--pulse); background: var(--pulse-dim); }
+
+.pulsebox__metricas{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--hairline);
+}
+/* a classe define display e ganharia do [hidden] do navegador —
+   sem esta linha o botão "ver métricas" nasceria aberto */
+.pulsebox__metricas[hidden]{ display: none; }
+
+.pulsebox__met{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--void-70);
+  text-align: center;
+  cursor: default;
+}
+.pulsebox__met svg{ width: 50px; height: 50px; display: block; }
+
+.pulsebox__legenda{
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--void-45);
+}
+
+.pulseanel__trilho{ fill: none; stroke: var(--hairline); stroke-width: 6; }
+.pulseanel__fill{ fill: none; stroke-width: 6; stroke-linecap: round; }
+.pulseanel__num{
+  font-family: var(--mono);
+  font-weight: 700;
+  fill: var(--void);
+}
+
+@media (max-width: 560px){
+  .pulsebox__head{ flex-wrap: wrap; gap: 10px; }
+  .pulsebox__btn{ width: 100%; }
+}
+
+/* O lado da VENDA na tela de conferência. Fica antes da tabela de propósito:
+   sem ele a lista de fornecedores é só uma lista de preços, e a pergunta ali é
+   se existe margem — que precisa dos dois lados. */
+.conf__venda{
+  font-size: 14px;
+  color: var(--void);
+  margin: 0 0 6px;
+}
+
+/* Aviso de custo de vitrine. Coral porque o risco é o de sempre neste projeto:
+   um número que parece apurado e é otimista. */
+.conf__aviso{
+  font-size: 12px;
+  line-height: 1.5;
+  color: #B23C22;
+  background: var(--cost-dim);
+  border-radius: var(--r-sm);
+  padding: 8px 11px;
+  margin-bottom: 10px;
+}
+
+/* ─────────────  ABAIXO DO CORTE DE DEMANDA  ─────────────
+   Os produtos que o corte por visitas/dia escondeu. Ficam atrás de um clique
+   (o padrão da tela continua sendo o corte configurado) e, quando aparecem,
+   precisam ser visivelmente diferentes dos publicados: sem isso o cliente
+   rola a lista e não sabe mais qual card passou no filtro e qual não. */
+.maisdemanda{
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 4px;
+}
+
+.card--pouca-visita{
+  border-style: dashed;
+  opacity: .82;
+}
+
+.card--pouca-visita:hover{ opacity: 1; }
+
+.card__abaixo{
+  /* O CARD É UM GRID DE DUAS COLUNAS (92px da foto | 1fr do corpo), e esta
+     tarja entra como PRIMEIRO filho dele. Sem ocupar a linha inteira ela toma
+     a coluna da foto, empurra a foto para a coluna do corpo e joga o corpo de
+     volta para os 92px — o título sai quebrado letra a letra e o card inteiro
+     parece corrompido. Foi o que aconteceu em 13/08/2026, assim que os cards
+     abaixo do corte apareceram na tela pela primeira vez. */
+  grid-column: 1 / -1;
+  margin: 0 0 10px;
+  font: 600 12px/1.3 var(--mono, ui-monospace, monospace);
+  letter-spacing: .02em;
+  color: var(--void-45);
+  text-transform: lowercase;
+}
+
+/* CARD INTEIRO, igual ao dos publicados (13/08/2026, decisão do Lucas).
+   A primeira versão vinha compacta — sem gráficos de demanda e sem a tabela de
+   fornecedores — porque 52 cards cheios dão uma página de ~101.000 pixels. Só
+   que esconder metade do card responde à pergunta errada: quem pede para ver o
+   que o corte tirou quer JULGAR esses produtos, e julgar exige a mesma conta e
+   os mesmos fornecedores que o card publicado mostra. Página longa é um
+   incômodo; card pela metade é uma resposta incompleta.
+
+   O compacto continua disponível num clique na tarja, para quem estiver
+   varrendo a lista — mas é opção, não padrão. */
+.card--pouca-visita.card--compacto .demanda,
+.card--pouca-visita.card--compacto .supp,
+.card--pouca-visita.card--compacto .analise{ display: none; }
+
+.card--pouca-visita .card__abaixo{ cursor: pointer; user-select: none; }
+.card--pouca-visita .card__abaixo:hover{ color: var(--void-70); }
+.card--pouca-visita .card__abaixo::after{ content: " · compactar"; opacity: .6; }
+.card--pouca-visita.card--compacto .card__abaixo::after{ content: " · abrir"; }
+
+/* A COLUNA DO PRODUTO NÃO PODE EMPURRAR A MARGEM PARA FORA DA TELA.
+   `white-space: nowrap` vale para a tabela inteira (é o que mantém "R$ 199,90"
+   e "13/08/2026" numa linha só), mas no título do anúncio ele fazia a coluna
+   esticar até caber o nome inteiro: 562px de 1.050 disponíveis, tabela com
+   1.490px de largura e 440px fora da janela. O que sobrava escondido à direita
+   era `contribuição` — a margem, que é a resposta que a tabela existe para dar.
+   Medido em 13/08/2026 na busca "berloque separador".
+
+   O título ganha reticências e o nome completo fica no `title` da célula
+   (montado no app.js), então nada se perde: passa o mouse e lê. */
+.hist__tabela td:nth-child(2){
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* AS AÇÕES FICAM ANCORADAS À DIREITA.
+   Depois de limitar a coluna do produto, a tabela ainda passa ~180px da
+   janela, e o que sobrava de fora era a última coluna — a dos botões
+   "conferência" e "excluir". O de conferência abre a ficha com o veredito
+   candidato a candidato, que é a tela que explica POR QUE aquele fornecedor
+   foi escolhido: deixá-la atrás de um scroll horizontal que ninguém percebe é
+   escondê-la.
+
+   Sticky em vez de apertar mais as colunas: encolher tudo até caber piora a
+   leitura de todas as linhas para resolver o problema de uma. O fundo sólido e
+   a borda existem porque, sem eles, o texto que passa por baixo durante o
+   scroll fica legível através da célula. */
+.hist__tabela td:last-child,
+.hist__tabela th:last-child{
+  position: sticky;
+  right: 0;
+  background: var(--card);
+  border-left: 1px solid var(--hairline);
+}
+
+.hist__tabela th:last-child{ background: var(--paper); }
+
+/* linhas alternadas (quando houver) não podem vazar por baixo da coluna fixa */
+.hist__tabela tbody tr:hover td:last-child{ background: var(--card); }
+
+/* CABER É O QUE RESOLVE; a coluna fixa é só a garantia.
+   Fixar as ações à direita sem a tabela caber apenas troca o problema de lugar:
+   a célula fixa fica POR CIMA de `contribuição` e `fornecedores`, e some
+   exatamente a margem que o ajuste da coluna do produto tinha acabado de
+   trazer para a tela. Medido: ações em x=1539 cobrindo contribuição que
+   terminava em 1597.
+
+   Então aperta-se o espaçamento — 14px de padding lateral numa tabela de 9
+   colunas são 252px só de ar — e o título do produto cede mais um pouco. Com a
+   tabela dentro da janela, a coluna fixa não cobre nada e continua útil em
+   telas menores que esta. */
+.hist__tabela th,
+.hist__tabela td{ padding-left: 6px; padding-right: 6px; }
+
+.hist__tabela td:nth-child(2){ max-width: 250px; }
+
+/* os dois botões de ação em texto menor: eles são atalhos, não a informação */
+.hist__tabela td:last-child{ font-size: 12px; }
+
+/* a data ao lado do termo buscado: presente, mas sem competir com o título */
+.results__quando{
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--void-45);
+  letter-spacing: 0;
+}
+
+/* a setinha para o Mercado Livre, ao lado da palavra que leva ao histórico */
+.hist__fora{
+  color: var(--void-45);
+  text-decoration: none;
+  font-size: 12px;
+}
+.hist__fora:hover{ color: var(--void-70); }
+
+/* A COLUNA DA PALAVRA TAMBÉM PRECISA DE TETO.
+   Ela cabia em 87px enquanto exibia "—" para todo mundo; assim que os produtos
+   passaram a carregar o termo da busca ("berloque separador"), foi a 136px e
+   empurrou `fornecedores` para debaixo da coluna fixa — a mesma regressão que
+   o teto do título já tinha resolvido, agora vinda de outra coluna. Consertar
+   o dado mexeu no layout: as duas coisas andam juntas. */
+.hist__tabela td:nth-child(3){
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hist__tabela td:nth-child(2){ max-width: 210px; }
+
+/* a prévia da demanda: mesma família da nota, mas destacada — ela responde
+   uma pergunta que a pessoa está fazendo AGORA, enquanto digita */
+.avancado__nota--previa{
+  color: var(--void-70);
+  font-weight: 600;
+  min-height: 1em;
+}
+
+/* o caminho de volta depois do "Limpar tudo" */
+.form__voltar{
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--void-70);
+}

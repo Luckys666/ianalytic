@@ -1,0 +1,200 @@
+# Joom Pulse
+
+**Quanto custa importar o que já vende no Mercado Livre.**
+
+Você dá uma foto ou uma palavra. O painel mostra, lado a lado, por quanto o
+produto vende no Mercado Livre e quanto custa importar o mesmo item pela
+JoomPro, com o nome do fornecedor, a quantidade mínima do pedido e a margem
+que sobra.
+
+Na tela o painel se chama **IAnalytic**. Joom Pulse e JoomPro são serviços da
+Joom: é de lá que vêm, respectivamente, a demanda do Mercado Livre e o custo
+de importação.
+
+---
+
+## Por que existe
+
+Achar produto que vende é a parte fácil. O que trava a decisão é o outro lado
+da conta: quanto custa lá. Esse número não está em API nenhuma. Está no
+catálogo da JoomPro, atrás de login, um produto de cada vez, uma variação de
+cada vez.
+
+O programa faz esse cruzamento sozinho. E quando não consegue confirmar o
+custo, ele não mostra o produto. Se sobrou coisa de fora, a tela diz quantos
+ficaram e por quê.
+
+## Instalar
+
+Você precisa de [Node 18 ou mais novo](https://nodejs.org). O resto o
+instalador resolve.
+
+Baixe o `.zip` da [última release](../../releases/latest) e extraia. Dentro da
+pasta:
+
+```bash
+npm install
+```
+
+O `npm install` baixa as dependências e, se não houver nenhum navegador na
+máquina, instala o Chromium por conta própria. Se você já usa Chrome ou Edge,
+ele usa o que está aí e não baixa nada. No fim ele mostra o próximo passo.
+
+```bash
+node instalar.js              # confere tudo e conserta o que dá para consertar
+node instalar.js --conferir   # só diagnostica, não mexe em nada
+```
+
+Pode rodar quantas vezes quiser: cada etapa confere antes de agir. Se faltar
+mais de uma coisa, ele mostra só a primeira, que é a que destrava as outras.
+
+Os únicos passos que ninguém faz por você são os logins, porque as contas são
+suas:
+
+```bash
+node scripts/conectar-joompro.js --login   # abre o navegador para você entrar
+node scripts/conectar-ml.js                # autoriza a sua conta do Mercado Livre
+node server.js                             # painel em http://localhost:8777
+```
+
+Falta uma terceira conexão, e ela não tem comando: a Joom Pulse. Autorize o MCP
+`joompulse` uma vez no Claude Code desta máquina e a busca passa a usar essa
+autorização sozinha. A aba **Conexões** do painel mostra o estado das três a
+qualquer momento — e, enquanto alguma faltar, o formulário de busca nem
+aparece, para você não gastar minutos numa busca que voltaria pela metade.
+
+Prefere não digitar nada? Abra o Claude Code nesta pasta e peça para ele subir
+o painel. O passo a passo está em [docs/cliente/GUIA.md](docs/cliente/GUIA.md).
+
+### As contas que você precisa ter
+
+Este programa é gratuito e não tem assinatura. O que você precisa é de conta em
+dois serviços da Joom, que não são nossos: a Joom Pulse, de onde vem a demanda
+do Mercado Livre, e a JoomPro, de onde vem o custo de importação. Sem elas a
+busca não tem de onde tirar número. A terceira é a sua própria conta do Mercado
+Livre, que é gratuita e mede as visitas de cada anúncio.
+
+Crie as contas da Joom pelos botões do painel. O link credita o parceiro que te
+entregou esta cópia, em rodízio uniforme, e não te custa nada a mais. É o que
+paga o projeto, e mexer nesses links é a primeira coisa que a
+[LICENSE](LICENSE) proíbe.
+
+### Se a máquina não pode sair baixando coisa
+
+`JOOM_SEM_AUTOINSTALL=1` desliga toda instalação automática: as conferências
+continuam rodando e o que faltar vira instrução na tela, em vez de 150 MB
+baixando sem aviso. Se você já tem um navegador guardado num lugar incomum,
+aponte com `JOOM_CHROME=/caminho/do/chrome`.
+
+## Usar
+
+Na primeira vez o painel abre com uma demonstração: três produtos inventados,
+para você ver o formato antes de gastar a primeira busca. Cada card tem o
+rótulo "produto de demonstração", e a sua primeira busca de verdade apaga
+tudo isso.
+
+Para buscar, digite a palavra ou suba a foto no painel e clique em **Procurar
+produto**. Isso registra o pedido; quem sai atrás dos dados é a busca, que roda
+à parte e leva minutos. Peça ao agente para rodá-la, ou digite:
+
+```bash
+node scripts/buscar.js      # usa o pedido que você fez no painel
+node scripts/modo-foto.js   # quando o pedido foi por foto
+```
+
+Os cards aparecem sozinhos quando ela termina — a barra de andamento anda no
+painel enquanto isso, e avisa se a busca ainda não começou.
+
+Se você quiser uma lista inteira de uma vez, peça ao agente ("sugira 20
+produtos de ferramentas manuais"), aprove a lista, e ele enfileira:
+
+```bash
+node scripts/busca-lote.js --adicionar "tesoura de poda, alicate amperímetro"
+node scripts/busca-lote.js --rodar
+node scripts/busca-lote.js --status
+```
+
+Toda busca fica guardada na sua base local, em `dados/base/`, que vai
+acumulando histórico de preço e de fornecedor. Nada disso sai da sua máquina.
+
+## Como funciona
+
+```
+palavra-chave ou foto
+   ↓  Mercado Livre: quem vende, por quanto, com quanta procura
+   ↓  conferência: o candidato da JoomPro é mesmo este produto?
+   ↓  JoomPro: custo da variação certa, pedido mínimo, peso
+   ↓  a conta: tira comissão, frete e imposto do preço de venda
+painel + relatório
+```
+
+O que sobra dessa conta é a margem de contribuição: o que resta de cada venda
+depois dos custos que crescem junto com ela. Custo fixo e verba de anúncio não
+entram.
+
+A conferência acontece em duas camadas. Uma lê o título e corta o lixo óbvio em
+menos de um milissegundo. Ela não usa IA, então a mesma entrada devolve sempre
+a mesma resposta, e existe uma bateria de casos reais para provar isso:
+`node scripts/testar-funcao.js`. A outra camada compara a foto do anúncio com a
+foto de cada candidato e diz se é o mesmo modelo. Essa vem desligada, porque
+consome créditos da sua conta de IA e acrescenta uns 3,5 minutos à busca. Para
+ligar: a aba **Regras da busca** do painel, em *Refino de visão*, ou
+`JOOM_VISAO=1` numa busca só.
+
+A ordem completa dos passos, os cortes que decidem o que vira card e todos os
+ajustes estão em [docs/cliente/LEIA-ME.md](docs/cliente/LEIA-ME.md).
+
+## O que o projeto aprendeu errando
+
+Cada linha aqui embaixo custou uma entrega errada:
+
+- O preço que aparece no card é o mais barato de uma faixa inteira. Um produto
+  tinha 77 variações, de R$ 0,32 a R$ 2,67, e o card dizia R$ 0,56.
+- Mesma URL de imagem é o único jeito confiável de dizer que é o mesmo
+  produto. Casar por nome, ficha e preço parecidos já juntou quatro marcas de
+  disco diamantado num produto só.
+- A busca por imagem não enxerga tamanho. Disco de lixa de 125 mm e de 225 mm
+  são a mesma foto.
+- O card destaca o candidato mais parecido, nunca o mais barato. Ordenar por
+  custo já pôs um ralo de chão de R$ 6,31 como resposta para um anúncio de
+  cuba de R$ 258, com margem de 96%.
+- Pedido mínimo pequeno no meio de um monte de pedidos grandes quase sempre é
+  erro de leitura. Vale conferir antes de comemorar.
+- O custo que sai publicado é o do que o anúncio entrega. A mesma página da
+  JoomPro costuma ter itens mais baratos que são outra coisa.
+- Na dúvida, o produto fica de fora. Mas a tela sempre diz quantos ficaram.
+  Esconder é melhor que mostrar casamento errado; esconder calado é pior que
+  os dois.
+
+## Onde fica cada coisa
+
+```
+index.html · app.js · styles.css     o painel
+data.js                              o resultado da última busca (gerado)
+server.js                            o servidor HTTP
+nucleo/                              a conta, os links e a parceria (não mexa)
+config/                              seus custos e pesos (mexa à vontade)
+scripts/                             a busca, um passo por arquivo
+dados/                               tudo que é gerado (nunca vai para o git)
+docs/cliente/                        o guia de uso e o que roda por dentro
+docs/regras/                         instalação, estrutura e as regras do projeto
+```
+
+Onde criar arquivo novo e o que não pode ser tocado: [CLAUDE.md](CLAUDE.md).
+
+## Licença
+
+Você pode usar, copiar, modificar e distribuir de graça, com três condições: os
+links de indicação ficam onde estão, os dados das buscas não viajam junto com o
+programa, e o software não é vendido nem apresentado como produto de outra
+pessoa. A [LICENSE](LICENSE) cabe numa tela.
+
+O código está todo aqui para ler, auditar, modificar e redistribuir, mas isto
+não é open source pela definição da OSI. O nome disso é *source-available*. A
+condição dos links de indicação é uma restrição que nenhuma licença OSI aceita,
+e é ela que mantém o programa gratuito para quem usa. Por isso o GitHub mostra
+"View license" no canto da página em vez de um nome conhecido.
+
+A JoomPro não tem API pública: o acesso é pela sessão do próprio usuário, em
+ritmo de uso humano. As margens e estimativas servem para apoiar a sua decisão,
+não para tomá-la.

@@ -1,0 +1,5 @@
+{
+  "_nota": "Peso do PACOTE por produto (kg), nas faixas da tabela de frete do Mercado Livre. Produto sem entrada aqui cai no pesoPadraoKg da memória de custos — e é por isso que este arquivo importa: o corte de margem do painel usa o frete, e frete errado aprova produto que não fecha. Preenchido por scripts/pesos-joompro.js a partir do peso declarado pelo fornecedor (pacote ≈ declarado × 1,3 + 50 g de embalagem), ou ajustado no seletor do card. Valor marcado como manual nunca é sobrescrito pelo script.",
+  "pesos": {},
+  "_fontes": {}
+}

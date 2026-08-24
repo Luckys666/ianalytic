@@ -1,0 +1,15 @@
+{
+  "_nota": "REGRAS DA BUSCA — zona livre, é para você ajustar. Elas decidem o que vira card e o que fica de fora. Nada aqui inventa número: são cortes sobre o que foi medido. Ajuste no painel (aba Regras) ou aqui. Uma variável de ambiente com o mesmo nome (JOOM_MIN_VISITAS_DIA, JOOM_MIN_CONTRIBUICAO_PCT) ainda tem prioridade, para rodar uma esteira pontual sem mexer no arquivo.",
+  "_minContribuicaoPct": "Margem de contribuição mínima para o produto virar card. Contribuição = (venda − custo − comissão − frete − imposto − TACoS) ÷ venda; ela NÃO desconta custo fixo. Abaixo disso o produto entra no contador 'sem margem' em vez de sumir calado.",
+  "_minVisitasDia": "Demanda mínima, em visitas por dia no anúncio (API oficial do ML). Só é aplicado quando ALGUMA visita foi medida — sem conta do ML conectada o corte não roda, e o painel diz isso em vez de fingir que mediu.",
+  "_maxFornecedoresPorCard": "Quantos fornecedores o card mostra DE CARA — os demais ficam atrás do 'ver o restante', e a busca inteira (costumam ser ~35) fica guardada. O primeiro é o destaque: entre os que cumprem TODAS as exigências da ficha do produto, o mais barato. Quem não cumpre alguma exigência não vira destaque por ser mais barato — ordenar por preço já promoveu um ralo de chão a destaque de um anúncio de cuba, e uma moldura avulsa de R$ 0,80 a fornecedor de um brinco.",
+  "_exigirVisaoAprovada": "Quando ligado, só entra fornecedor que o refino de visão CONFIRMOU ser o mesmo produto. Deixa o painel bem menor e bem mais confiável. Exige ter rodado com JOOM_VISAO=1; sem isso, ninguém foi julgado e o painel fica vazio.",
+  "_refinoVisao": "Liga a comparação de fotos (refinar-visao.js): confirma se o candidato é o MESMO MODELO, não só a mesma categoria. Custa ~3,5 min por busca e consome tokens da sua conta — por isso vem desligado. É o que separa margem real de margem falsa: sem ele, um ear cuff de zircônia responde por uma argola de prata 925.",
+  "_modeloVisao": "Qual modelo compara as fotos. O padrão foi escolhido por um caso concreto: distinguir prata de dourado no mesmo modelo de peça. Modelo mais rápido erra mais nesse detalhe. Equivale à variável JOOM_MODELO_VISAO.",
+  "minContribuicaoPct": 25,
+  "minVisitasDia": 5,
+  "maxFornecedoresPorCard": 3,
+  "exigirVisaoAprovada": false,
+  "refinoVisao": false,
+  "modeloVisao": "claude-fable-5"
+}

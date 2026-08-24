@@ -1,0 +1,584 @@
+/* ============================================================
+   coleta.js — busca por imagem + preço real, sem renderizar página
+
+   Substitui daemon.js + variantes.js. Usa os três endpoints
+   internos da JoomPro direto do Node, com scripts/sessao.json.
+   Ver memória [[fontes-de-dados-joom]].
+
+       node scripts/coleta.js [fila/jobs.json]
+
+   Entra: fila/jobs.json  (id, nome, fotos[])
+   Sai:   resultados/<id>.json   candidatos com preço REAL da variante
+
+   POR QUE existe: abrir a página de um candidato custa ~4.000 ms e
+   dispara ~230 requisições; a API custa 40 ms e dispara 1. Foi o peso
+   da renderização que gerou 24% de 403 na busca "ferramenta" — os
+   MESMOS ids responderam 200 pela API. Ver [[limite-de-taxa-joompro]].
+   ============================================================ */
+
+var fs = require("fs");
+var path = require("path");
+var Links = require("../nucleo/links.js");
+var { request } = require("playwright-core");
+/* peso-parser.js vem da main (captura de peso para frete/viabilidade/ROI).
+   require tolerante: se esta branch for usada antes do merge, o coleta.js
+   segue funcionando e o peso simplesmente fica nulo — quem preenche depois
+   e o fallback do pesos-joompro.js. */
+var PesoParser = null;
+try { PesoParser = require("./peso-parser.js"); } catch (e) { PesoParser = null; }
+
+var RAIZ = path.join(__dirname, "..");
+var SESSAO = path.join(__dirname, "sessao.json");
+var SAIDA = path.join(RAIZ, "dados", "resultados");
+var ARQ_MARCAS = path.join(RAIZ, "dados", "fila", "imagens-busca.json");
+
+/* concorrência sóbria: é a conta do cliente e a API é interna, sem
+   contrato. 20 foi testado sem nenhum 403; fica em 12 por margem. */
+/* upload é o endpoint sensível: deu 429 a 4 em paralelo. Preço aguentou 20. */
+var CONC_FOTO = parseInt(process.env.JOOM_CONC_FOTO, 10) || 2;
+var CONC_PRECO = parseInt(process.env.JOOM_CONC_PRECO, 10) || 12;
+/* JOOM_POOL=N: sobe N sessoes ANONIMAS independentes p/ paralelizar o upload
+   alem da conc 2 (o 429 do upload e por-SESSAO, nao por-IP — auditado 20/07).
+   Medido: pool 32 = 32 produtos/8s vs ~180s a conc 2. 0 = modo classico
+   (sessao.json logada). Ver mint-pool.js e CONFERENCIA-FUNCIONAL.md. */
+var CONC_POOL = parseInt(process.env.JOOM_POOL, 10) || 0;
+
+function log(m) {
+  console.log("[" + new Date().toTimeString().slice(0, 8) + "] " + m);
+}
+
+/* O painel lê a % de pedidos/<id>/progresso.json. O daemon.js e o
+   variantes.js — que este script substituiu — marcavam; a marcação
+   caiu junto na troca e a barra ficou parada em "Pedido recebido"
+   com a esteira inteira rodando (19/07/2026). */
+function marcarEtapa(chave, detalhe, ndo) {
+  try {
+    var arg = [path.join(__dirname, "etapa.js"), chave, detalhe];
+    if (ndo) arg.push("ndo");
+    require("child_process").execFileSync(process.execPath, arg, { stdio: "ignore" });
+  } catch (e) { /* progresso é cosmético: nunca derruba a esteira */ }
+}
+
+function lerJson(p) {
+  return JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, ""));
+}
+function uuid() {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+    var r = (Math.random() * 16) | 0;
+    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+/* Fotos marcadas no painel MANDAM — mesmo comportamento do daemon.js.
+   Se o usuário escolheu até 3 imagens para um produto no painel
+   (fila/imagens-busca.json, escrito pelo servidor em POST /api/imagens-busca),
+   a varredura usa exatamente essas, e a quantidade marcada define quantas
+   buscas o produto ganha.
+
+   Sem isto o coleta.js ignoraria a escolha do usuário EM SILÊNCIO e buscaria
+   pela foto original do anúncio — o painel diria uma coisa e a esteira faria
+   outra. Paridade obrigatória antes de o coleta.js substituir o daemon.js. */
+function aplicarMarcas(jobs) {
+  var marcas;
+  try { marcas = lerJson(ARQ_MARCAS); }
+  catch (e) { return jobs; }
+
+  jobs.forEach(function (job) {
+    var fotos = marcas[job.id];
+    if (Array.isArray(fotos) && fotos.length) {
+      job.fotos = fotos.slice(0, 3);
+      log(job.id + " · " + job.fotos.length + " foto(s) marcadas no painel substituem as da fila");
+    }
+  });
+  return jobs;
+}
+
+/* ─────────────  fila com N trabalhadores  ───────────── */
+async function emParalelo(itens, n, tarefa) {
+  var prox = 0, saida = new Array(itens.length);
+  async function trab() {
+    while (prox < itens.length) {
+      var i = prox++;
+      try { saida[i] = await tarefa(itens[i], i); }
+      catch (e) { saida[i] = { erro: e.message }; }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(n, itens.length) }, trab));
+  return saida;
+}
+
+/* ─────────────  1. foto → imageId  ─────────────
+   O upload TEM limite de taxa: devolve 429 quando aperta. Medido em
+   19/07 com concorrência 4 — 1 produto em 10 caiu assim. Diferente do
+   endpoint de preços, que aguentou 20 em paralelo sem reclamar. */
+async function subirFoto(ctx, url, tentativas) {
+  tentativas = tentativas || 4;
+
+  /* MODO FOTO: a imagem que o usuário sobe no painel fica em disco
+     (pedidos/<id>/foto-1.jpg), não numa URL. Aceitar os dois. */
+  var buf;
+  if (/^https?:\/\//i.test(url)) {
+    var r = await ctx.get(url);
+    if (!r.ok()) throw new Error("baixar foto: " + r.status());
+    buf = await r.body();
+  } else {
+    var p = path.isAbsolute(url) ? url : path.resolve(RAIZ, url);
+    if (!fs.existsSync(p)) throw new Error("foto local nao encontrada: " + p);
+    buf = fs.readFileSync(p);
+  }
+
+  var espera = 1500;
+  for (var t = 0; t < tentativas; t++) {
+    var up = await ctx.post("/main-api/search/getImageEmbedding", {
+      multipart: {
+        image: { name: "alvo.webp", mimeType: "image/webp", buffer: buf },
+        filename: "alvo.webp"
+      }
+    });
+    if (up.ok()) {
+      var j = await up.json();
+      var id = (j.payload && j.payload.id) || j.id;
+      if (!id) throw new Error("sem imageId na resposta");
+      return id;
+    }
+    if (up.status() !== 429) throw new Error("getImageEmbedding: " + up.status());
+    /* 429 = pedimos rápido demais; esperar e insistir */
+    await new Promise(function (ok) { setTimeout(ok, espera); });
+    espera = Math.round(espera * 1.8);
+  }
+  throw new Error("getImageEmbedding: 429 apos " + tentativas + " tentativas");
+}
+
+/* ─────────────  2. imageId → candidatos  ─────────────
+   A lista vem RENDERIZADA NO SERVIDOR — não há XHR para chamar,
+   então o jeito é regex no HTML.
+
+   ATENÇÃO — CORRIDA: o índice de imagem leva alguns segundos para
+   processar o upload. Buscar imediatamente devolve HTML de 928 KB
+   com ZERO produtos e status 200 — falha silenciosa, sem erro no log.
+   Pegou 2 de 10 produtos no teste de 19/07. O fluxo do navegador
+   esperava a URL ganhar ?imageId=; aqui esperamos o índice responder.
+   Medido: a mesma busca vazia devolveu 34 candidatos ~1 min depois. */
+async function candidatosDe(ctx, imageId, tentativas) {
+  /* 5 tentativas (~11 s) não bastaram: um produto do teste só respondeu
+     depois de ~20 s. 8 com backoff dá ~50 s de paciência. */
+  tentativas = tentativas || 8;
+  var espera = 1500;
+
+  for (var t = 0; t < tentativas; t++) {
+    var r = await ctx.get("/pt-br/search?imageId=" + imageId,
+      { headers: { accept: "text/html" } });
+    if (!r.ok()) throw new Error("search: " + r.status());
+    var html = await r.text();
+
+    /* CADA CARD é um bloco ProductLite_product com o link e a imagem DENTRO.
+       Extrair por bloco, nunca por posição em duas listas separadas: a ordem
+       das imagens no HTML não acompanha a dos produtos, e casar por índice
+       fez 9 candidatos de 34 receberem a foto de outro (pego no teste de 19/07). */
+    var texto = html.replace(/\\"/g, '"');
+    var blocos = texto.split("ProductLite_product");
+    var ids = [], imgPorId = {}, visto = {};
+
+    blocos.forEach(function (bloco) {
+      var mid = bloco.match(/href="\/pt-br\/products\/([a-f0-9]{24})"/);
+      if (!mid || visto[mid[1]]) return;
+      visto[mid[1]] = 1;
+      ids.push(mid[1]);
+      /* do srcSet pegar a maior largura disponível */
+      var mim = bloco.match(/https:\/\/img\.joomprocdn\.net\/[^\s"]+_299_400\.[a-z]+/) ||
+                bloco.match(/https:\/\/img\.joomprocdn\.net\/[^\s"]+_149_200\.[a-z]+/) ||
+                bloco.match(/https:\/\/img\.joomprocdn\.net\/[^\s",]+/);
+      imgPorId[mid[1]] = mim ? mim[0] : null;
+    });
+
+    if (ids.length) return { ids: ids, imgPorId: imgPorId, tentativas: t + 1 };
+
+    /* vazio não é resposta: pode ser o índice ainda moendo */
+    await new Promise(function (ok) { setTimeout(ok, espera); });
+    espera = Math.round(espera * 1.6);
+  }
+
+  /* esgotou: devolve vazio MAS marcado, para não virar "sem custo" calado */
+  return { ids: [], imgPorId: {}, tentativas: tentativas, vazioAposEsperar: true };
+}
+
+/* ─────────────  3a. HTML do produto → título e NOME da variante  ─────────────
+   O endpoint de preços devolve variantId, minQuantity e pricePerItem, mas
+   NÃO o nome da variante — e sem nome o conferidor não julga identidade.
+   O nome vem do HTML servido, que traz também a IMAGEM DE CADA VARIANTE
+   (a doutrina exige a imagem da linha da variante, não a da galeria).
+   ctx.get() busca só o documento: 1 requisição, não as ~230 de um render. */
+async function fichaDe(ctx, productId) {
+  var r = await ctx.get("/pt-br/products/" + productId, { headers: { accept: "text/html" } });
+  if (!r.ok()) return { erro: "html " + r.status() };
+  var h = await r.text();
+
+  var titulo = (h.match(/<title>([^<]{5,300})<\/title>/) || [])[1] || null;
+  if (titulo) titulo = titulo.replace(/^Compre\s+/i, "").replace(/\s+no atacado no Joom\.pro.*$/i, "").trim();
+
+  /* PESO DECLARADO — contrato com pesos-joompro.js / peso-parser.js.
+     A main passou a capturar peso na mesma visita da caca de precos, e o
+     painel usa isso em frete, viabilidade e ROI. Aposentar variantes.js sem
+     isto seria REGRESSAO silenciosa: o card perde o frete e ninguem liga o
+     sumico a esta troca.
+
+     Ressalva medida em 19/07: no HTML servido a especificacao NAO vem — ela
+     e renderizada pelo JS depois. Entao aqui o peso sai NULO na maioria dos
+     casos, e quem preenche e o fallback do pesos-joompro.js, que ja existe
+     justamente para "produto que ficou sem peso". O campo e emitido mesmo
+     nulo para o contrato nao quebrar. Se um dia o endpoint de spec aparecer,
+     e aqui que ele entra. */
+  var textoAprox = h.replace(/<script[\s\S]*?<\/script>/gi, " ")
+                    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+                    .replace(/<[^>]+>/g, "\n")
+                    .replace(/&nbsp;/g, " ");
+  var peso = null;
+  try { peso = PesoParser ? PesoParser.extrairPeso(textoAprox) : null; } catch (e) { peso = null; }
+
+  /* o JSON vem escapado dentro do HTML: \"id\":\"...\" */
+  var texto = h.replace(/\\"/g, '"');
+  var porVariante = {};
+  var re = /"id":"([a-f0-9]{24})","productId":"[a-f0-9]{24}"([\s\S]{0,2200}?)"mainAttribute":\{[^}]*?"value":"([^"]{1,160})"/g;
+  var m;
+  while ((m = re.exec(texto)) !== null) {
+    var img = (m[2].match(/"url":"(https:\/\/img\.joomprocdn\.net\/[^"]+_original\.[a-z]+)"/) ||
+               m[2].match(/"url":"(https:\/\/img\.joomprocdn\.net\/[^"]+)"/) || [])[1] || null;
+    porVariante[m[1]] = { nome: m[3], img: img };
+  }
+  return { titulo: titulo, porVariante: porVariante, pesoDeclarado: peso };
+}
+
+/* ─────────────  3b. produto → preço real  ───────────── */
+async function precoDe(ctx, productId) {
+  var r = await ctx.post("/main-api/products/prices", {
+    data: { channelType: "sea", items: [], productId: productId, requestId: uuid() }
+  });
+  if (!r.ok()) return { erro: "prices " + r.status() };
+  var j = await r.json();
+  var p = j.payload || j;
+
+  function val(x) {
+    if (x == null) return null;
+    if (typeof x === "number") return x;
+    return x.amount != null ? x.amount : null;
+  }
+
+  var faixa = (p.prices && p.prices[0]) || {};
+  var vars = [];
+  if (p.variants && typeof p.variants === "object") {
+    Object.keys(p.variants).forEach(function (vid) {
+      var v = p.variants[vid] || {};
+      vars.push({
+        variantId: vid,
+        preco: val(v.pricePerItem) != null ? val(v.pricePerItem) : val(v.price),
+        minQtd: v.minQuantity != null ? v.minQuantity : null
+      });
+    });
+  }
+
+  return {
+    minPrice: faixa.minPrice != null ? faixa.minPrice : null,
+    maxPrice: faixa.maxPrice != null ? faixa.maxPrice : null,
+    minQuantity: faixa.minQuantity != null ? faixa.minQuantity : null,
+    /* a TRAVA do pedido: quando maior que o lote da variante, é ela que vale */
+    travaUn: p.minTotalQuantity != null ? p.minTotalQuantity : null,
+    variantes: vars
+  };
+}
+
+/* junta preço + nome/imagem da variante */
+async function candidatoCompleto(ctx, productId) {
+  var res = await Promise.all([precoDe(ctx, productId), fichaDe(ctx, productId)]);
+  var pr = res[0], fi = res[1];
+  if (pr.erro) return { erro: pr.erro };
+
+  (pr.variantes || []).forEach(function (v) {
+    var f = (fi.porVariante || {})[v.variantId];
+    v.nome = f ? f.nome : null;
+    v.img = f ? f.img : null;
+  });
+  /* variante mais barata primeiro — é a que decide */
+  pr.variantes.sort(function (a, b) {
+    if (a.preco == null) return 1;
+    if (b.preco == null) return -1;
+    return a.preco - b.preco;
+  });
+  pr.titulo = fi.titulo || null;
+  /* mesmo nome de campo do variantes.js — e o que pesos-joompro.js procura */
+  pr.pesoDeclarado = fi.pesoDeclarado || null;
+  return pr;
+}
+
+/* ─────────────  um produto do MeLi, ponta a ponta  ───────────── */
+async function processar(ctx, job) {
+  var saida = { id: job.id, nome: job.nome, buscas: [], candidatos: [], erro: null };
+  var vistos = {};
+
+  for (var f = 0; f < (job.fotos || []).length; f++) {
+    try {
+      var imageId = await subirFoto(ctx, job.fotos[f]);
+      var achado = await candidatosDe(ctx, imageId);
+      saida.buscas.push({
+        foto: f + 1, imageId: imageId, achados: achado.ids.length,
+        tentativas: achado.tentativas,
+        /* falha explícita: busca que voltou vazia mesmo depois de esperar.
+           Sem isto o produto viraria "sem custo" sem ninguém saber por quê. */
+        vazioAposEsperar: achado.vazioAposEsperar || false
+      });
+      if (achado.vazioAposEsperar) {
+        saida.erro = (saida.erro || "") + "foto " + (f + 1) + ": indice devolveu vazio apos " +
+          achado.tentativas + " tentativas; ";
+      }
+
+      /* A ordem em que a JoomPro devolve E o ranking de semelhanca visual
+         — o indice de imagem dela trabalhando. Guardar rankVisual e
+         vistoEm porque os dois se perdiam aqui:
+
+         · rankVisual: a lista era reordenada por preco mais adiante e a
+           posicao original sumia. Medido em 20/07: os candidatos que
+           apresentavamos como #0 a #5 estavam nas posicoes visuais 9,
+           28, 20, 24, 25 e 18 — ordenar por preco INVERTE a semelhanca.
+
+         · vistoEm: com varias fotos do mesmo anuncio, aparecer em TODAS
+           e o sinal forte de "e o mesmo produto". O dedupe antigo so
+           registrava a primeira foto (daFoto), entao a intersecao era
+           impossivel de calcular depois. */
+      achado.ids.forEach(function (pid, posicao) {
+        if (vistos[pid]) {
+          var ja = vistos[pid];
+          if (ja.vistoEm.indexOf(f + 1) === -1) ja.vistoEm.push(f + 1);
+          /* fica com a MELHOR posicao entre as fotos */
+          if (posicao < ja.rankVisual) ja.rankVisual = posicao;
+          return;
+        }
+        var cand = {
+          productId: pid,
+          url: "/pt-br/products/" + pid,
+          img: (achado.imgPorId || {})[pid] || null,
+          daFoto: f + 1,
+          rankVisual: posicao,
+          vistoEm: [f + 1]
+        };
+        vistos[pid] = cand;
+        saida.candidatos.push(cand);
+      });
+    } catch (e) {
+      /* falha de foto NUNCA pode ficar só enterrada em buscas[]: sem isto
+         o produto vira "sem custo" sem ninguém saber por quê. */
+      saida.buscas.push({ foto: f + 1, erro: e.message.slice(0, 120) });
+      saida.erro = (saida.erro || "") + "foto " + (f + 1) + ": " + e.message.slice(0, 90) + "; ";
+    }
+  }
+
+  if (!saida.candidatos.length && !saida.erro) {
+    saida.erro = "nenhum candidato e nenhuma falha registrada — investigar";
+  }
+
+  /* preço + ficha de todos os candidatos, em paralelo */
+  var fichas = await emParalelo(saida.candidatos, CONC_PRECO, function (c) {
+    return candidatoCompleto(ctx, c.productId);
+  });
+  saida.candidatos.forEach(function (c, i) {
+    var p = fichas[i] || {};
+    c.titulo = p.titulo || null;
+    c.pesoDeclarado = p.pesoDeclarado || null;
+    c.preco = p.minPrice;
+    c.precoMax = p.maxPrice;
+    c.moqUn = p.minQuantity;
+    c.travaUn = p.travaUn;
+    /* entrada = o desembolso mínimo real: preço x a TRAVA, não o lote da variante */
+    c.entrada = (p.minPrice != null && p.travaUn != null)
+      ? Math.round(p.minPrice * p.travaUn) : null;
+    c.variantes = p.variantes || [];
+    if (p.erro) c.erro = p.erro;
+  });
+
+  /* ordem de preço: o mais barato primeiro, como a folha de contato espera */
+  saida.candidatos.sort(function (a, b) {
+    if (a.preco == null) return 1;
+    if (b.preco == null) return -1;
+    return a.preco - b.preco;
+  });
+  saida.candidatos.forEach(function (c, i) { c.indice = i; });
+
+  return saida;
+}
+
+/* ─────────────  fila  ───────────── */
+(async function () {
+  fs.mkdirSync(SAIDA, { recursive: true });
+  var jobs = lerJson(path.resolve(RAIZ, process.argv[2] || "dados/fila/jobs.json"));
+
+  /* Fotos escolhidas para a busca (dados/fila/imagens-busca.json) substituem as
+     da fila. A função existe desde o começo e NUNCA era chamada — a esteira
+     ignorava o arquivo em silêncio.
+     Hoje o botão "+" não está no card (saiu a pedido do cliente em 22/07), então
+     na prática isto é no-op: sem arquivo, os jobs passam intactos. Fica ligado
+     porque o servidor continua aceitando POST /api/imagens-busca — enquanto
+     houver quem escreva o arquivo, ignorá-lo é o pior dos dois mundos. */
+  jobs = aplicarMarcas(jobs);
+  var HEADERS = {
+    "accept-language": "pt-BR,pt;q=0.9",
+    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+      "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+  };
+  function novoCtx(storageState) {
+    return request.newContext({ storageState: storageState, baseURL: Links.hostApi("joompro"), extraHTTPHeaders: HEADERS });
+  }
+
+  /* ── CANAIS de coleta: cada canal tem um request-context (= uma sessao).
+     MODO POOL (JOOM_POOL=N): N sessoes ANONIMAS, 1 ctx cada -> upload de N em
+     paralelo sem 429. MODO CLASSICO: 1 ctx (sessao.json logada) com CONC_FOTO
+     canais compartilhando-o (comportamento antigo). Fallback: pool falhou/vazio
+     -> classico, sem derrubar a coleta. ── */
+  var canais = [], poolNav = null, modo = "classico", usaPool = false, mp = null;
+  if (CONC_POOL > 0) {
+    try {
+      mp = require("./mint-pool.js");
+      var TTL = parseInt(process.env.JOOM_POOL_TTL_MIN, 10) || 5;
+      /* PRÉ-MINT: reusa o pool salvo (idade < TTL) ou minta um novo de CONC_POOL
+         (o TETO, ex 32). AUTO-DIMENSÃO: esta busca usa só min(produtos, teto)
+         sessões — o resto do pool fica guardado p/ a próxima busca da rajada. */
+      log("pool: garantindo " + CONC_POOL + " sessoes (reusa se < " + TTL + "min)…");
+      var tm = Date.now();
+      var pool = await mp.garantirPool(CONC_POOL, TTL);
+      poolNav = pool.nav;   // null quando reusado (não abriu browser)
+      var usar = Math.min(jobs.length, pool.states.length);
+      for (var si = 0; si < usar; si++) canais.push({ ctx: await novoCtx(pool.states[si]) });
+      if (canais.length) {
+        usaPool = true;
+        modo = pool.reusado ? ("pool·reuso " + pool.idadeMin.toFixed(0) + "min") : "pool·novo";
+        log("pool: " + canais.length + " canais (de " + pool.states.length + " sessoes) · " +
+          (pool.reusado ? "REUSADO (0s de mint)" : "mintado em " + ((Date.now() - tm) / 1000).toFixed(1) + "s"));
+      }
+    } catch (e) { log("pool falhou (" + String(e.message).slice(0, 80) + ") — fallback sessao.json"); }
+  }
+  if (!canais.length) {
+    var ctxUnico = await novoCtx(lerJson(SESSAO));
+    for (var ci = 0; ci < CONC_FOTO; ci++) canais.push({ ctx: ctxUnico });
+  }
+
+  var t0 = Date.now();
+  var totalFotos = jobs.reduce(function (s, j) { return s + (j.fotos || []).length; }, 0);
+  marcarEtapa("imagem", jobs.length + " produtos · " + totalFotos + " fotos", true);
+  log(jobs.length + " produtos · " + totalFotos + " fotos · modo " + modo + " · " + canais.length + " canais / preço " + CONC_PRECO);
+
+  /* fila: cada canal (ctx) puxa jobs da fila comum ate esvaziar */
+  var feitos = 0, totalCand = 0, semPreco = 0, prox = 0, sessaoExpirou = false;
+  async function canalWorker(canal) {
+    while (prox < jobs.length) {
+      var job = jobs[prox++];
+      var r = await processar(canal.ctx, job);
+      /* 401 = token da sessão expirou. Como o pool foi mintado junto, todas
+         venceram — marca para invalidar o pool salvo no fim (re-minta na próxima). */
+      if (r.erro && /\b401\b/.test(r.erro)) sessaoExpirou = true;
+      fs.writeFileSync(path.join(SAIDA, job.id + ".json"), JSON.stringify(r, null, 2), "utf8");
+      totalCand += r.candidatos.length;
+      semPreco += r.candidatos.filter(function (c) { return c.preco == null; }).length;
+      feitos++;
+      log("(" + feitos + "/" + jobs.length + ") " + job.id + " · " +
+        r.candidatos.length + " candidatos · " +
+        r.candidatos.filter(function (c) { return c.preco != null; }).length + " com preço");
+    }
+  }
+  await Promise.all(canais.map(canalWorker));
+
+  /* dispose dos ctxs UNICOS (no classico varios canais compartilham 1) + fecha o browser do pool */
+  var ctxsUnicos = [];
+  canais.forEach(function (c) { if (ctxsUnicos.indexOf(c.ctx) === -1) ctxsUnicos.push(c.ctx); });
+  for (var ui = 0; ui < ctxsUnicos.length; ui++) { try { await ctxsUnicos[ui].dispose(); } catch (_) {} }
+  if (poolNav) { try { await poolNav.close(); } catch (_) {} }
+  if (usaPool && sessaoExpirou && mp) { mp.invalidarPool(); log("pool: 401 detectado — pool invalidado, re-minta na próxima busca"); }
+  var seg = ((Date.now() - t0) / 1000).toFixed(1);
+  /* coleta.js faz busca por imagem E preço real: fecha as duas etapas */
+  marcarEtapa("imagem", totalCand + " candidatos em " + seg + "s");
+  marcarEtapa("variantes", (totalCand - semPreco) + " com preço · " + semPreco + " sem");
+  log("pronto em " + seg + "s · " + totalCand + " candidatos · " + semPreco + " sem preço");
+  log("media: " + (totalCand / jobs.length).toFixed(1) + " candidatos por produto");
+
+  /* ─── CONFERENCIA (2 camadas) ───
+     A busca por imagem acha a FORMA mas mistura FUNCOES/MODELOS. Duas passadas:
+     1) LEXICO (conferir-funcao, SINCRONO <1ms): corta o lixo obvio de FUNCAO
+        pelo titulo (caixa de som x miniatura), barato — nao atrasa a esteira.
+     2) VISAO (refinar-visao, Fable, BACKGROUND ~3min): olha a FOTO do anuncio
+        x a imagem de cada candidato e confirma se e o MESMO MODELO (nao so
+        mesma categoria); marca visaoMatch e re-monta o painel. Substituiu o
+        refino de texto (Haiku), que era FROUXO no detalhe. Ver [[refinar-visao]]. */
+  var cp = require("child_process");
+  /* so os ids DESTE run — NAO --todos, que reprocessaria TODOS os resultados/
+     de buscas antigas (ineficiencia). O mesmo array serve ao lexico (aqui) e
+     ao refino de visao (abaixo). Guarda: lista vazia cairia no --todos. */
+  var idsRun = jobs.map(function (j) { return j.id; });
+  if (idsRun.length) {
+    try {
+      cp.execFileSync(process.execPath,
+        [path.join(__dirname, "conferir-funcao.js")].concat(idsRun), { stdio: "inherit" });
+    } catch (e) { log("conferir-funcao falhou (esteira segue sem corte): " + String(e.message).slice(0, 80)); }
+
+    /* 1b) TEMA (conferir-tema, síncrono): a busca por imagem devolve a mesma
+       FORMA, e num berloque isso são 35 berloques de temas diferentes — Rei
+       Leão, dinossauro, cacto. Mesma função, mesmo material, produto outro.
+       Corta quem não é do assunto usando a palavra do termo que separa (a que
+       aparece em poucos candidatos), então não vira lista de temas para
+       manter. Medido na busca de "berloque de avião": 1.984 de 2.520 fora,
+       e o que sobrou é o que a visão precisa mesmo olhar. */
+    try {
+      cp.execFileSync(process.execPath,
+        [path.join(__dirname, "conferir-tema.js")].concat(idsRun), { stdio: "inherit" });
+    } catch (e) { log("conferir-tema falhou (esteira segue sem corte): " + String(e.message).slice(0, 80)); }
+  }
+
+  /* O refino de VISAO e OPT-IN: a chave da aba Regras (config/regras.json →
+     refinoVisao) liga, e JOOM_VISAO=1 ganha dela para uma busca pontual.
+     Ele custa ~3,5 min e dezenas de chamadas de modelo, e quem paga e a conta
+     do cliente. Ligado por padrao, a primeira busca de quem instalou o
+     framework gastaria token sem ele ter pedido — e o painel util ja sai em
+     ~40 s so com o lexico. Quem quer a qualidade maxima liga por busca.
+     JOOM_SEM_VISAO continua desligando, para nao quebrar quem ja usa.
+     A decisao mora em nucleo/regras.js porque o esteira.js precisa chegar
+     EXATAMENTE na mesma resposta — ver o comentario de la. */
+  var querVisao = require("../nucleo/regras.js").querVisao();
+  if (!querVisao) {
+    /* Diz QUANTO custaria ligar, não só que está desligado. A decisão de gastar
+       modelo é de quem opera, e ela mudou de tamanho: com as peneiras de função,
+       material e tema, o que sobra para a visão caiu de ~2.000 para algumas
+       centenas. Sem o número na tela, ninguém percebe que ficou barato. */
+    var sobram = 0;
+    try {
+      idsRun.forEach(function (id) {
+        var r = JSON.parse(fs.readFileSync(
+          path.join(RAIZ, "dados", "resultados", id + ".json"), "utf8").replace(/^﻿/, ""));
+        sobram += (r.candidatos || []).filter(function (c) { return c.funcao !== "lixo"; }).length;
+      });
+    } catch (e) { /* sem contagem: a mensagem sai sem ela */ }
+
+    log("refino de VISAO desligado" +
+      (sobram ? " · " + sobram + " candidato(s) esperando julgamento por foto" : "") +
+      " · painel fica na ordem do lexico (aba Regras liga, ou JOOM_VISAO=1)");
+  } else try {
+    /* CONFERENCIA POR FICHA (padrao desde 10/08/2026)
+       Em vez de "essa foto e igual?", a esteira escreve primeiro a FICHA do
+       produto — o que ele obrigatoriamente tem que ser — e depois mede cada um
+       dos ~35 candidatos contra ela. A diferenca nao e de grau: o veredito
+       antigo era um MATCH/DIFF sem motivo, e reprovou 35 de 35 num teste real
+       por detalhes que nao mudam a compra; com a ficha, os mesmos 35 deram 4
+       aprovados e 31 recusas com motivo escrito na tela.
+       JOOM_VISAO_SIMPLES=1 volta ao refino antigo (util para comparar os dois).
+       Ver ficha-produto.js e conferir-candidatos.js. */
+    var script = process.env.JOOM_VISAO_SIMPLES ? "refinar-visao.js" : "conferir-ficha.js";
+    /* idsRun ja calculado acima (so os ids DESTE run) */
+    var bg = cp.spawn(process.execPath,
+      [path.join(__dirname, script)].concat(idsRun),
+      { detached: true, stdio: "ignore" });
+    bg.unref();
+    /* Anota o pid do refino na trava: o esteira.js passa a posse para ele em
+       vez de soltar, porque a busca só termina no re-mount, ~3 min depois. */
+    try {
+      var Trava = require("../nucleo/trava.js");
+      var atual = JSON.parse(fs.readFileSync(Trava.ARQ, "utf8"));
+      atual.pidVisao = bg.pid;
+      fs.writeFileSync(Trava.ARQ, JSON.stringify(atual, null, 2), "utf8");
+    } catch (e) { /* sem trava (rodou o coleta.js solto): o TTL cobre */ }
+    log("refino de VISAO (Fable) em background · " + idsRun.length + " produtos · painel atualiza quando terminar");
+  } catch (e) { log("nao disparei o refino de visao: " + String(e.message).slice(0, 80)); }
+})().catch(function (e) { console.error("ERRO: " + e.message); process.exit(1); });
