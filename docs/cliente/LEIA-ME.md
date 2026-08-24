@@ -1,13 +1,12 @@
-# Joom Pulse — por dentro da busca
+# IAnalytic — por dentro da busca
 
 Este documento é para quem quer entender, ou ajustar, o que acontece entre
 clicar em **Procurar produto** e os cards aparecerem na tela. Para instalar,
 veja o [README](../../README.md); para o passo a passo do dia a dia, o
 [GUIA](GUIA.md).
 
-Na tela o painel se chama **IAnalytic**. Joom Pulse e JoomPro são serviços da
-Joom: é de lá que vêm, respectivamente, a demanda do Mercado Livre e o custo de
-importação.
+Joom Pulse e JoomPro são serviços da Joom: é de lá que vêm, respectivamente, a
+demanda do Mercado Livre e o custo de importação.
 
 ---
 

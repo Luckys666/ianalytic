@@ -333,7 +333,7 @@ function gravarCustos(dados) {
           ("Memória de custos do Joom Pulse. Percentuais sobre o preço de venda, " +
            "usados pelo custo-teto (viabilidade), pelo ROI e pelo painel. " +
            "Edite aqui ou na seção 'Memória de custos' do painel. " +
-           "A conta é a da Calculadora de Preços do Market Fácil (calculo-ml.js).")
+           "A conta é a da Calculadora de Preços do Marketfacil (calculo-ml.js).")
   }, atual), null, 2) + "\n", "utf8");
 
   console.log("[custos] operacional " + atual.operacionalPct + "% · imposto " +

@@ -47,7 +47,7 @@ suas skills começam vazias, e é isso mesmo.
 ## Antes de tudo: o que precisa estar ligado
 
 Conta na **Joom Pulse** e na **JoomPro**. O software é gratuito e não tem
-assinatura (LICENSE v3) — o que ele precisa é de acesso a esses dois serviços,
+assinatura (ver LICENSE) — o que ele precisa é de acesso a esses dois serviços,
 que são de terceiros. Na máquina: Node 18+, um Chromium, o MCP JoomPulse
 autorizado e a sessão da JoomPro conectada uma vez
 (`node scripts/conectar-joompro.js --login`). A conta do Mercado Livre **também é obrigatória**: sem

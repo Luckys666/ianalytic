@@ -14,7 +14,6 @@
 | É passo da esteira (roda por linha de comando)? | `scripts/` | Um passo por arquivo. |
 | Ensina um agente a operar o projeto? | `.claude/skills/<nome>/SKILL.md` | Carregado sob demanda, não a cada sessão. |
 | É explicação para o cliente? | `docs/cliente/` | Vai distribuído. |
-| É nota interna, decisão ou história? | `docs/time/` | Não vai para o cliente. |
 | É regra que o CLAUDE.md referencia? | `docs/regras/` | Mantém o manual curto (ver "Por que referência", abaixo). |
 | O navegador carrega direto? | raiz | `index.html`, `app.js`, `styles.css`, `data.js`. |
 

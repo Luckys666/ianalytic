@@ -3,7 +3,7 @@
 > Referência do [CLAUDE.md](../../CLAUDE.md). O que precisa estar ligado
 > para o painel responder com número de verdade.
 
-O Joom Pulse depende de uma assinatura ativa da **Joom Pulse** e de acesso à
+O IAnalytic depende de uma assinatura ativa da **Joom Pulse** e de acesso à
 **JoomPro**. Assine pelos links que o painel oferece — é o que mantém este
 framework de pé e o que garante que sua conta fique vinculada ao parceiro que te
 atendeu.

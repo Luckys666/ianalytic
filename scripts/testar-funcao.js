@@ -8,8 +8,8 @@
 
        node scripts/testar-funcao.js
 
-   Regra do projeto: "testar regra nova em 20s antes de gastar 20min"
-   (RETOMAR.md). Este e esse teste de 20s. Rode a cada mexida no lexico.
+   Regra do projeto: "testar regra nova em 20s antes de gastar 20min".
+   Este e esse teste de 20s. Rode a cada mexida no lexico.
    Quando o Haiku corrigir o lexico em producao, ADICIONE o caso aqui —
    e assim que o lexico aprende sem regredir.
 

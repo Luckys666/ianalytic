@@ -14,8 +14,7 @@
    demais (35 de 35 contra 4 aprovados da ficha, nos mesmos candidatos).
 
    AS DUAS TRAVAS QUE ESTE ARQUIVO CARREGA, E POR QUÊ
-   Ambas vieram de estrago real em 09/08/2026, documentado no RETOMAR.md do
-   repositório de desenvolvimento (não acompanha o pacote):
+   Ambas vieram de estrago real em 09/08/2026:
 
    • NÃO RE-MONTAR NO VAZIO. A cauda reescreve escolhas.json, calculado/ e o
      data.js a partir de resultados/. Isso é certo depois de uma conferência

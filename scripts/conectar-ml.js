@@ -284,8 +284,8 @@ async function conectar() {
  *     renovações simultâneas derrubam a conexão. O lock que existe aqui em
  *     meli-auth.js precisa existir DO LADO DE LÁ também.
  *
- * Contrato dos três endpoints: docs/time/SERVIDOR.md — documento do
- * repositório de desenvolvimento, não acompanha o pacote.
+ * Os três endpoints e o que cada um espera estão documentados no repositório
+ * do servidor, que é um projeto à parte.
  */
 
 function baseDoServidor() {

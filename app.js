@@ -66,8 +66,8 @@
     return int(n) + " " + (Math.abs(n) === 1 ? um : varios);
   }
 
-  /* pílula verde/coral da análise: verde = dentro da régua Market
-     Fácil (margem ≥ 10%, contribuição ≥ 20%, ROI ≥ 20%) */
+  /* pílula verde/coral da análise: verde = dentro da régua do
+     Marketfacil (margem ≥ 10%, contribuição ≥ 20%, ROI ≥ 20%) */
   function chip(texto, ok) {
     var s = document.createElement("span");
     s.className = "chip num " + (ok ? "chip--ok" : "chip--alerta");
@@ -811,7 +811,7 @@
     }
 
     /* análise de verdade — viabilidade (custo-teto) e ROI/margens do
-       fornecedor escolhido, pela conta da calculadora Market Fácil
+       fornecedor escolhido, pela conta da calculadora do Marketfacil
        (calculo-ml.js) com a memória de custos em vigor. O pick()
        preenche; trocar de fornecedor ou salvar a memória recalcula. */
     var ana = document.createElement("div");

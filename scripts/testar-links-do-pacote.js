@@ -4,11 +4,10 @@
        node scripts/testar-links-do-pacote.js
 
    POR QUE ESTA TRAVA EXISTE
-   O `CLAUDE.md` que vai no pacote mandava o agente do cliente abrir
-   `docs/time/regras/framework.md` — documento que não acompanha o pacote,
-   porque `docs/time` é `export-ignore`. O arquivo existia aqui e não na cópia
-   de quem baixa. Nada quebrava: o agente só não achava a referência, e a
-   instrução se perdia calada.
+   O `CLAUDE.md` que vai no pacote mandava o agente do cliente abrir um
+   documento que só existe na oficina: `export-ignore` o tira da release, e o
+   arquivo passava a existir aqui e não na cópia de quem baixa. Nada quebrava:
+   o agente só não achava a referência, e a instrução se perdia calada.
 
    Não era um caso: eram oito. Um deles numa MENSAGEM DE ERRO — o
    `conferir-parceria.js` mandava abrir o README do servidor de

@@ -16,8 +16,7 @@ importar, e é o número que costuma faltar na hora de decidir.
 As contas são suas e o programa roda na sua máquina. Nada do que ele mede sai
 daqui.
 
-Joom Pulse e JoomPro são serviços da Joom, não são nossos. O nome antigo deste
-programa era Joom Pulse, e o pacote e a licença ainda saem assim.
+Joom Pulse e JoomPro são serviços da Joom, não são nossos.
 
 ---
 

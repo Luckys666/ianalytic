@@ -1,11 +1,10 @@
-# Joom Pulse — como usar
+# IAnalytic — como usar
 
 Este painel responde uma pergunta: vale a pena importar este produto? Ele pega
 um produto que vende no Mercado Livre e compara o preço de venda de lá com o
 custo de importar o mesmo item pela JoomPro. O que sobra é a margem.
 
-Na tela ele se chama IAnalytic. Joom Pulse e JoomPro são os serviços da Joom de
-onde saem a demanda e o custo.
+Joom Pulse e JoomPro são serviços da Joom, de onde saem a demanda e o custo.
 
 Você decide tudo clicando no painel. Os poucos passos que precisam de terminal
 — conectar as contas e disparar a busca — o agente Claude desta pasta roda por

@@ -438,12 +438,12 @@ var achadosTodos = escolhas.produtos.map(function (p) {
 
 /* ── FILTROS DO PAINEL (regras do cliente, 21/07) ────────────────────
    So vira card o produto que passa nos TRES cortes. Cada corte e contado
-   e logado — nada some calado (RETOMAR.md: "medir o que um filtro corta").
+   e logado — nada some calado: a regra e "medir o que um filtro corta".
      1. TEM FORNECEDOR — senao o refino zerou todos os candidatos (funcao
         diferente); conta como "sem custo", igual aos que nao acharam nada.
      2. TEM CONTRIBUICAO — o destaque (fornecedores[0], o melhor match pela
         visao, o mesmo que o painel abre em pick(0)) tem MARGEM DE CONTRIBUICAO
-        >= JOOM_MIN_CONTRIBUICAO_PCT (default 25%) pela calculadora Market Facil
+        >= JOOM_MIN_CONTRIBUICAO_PCT (default 25%) pela calculadora Marketfacil
         (calculo-ml.js): (venda - custo - comissao ML - frete - imposto - tacos)
         / venda. Regra do cliente (22/07): SUBSTITUIU o corte antigo por "lucro
         positivo" (que exigia so contribuicao >= operacional%, ~10%). Contribuicao
@@ -498,7 +498,7 @@ function custoEfetivoMelhor(a) {
     : (f.valor != null ? f.valor * (a.custo.unidadesPorVenda || 1) : null);
 }
 
-/* margem de CONTRIBUICAO (%) do destaque, pela Calculadora Market Facil
+/* margem de CONTRIBUICAO (%) do destaque, pela Calculadora Marketfacil
    (calculo-ml.js): (venda - custo - comissao ML - frete - imposto - tacos) /
    venda. NAO desconta o operacional (custo fixo) — por isso e >= a margem de
    lucro. E a regra de corte do cliente (22/07): so vira card quem tem
@@ -683,7 +683,7 @@ var saida =
   "   Gerado por scripts/montar-data.js — nao editar a mao.\n" +
   "\n" +
   "   So entra card que: tem custo CONFIRMADO na JoomPro, tem MARGEM DE\n" +
-  "   CONTRIBUICAO >= " + MIN_CONTRIBUICAO_PCT + "% (Market Facil) e tem >= " + MIN_VISITAS_DIA + "\n" +
+  "   CONTRIBUICAO >= " + MIN_CONTRIBUICAO_PCT + "% (Marketfacil) e tem >= " + MIN_VISITAS_DIA + "\n" +
   "   visitas/dia no ML. Os demais sao ocultados (semCusto /\n" +
   "   ocultadosSemMargem / ocultadosPoucaVisita).\n" +
   "   ============================================================ */\n\n" +

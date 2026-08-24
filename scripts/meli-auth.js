@@ -134,8 +134,8 @@ function temConta() { return fs.existsSync(CONTA); }
    lugar onde o secret pode ficar sem ser distribuído. A renovação é um POST
    para o servidor, que faz o refresh contra o ML e devolve só o access_token.
    Efeito colateral bom: a credencial de longo prazo não mora na máquina do
-   cliente. Contrato em docs/time/SERVIDOR.md, do repositório de
-   desenvolvimento — ele não acompanha o pacote. */
+   cliente. O contrato deste endpoint vive no repositório do servidor, que é
+   um projeto à parte. */
 async function renovarPeloServidor(c) {
   var res = await fetch(String(c.servidor).replace(/\/+$/, "") + "/ml/renovar", {
     method: "POST",

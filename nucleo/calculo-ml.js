@@ -1,7 +1,7 @@
 /* ============================================================
    calculo-ml.js — matemática de preço do Mercado Livre
 
-   Porta fiel da Calculadora de Preços do Market Fácil
+   Porta fiel da Calculadora de Preços do Marketfacil
    (marketfacil.com.br/calculadoras/calculadora-de-precos-mercado-livre),
    do mesmo autor deste projeto. Um arquivo, dois consumidores:
 
@@ -163,7 +163,7 @@
     margemLucroMinimaPct: 10
   };
 
-  /* Recomendações Market Fácil — abaixo disso o painel acende alerta */
+  /* Recomendações do Marketfacil — abaixo disso o painel acende alerta */
   var RECOMENDADO = {
     margemLucroMinPct: 10,
     margemContribuicaoMinPct: 20,

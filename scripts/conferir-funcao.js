@@ -25,7 +25,7 @@
 
    Doutrina: CORTA de vez o lixo (pedido do cliente), mas NAO remove do
    arquivo — deixa c.cortado=true para auditoria. "Medir o que um filtro
-   corta, nao quanto" (RETOMAR.md). Nunca corta match: o lexico so marca
+   corta, nao quanto" e regra do projeto. Nunca corta match: o lexico so marca
    "lixo" quem tem familia claramente diferente E nenhum sinal de funcao.
    ============================================================ */
 
