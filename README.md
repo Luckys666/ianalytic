@@ -190,12 +190,18 @@ docs/regras/                         instalação, estrutura e as regras do proj
 
 Onde criar arquivo novo e o que não pode ser tocado: [CLAUDE.md](CLAUDE.md).
 
+## Quem fez
+
+O IAnalytic foi feito por **Lucas dos Santos Sertori**, **Breno da Cunha**,
+**Bruno Gontijo** e **Adriana de Lima**.
+
 ## Licença
 
 Você pode usar, copiar, modificar e distribuir de graça, com três condições: os
 links de indicação ficam onde estão, os dados das buscas não viajam junto com o
 programa, e o software não é vendido nem apresentado como produto de outra
-pessoa. A [LICENSE](LICENSE) cabe numa tela.
+pessoa. A [LICENSE](LICENSE) está escrita para ser lida, não para ser aceita
+sem ler — começa com um resumo de duas linhas e explica cada condição.
 
 O código está todo aqui para ler, auditar, modificar e redistribuir, mas isto
 não é open source pela definição da OSI. O nome disso é *source-available*. A

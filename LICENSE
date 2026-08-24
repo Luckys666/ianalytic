@@ -1,61 +1,84 @@
-JOOM PULSE — LICENÇA DE USO
-Versão 3, 16 de agosto de 2026
-SPDX-License-Identifier: LicenseRef-JoomPulse-3.0
+IANALYTIC — LICENÇA DE USO
+Versão 4, 24 de agosto de 2026
+SPDX-License-Identifier: LicenseRef-IAnalytic-4.0
 
-Copyright (c) 2026 Lucas Sertori
-
-Este software é gratuito. Fica concedida, sem custo, a qualquer pessoa que
-obtenha uma cópia deste software e dos arquivos que o acompanham, permissão para
-usar, copiar, modificar e distribuir o software, sujeita às três condições
-abaixo.
-
-Não é uma licença de código aberto: as condições 1 e 3 restringem o que se pode
-fazer com as cópias.
+Copyright (c) 2026 Lucas dos Santos Sertori, Breno da Cunha, Bruno Gontijo
+e Adriana de Lima
 
 
-1. OS LINKS DE INDICAÇÃO FICAM
+EM UMA FRASE
 
-Os links de saída para a JoomPro e para a Joom Pulse creditam o parceiro que
-entregou esta cópia. Eles não podem ser alterados, removidos, contornados ou
-desabilitados — o que inclui os arquivos nucleo/parceria.json e nucleo/links.js,
-e qualquer alteração que faça um link de saída deixar de creditar o parceiro
-correspondente.
+Use à vontade, de graça, para o que quiser. Só não tire os links de indicação,
+não redistribua os dados das buscas, e não venda o programa como se fosse seu.
 
-É por causa desta condição que o software é gratuito: a indicação é o que o
-sustenta. Removê-la é ficar com o produto e tirar o que paga por ele.
+O resto deste texto é isso mesmo, explicado. Se você discordar de alguma parte,
+não use o software — é a única consequência prevista aqui.
 
 
-2. OS DADOS NÃO VIAJAM JUNTO
+O QUE VOCÊ PODE FAZER
 
-Preços, fornecedores e métricas de mercado pertencem às suas fontes originais e
-chegam até você pela sua própria conta. Esta licença não concede direito de
-redistribuí-los: o que se compartilha é o programa, nunca o resultado das
-buscas. O acesso às fontes é sempre pela sua conta e em ritmo de uso humano.
+Usar, copiar, modificar e distribuir, sem custo e sem pedir autorização a
+ninguém. Não há assinatura, cadastro, limite de uso nem prazo. Pode usar em
+empresa, pode usar para ganhar dinheiro, pode dar cópias para quem quiser.
 
-O que o software gera na sua máquina é seu e fica com você — nada é enviado ao
-titular desta licença.
-
-
-3. O CRÉDITO E A CONTA CONTINUAM SENDO OS MESMOS
-
-Este aviso de copyright e esta licença devem acompanhar todas as cópias. O
-software não pode ser vendido nem apresentado como produto próprio. Cobrar pelo
-seu trabalho — implantação, treinamento, consultoria, operar a busca para um
-cliente — é permitido e esperado; o que não se cobra é o software.
-
-Alterada a fórmula de nucleo/calculo-ml.js, o resultado deixa de sair com a
-marca Joom Pulse: um relatório com a conta trocada não circula como se fosse
-nosso.
+Isto não é código aberto pela definição da OSI, porque a primeira condição
+abaixo limita o que se faz com as cópias. O nome correto é source-available: o
+código está todo aqui para ler, conferir e mudar.
 
 
-Descumprir qualquer uma das três condições encerra imediatamente o direito de
-uso concedido por esta licença, sem necessidade de aviso.
+1. OS LINKS DE INDICAÇÃO FICAM ONDE ESTÃO
+
+Quando você clica para abrir um produto na JoomPro ou para criar conta na Joom
+Pulse, o link credita o parceiro que te entregou esta cópia. Esses links não
+podem ser trocados, apagados, contornados nem desligados. Na prática isso
+protege dois arquivos, nucleo/parceria.json e nucleo/links.js, e qualquer outra
+mudança que faça um link de saída parar de creditar quem deveria.
+
+É por isso que o programa é gratuito. A indicação é o que paga o trabalho de
+manter isto de pé. Tirar o link é ficar com o produto e jogar fora a conta.
 
 
-O SOFTWARE É FORNECIDO "COMO ESTÁ", SEM GARANTIA DE QUALQUER TIPO, EXPRESSA OU
-IMPLÍCITA, INCLUINDO MAS NÃO SE LIMITANDO ÀS GARANTIAS DE COMERCIALIZAÇÃO,
-ADEQUAÇÃO A UMA FINALIDADE ESPECÍFICA E NÃO VIOLAÇÃO. AS MARGENS, CUSTOS E
-ESTIMATIVAS QUE ELE APRESENTA SÃO CALCULADOS A PARTIR DE DADOS DE TERCEIROS E
-SERVEM PARA APOIAR A DECISÃO, NÃO PARA SUBSTITUÍ-LA — A DECISÃO DE IMPORTAR É DE
-QUEM COMPRA. EM NENHUMA HIPÓTESE O TITULAR DESTA LICENÇA RESPONDERÁ POR QUALQUER
-RECLAMAÇÃO, DANO OU PREJUÍZO DECORRENTE DO USO DESTE SOFTWARE.
+2. OS DADOS DAS BUSCAS NÃO VIAJAM JUNTO
+
+Preço, fornecedor, custo de importação e métrica de mercado não são nossos:
+pertencem a quem os publica, e chegam até você pela sua própria conta. Esta
+licença deixa você compartilhar o PROGRAMA, nunca o RESULTADO das buscas.
+
+O outro lado disso vale para nós: o que o programa mede fica na sua máquina.
+Nada é enviado para quem escreveu esta licença, e não existe servidor nosso
+guardando as suas buscas.
+
+
+3. O CRÉDITO CONTINUA SENDO O MESMO
+
+Este aviso e esta licença acompanham todas as cópias. Você não pode vender o
+programa nem apresentá-lo como coisa sua.
+
+Cobrar pelo SEU trabalho é diferente, e é permitido: instalar para alguém,
+treinar uma equipe, operar as buscas para um cliente, montar relatório em cima
+do resultado. Cobra-se a hora de quem trabalha, não o software.
+
+Uma coisa a mais: se você mudar a fórmula em nucleo/calculo-ml.js, tire a marca
+IAnalytic do que sair dali. A conta é o que dá sentido ao nome, e um relatório
+com a conta trocada não deve circular como se fosse nosso.
+
+
+SE UMA DESSAS TRÊS FOR DESCUMPRIDA
+
+O direito de uso concedido aqui termina na hora, sem precisar de aviso. Voltar
+atrás na mudança devolve o direito.
+
+
+SEM GARANTIA — LEIA ANTES DE DECIDIR COM O QUE O PROGRAMA MOSTRA
+
+O software é fornecido como está, sem garantia de espécie alguma. Ninguém aqui
+promete que ele funciona para o seu caso, que fica no ar, ou que não tem erro.
+
+Os números importam mais que essa formalidade, então vale dizer com todas as
+letras: margens, custos e estimativas saem de dados de terceiros que podem
+estar errados, desatualizados ou mal interpretados pelo programa. Eles servem
+para apoiar a sua decisão, não para tomá-la. Quem importa é você, e o risco de
+importar é seu.
+
+Na máxima extensão permitida em lei, os titulares desta licença não respondem
+por prejuízo, dano ou reclamação decorrente do uso deste software.
