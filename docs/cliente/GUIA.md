@@ -129,9 +129,9 @@ Na cena 3D, um boneco cai do teto e senta a cada etapa que começa, e ganha um
 sinal de concluído quando ela acaba. É por ali que dá para acompanhar o
 andamento sem olhar terminal.
 
-Se aparecer **"Nenhum produto foi encontrado"**, não é defeito. O painel só
-mostra o que ele conseguiu confirmar, e prefere ficar calado a chutar um
-fornecedor errado.
+Se aparecer **"Nenhum produto foi encontrado"**, o painel está fazendo o que
+deve: ele só mostra fornecedor que conseguiu confirmar, e prefere a tela vazia
+a um palpite que você levaria para um pedido.
 
 ---
 

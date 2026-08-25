@@ -151,27 +151,30 @@ ligar: a aba **Regras da busca** do painel, em *Refino de visão*, ou
 A ordem completa dos passos, os cortes que decidem o que vira card e todos os
 ajustes estão em [docs/cliente/LEIA-ME.md](docs/cliente/LEIA-ME.md).
 
-## O que o projeto aprendeu errando
+## Como ler o painel
 
-Cada linha aqui embaixo custou uma entrega errada:
+Sete regras que mudam o que você vê. Nenhuma é detalhe: cada uma decide se um
+card é oportunidade de verdade.
 
-- O preço que aparece no card é o mais barato de uma faixa inteira. Um produto
-  tinha 77 variações, de R$ 0,32 a R$ 2,67, e o card dizia R$ 0,56.
-- Mesma URL de imagem é o único jeito confiável de dizer que é o mesmo
-  produto. Casar por nome, ficha e preço parecidos já juntou quatro marcas de
-  disco diamantado num produto só.
-- A busca por imagem não enxerga tamanho. Disco de lixa de 125 mm e de 225 mm
-  são a mesma foto.
-- O card destaca o candidato mais parecido, nunca o mais barato. Ordenar por
-  custo já pôs um ralo de chão de R$ 6,31 como resposta para um anúncio de
-  cuba de R$ 258, com margem de 96%.
-- Pedido mínimo pequeno no meio de um monte de pedidos grandes quase sempre é
-  erro de leitura. Vale conferir antes de comemorar.
-- O custo que sai publicado é o do que o anúncio entrega. A mesma página da
-  JoomPro costuma ter itens mais baratos que são outra coisa.
-- Na dúvida, o produto fica de fora. Mas a tela sempre diz quantos ficaram.
-  Esconder é melhor que mostrar casamento errado; esconder calado é pior que
-  os dois.
+- **O preço do card é o mais barato de uma faixa.** Um fornecedor pode ter 77
+  variações indo de R$ 0,32 a R$ 2,67, e o card mostra R$ 0,56. Abra a lista
+  antes de fechar a conta: a variação que você precisa pode custar o quíntuplo.
+- **A mesma URL de imagem é o que prova que é o mesmo produto.** Nome, ficha e
+  preço parecidos não provam nada — quatro marcas de disco diamantado passam
+  por uma só nesses três critérios.
+- **A busca por imagem não enxerga tamanho.** Disco de lixa de 125 mm e de
+  225 mm são a mesma foto. Confira a medida na ficha do fornecedor.
+- **O destaque é o candidato mais parecido, nunca o mais barato.** Ordenar por
+  preço promove um ralo de chão de R$ 6,31 a resposta para um anúncio de cuba
+  de R$ 258 — com margem de 96% na tela, e nenhuma na vida real.
+- **Pedido mínimo pequeno no meio de mínimos grandes pede conferência.** Quase
+  sempre é leitura errada da página do fornecedor, e é o número que mais
+  empolga antes de decepcionar.
+- **O custo publicado é o do que o anúncio entrega.** A mesma página da JoomPro
+  costuma ter itens mais baratos que são outra coisa.
+- **Na dúvida, o produto fica de fora — e a tela diz quantos ficaram.** Um card
+  a menos custa uma oportunidade; um casamento errado custa um pedido. E ficar
+  de fora calado custa a sua confiança nos dois números.
 
 ## Onde fica cada coisa
 

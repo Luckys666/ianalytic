@@ -56,8 +56,8 @@ Uma busca por palavra-chave faz, nesta ordem:
    `data.js`, que é o painel.
 
 A medição de demanda vem **antes** da esteira, nunca ao mesmo tempo. Quem escreve
-o painel é o último passo da esteira: com os dois disparados juntos, uma coleta
-rápida termina primeiro e publica tudo sem demanda nenhuma, sem erro aparecer.
+o painel é o último passo da esteira, e ele publica o que existir no momento em
+que roda — por isso a demanda precisa estar medida antes, e não chegando junto.
 
 Pela foto o caminho é o mesmo, com uma diferença: a **mesma** foto resolve os dois
 lados — acha os anúncios no Mercado Livre e procura o fornecedor na JoomPro. Aqui
