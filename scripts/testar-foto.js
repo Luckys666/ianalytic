@@ -243,9 +243,30 @@ conferir("categoria veio do breadcrumb do cubo", meli.produtos[0].categoria,
   "Joias e Relogios > Joias e Bijuterias > Pingentes");
 
 var jobs = lerJson(path.join(r.fila, "jobs.json"));
-conferir("a coleta na JoomPro vai pela FOTO DO USUÁRIO", jobs[0].fotos.length, 1);
-conferir("e não pela imagem do anúncio",
+
+/* O QUE IMPORTA É A ORDEM, NÃO A QUANTIDADE.
+   Esta trava exigia exatamente UMA foto, e a intenção era outra: garantir que
+   quem manda na busca é a foto DO USUÁRIO, nunca a do anúncio — buscar pela
+   imagem do anúncio traria fornecedor do produto errado quando o casamento do
+   cubo erra.
+
+   Em 27/08/2026 a fila passou a levar até 3 fotos por produto (item 6 do
+   roteiro do pedido, ver nucleo/fotos-da-busca.js): a do usuário PRIMEIRO e as
+   dos anúncios casados como reforço, porque cada ângulo devolve um conjunto
+   diferente de fornecedores na JoomPro. A garantia continua de pé — mudou o
+   que se conta. */
+conferir("a PRIMEIRA foto é a do usuário, não a do anúncio",
   /^https?:/.test(String(jobs[0].fotos[0])), false);
+conferir("a foto do usuário está na fila",
+  jobs[0].fotos.filter(function (f) { return !/^https?:/.test(String(f)); }).length >= 1, true);
+
+/* Uma foto só voltaria a ser o defeito de sempre: fornecedor que existe na
+   JoomPro e não chega ao painel, sem erro em lugar nenhum. Com anúncios
+   casados na fila, a busca tem de usar mais de um ângulo. */
+conferir("e os anúncios casados entram como reforço",
+  jobs[0].fotos.length > 1, true);
+conferir("sem passar do teto de 3",
+  jobs[0].fotos.length <= 3, true);
 
 var brutoCarimbado = lerJson(path.join(r.fila, "meli-bruto.json"));
 conferir("meli-bruto.json não ficou com o carimbo de outra busca",

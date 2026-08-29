@@ -34,9 +34,44 @@ function lerJson(p) {
   return JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, ""));
 }
 
-var escolhas = lerJson(path.join(RAIZ, "dados", "fila", "escolhas.json"));
-var meli = lerJson(path.join(RAIZ, "dados", "fila", "meli.json"));
-var refs = lerJson(path.join(RAIZ, "dados", "fila", "referencias.json"));
+/* SEM BUSCA EM DISCO, ISTO NAO E UM ERRO DE PROGRAMA — E UMA PASTA NOVA.
+ *
+ * Ate 27/08/2026 as tres leituras abaixo eram diretas, e numa instalacao
+ * recem-extraida o Node cuspia um stack trace de 12 linhas com
+ * `ENOENT ... dadosilaescolhas.json`. Quem viu isso foi um usuario novo
+ * que tinha acabado de salvar um corte na aba Regras e seguiu a receita que a
+ * PROPRIA tela deu. A primeira coisa que o programa mostrou a ele foi uma
+ * pilha de chamadas.
+ *
+ * A pasta `dados/fila` so nasce quando uma busca roda. Antes disso nao ha o
+ * que remontar, e dizer isso em uma linha e o conserto inteiro.
+ *
+ * Sai com codigo 1 de proposito: a pessoa pediu para aplicar o corte aos
+ * cards e isso nao aconteceu. Terminar em 0 faria o painel escrever "pronto"
+ * sobre um painel que nao mudou. */
+function lerDaFila(nome, oQueE) {
+  var p = path.join(RAIZ, "dados", "fila", nome);
+  if (!fs.existsSync(p)) {
+    console.error("Não há busca em disco para remontar.");
+    console.error("Falta dados/fila/" + nome + " (" + oQueE + "), que nasce quando a busca roda.");
+    console.error("Os cortes que você salvou continuam valendo — eles entram na próxima busca.");
+    process.exit(1);
+  }
+  try {
+    return lerJson(p);
+  } catch (e) {
+    /* O arquivo existe e nao le: truncado por uma busca interrompida no meio
+       da gravacao. O conserto e outro (rodar a busca de novo), entao a
+       mensagem tambem tem de ser outra. */
+    console.error("dados/fila/" + nome + " existe mas não pôde ser lido: " + e.message);
+    console.error("Provavelmente a busca foi interrompida no meio da gravação. Rode a busca de novo.");
+    process.exit(1);
+  }
+}
+
+var escolhas = lerDaFila("escolhas.json", "os fornecedores escolhidos");
+var meli = lerDaFila("meli.json", "os precos de venda medidos no Mercado Livre");
+var refs = lerDaFila("referencias.json", "os anuncios irmaos");
 
 /* Foto do card. Vinha SO das referencias confirmadas, e referencia e
    opcional: quando o levantamento de irmaos nao roda (ou o
@@ -310,7 +345,22 @@ var achadosTodos = escolhas.produtos.map(function (p) {
       valor: f.valor,
       multiplicador: Math.round(mult * 100) / 100,
       entrega: f.entrega != null ? f.entrega : null,
-      custoEfetivo: Math.round(f.valor * mult * 100) / 100,
+      /* ZERO AQUI SERIA CUSTO INVENTADO. `Math.round(0.004 * 100) / 100` é 0,
+         e custo por unidade abaixo de meio centavo é plausível neste domínio
+         (o bico atomizador saiu a R$ 0,28 a unidade; um MOQ maior divide
+         mais). O 0 passava por todos os guards — `efetivo != null` aceitava —
+         e `avaliar(129.90, 0)` devolvia 63,84% de contribuição com
+         `saudavel: true`: card publicado, margem de 64%, custo que ninguém
+         mediu. O irmão `avaliar(x, null)` foi endurecido em 16/08; o zero
+         explícito escapou. Achado na auditoria de 27/08. */
+      custoEfetivo: (function () {
+        var c = Math.round(f.valor * mult * 100) / 100;
+        if (c > 0) return c;
+        /* menos de meio centavo: guarda o valor cheio em vez de zerar, para a
+           conta continuar possível e honesta */
+        var cheio = f.valor * mult;
+        return cheio > 0 ? cheio : null;
+      })(),
       moqUn: f.moqUn,
       moqValor: f.moqValor,
       /* ninguém confirmou que este fornecedor é o produto do anúncio — o
@@ -478,6 +528,34 @@ var MIN_VISITAS_DIA = Regras.numero("JOOM_MIN_VISITAS_DIA", "minVisitasDia", 5);
 var MIN_VISITAS_30D = MIN_VISITAS_DIA * 30;
 var MIN_CONTRIBUICAO_PCT = Regras.numero("JOOM_MIN_CONTRIBUICAO_PCT", "minContribuicaoPct", 25);
 
+/* O portão da identidade. Lido aqui pela primeira vez desde que a regra
+   existe — ver o comentário no filtro, abaixo. */
+var EXIGIR_VISAO_APROVADA = Regras.booleano("JOOM_EXIGIR_VISAO", "exigirVisaoAprovada", true);
+
+/* A COMBINAÇÃO QUE GARANTE TELA VAZIA.
+   Exigir identidade confirmada e NÃO rodar a conferência é o único par de
+   regras que não pode existir: a primeira cobra o que a segunda produz. Quem
+   testou em 28/08/2026 caiu nele e escreveu a frase certa — "o painel veio
+   travado; a regra que exige a confirmação vem ligada, o passo que a produz
+   vem desligado".
+
+   Acontece com quem ATUALIZA: o padrão novo liga as duas, mas o config de
+   quem já usava mantém `refinoVisao: false`, e o portão chega sozinho.
+
+   Não mexo na escolha de ninguém — só recuso a combinação impossível, e digo
+   qual das duas saídas resolve. */
+if (EXIGIR_VISAO_APROVADA && !Regras.querVisao()) {
+  console.log("");
+  console.log("⚠ ESTAS DUAS REGRAS JUNTAS DEIXAM O PAINEL VAZIO:");
+  console.log('  · "so o mesmo produto" está LIGADO (exige identidade confirmada)');
+  console.log('  · "comparar as fotos" está DESLIGADO (é quem confirma)');
+  console.log("  Ninguem vai ser confirmado, entao nenhum produto vira card.");
+  console.log("  Ligue a comparacao das fotos na aba Regras da busca, ou desligue");
+  console.log('  "so o mesmo produto" para ver os produtos sem confirmacao.');
+  console.log("");
+}
+
+
 /* memoria de custos + peso por produto: a MESMA conta do painel para
    decidir o corte pelo LUCRO REAL. Frete muda por faixa de peso, entao
    cada produto usa o SEU peso (config/pesos.json), igual ao pick() do
@@ -539,7 +617,7 @@ var comDemandaMedida = achadosTodos.filter(function (a) {
 }).length;
 var demandaMedida = comDemandaMedida > 0;
 
-var cortes = { semForn: 0, semMargem: 0, poucaVisita: 0, visaoReprovou: 0 };
+var cortes = { semForn: 0, semMargem: 0, poucaVisita: 0, visaoReprovou: 0, semIdentidade: 0 };
 /* OS CORTADOS POR DEMANDA CONTINUAM NO ARQUIVO (13/08/2026, pedido do Lucas).
    O corte por visitas/dia some com a maioria dos produtos de nicho pequeno —
    43 de 59 na busca "berloque separador" —, e até hoje eles não existiam para
@@ -551,20 +629,77 @@ var cortes = { semForn: 0, semMargem: 0, poucaVisita: 0, visaoReprovou: 0 };
    "publicados", e misturar os dois faria o histórico dizer 59 onde passaram 9.
    Vão num campo próprio, e o padrão da tela continua sendo o do config. */
 var abaixoDaDemanda = [];
+var semIdentidade = [];
+
+/* E OS OUTROS TRÊS CORTES, PELO MESMO MOTIVO (26/08/2026).
+   O corte por demanda deixou de ser só um número em 13/08, e os outros três
+   continuaram sendo. Numa busca em que NADA passa — o caso do bico atomizador,
+   em que 35 candidatos foram achados, 9 aprovados na conferência e o custo
+   medido — a tela mostrava "nenhum produto foi encontrado" e um contador. Todo
+   o trabalho pago ficava invisível, e a pergunta óbvia ("qual produto era, e
+   quanto faltou?") não tinha resposta sem abrir arquivo no disco.
+
+   Cada lista guarda o que EXPLICA o corte, não só que ele houve:
+     abaixoDaMargem   o achado inteiro + a contribuição que ele tem
+     semFornecedor    o anúncio, sem custo porque não se achou candidato
+     visaoReprovou    o anúncio + quantos candidatos a visão reprovou
+
+   Como no de demanda, o CORTE NÃO MUDA — muda o que dá para ver. */
+var abaixoDaMargem = [];
+var semFornecedor = [];
+var visaoReprovou = [];
+
+/* Nem todo cortado tem conta para mostrar: sem fornecedor não há custo, e sem
+   custo não há margem. Para esses vai o anúncio e o motivo, que é o que existe. */
+function resumoDoCortado(a, extra) {
+  var r = {
+    id: a.id,
+    nome: a.nome,
+    venda: a.venda,
+    /* O RAMO DO LINK ESTAVA MORTO. `a.venda` não tem `url` nem `permalink` —
+       os campos reais são preco, fonte, visitas30d, referencias… — então
+       `linkVenda` saía sempre null e o `app.js` caía no ramo `<span>`: nome do
+       produto sem link, e nenhum jeito de chegar ao anúncio a partir da lista
+       de cortados. A URL é a mesma que este arquivo já monta para as
+       referências, algumas linhas acima. */
+    linkVenda: a.id ? ("https://produto.mercadolivre.com.br/MLB-" +
+      String(a.id).replace(/^MLB/, "") + "-_JM") : null
+  };
+  Object.keys(extra || {}).forEach(function (k) { r[k] = extra[k]; });
+  return r;
+}
 var achados = achadosTodos.filter(function (a) {
   if (!a.custo.fornecedores.length) {
     /* Ficar sem fornecedor porque a VISÃO reprovou todos é diferente de nunca
        ter achado candidato — o primeiro quer dizer "o produto existe na JoomPro,
        mas não é este", o segundo, "não achei nada". Contar junto escondia a
        resposta mais útil das duas. */
-    if (a.custo.descartadosPorVisao > 0) cortes.visaoReprovou++;
-    else cortes.semForn++;
+    if (a.custo.descartadosPorVisao > 0) {
+      cortes.visaoReprovou++;
+      visaoReprovou.push(resumoDoCortado(a, {
+        candidatosReprovados: a.custo.descartadosPorVisao
+      }));
+    } else {
+      cortes.semForn++;
+      semFornecedor.push(resumoDoCortado(a, {}));
+    }
     return false;
   }
   var efetivo = custoEfetivoMelhor(a);
+
+
   /* CONTRIBUICAO < MIN% = fora. Regra do cliente (22/07): so aparece card com
      margem de contribuicao >= 25% (JOOM_MIN_CONTRIBUICAO_PCT). Vale os 2 modos. */
-  if (efetivo == null || !a.venda.preco || contribuicaoDoDestaque(a, efetivo) < MIN_CONTRIBUICAO_PCT) { cortes.semMargem++; return false; }
+  var contrib = (efetivo != null && a.venda.preco) ? contribuicaoDoDestaque(a, efetivo) : null;
+  if (contrib == null || contrib < MIN_CONTRIBUICAO_PCT) {
+    cortes.semMargem++;
+    /* guarda a contribuição que ele TEM: é o número que explica o corte, do
+       mesmo jeito que `visitasAferidas` explica o corte por demanda. Sem ele o
+       card apareceria sem dizer o quanto faltou para passar. */
+    a.contribuicaoAferida = contrib;
+    abaixoDaMargem.push(a);
+    return false;
+  }
   /* DEMANDA AGREGADA: soma das visitas30d do alvo + irmaos (a.venda.indice.visitas30d
      ja e essa soma). No keyword sem irmaos = so o alvo (idem antes, sem regressao). No
      modo foto os irmaos sao OUTROS vendedores do MESMO produto, entao a demanda real e
@@ -582,6 +717,56 @@ var achados = achadosTodos.filter(function (a) {
       return false;
     }
   }
+  /* O PORTÃO VEM POR ÚLTIMO, e a ordem é a correção de um defeito meu.
+     Ele nasceu antes dos cortes de margem e demanda, e com isso levava a
+     culpa por produto que já estava reprovado: um item com −30,5% de
+     contribuição saía da tela dizendo "ninguém confirmou o fornecedor".
+     Quem testou em 28/08/2026 pegou o par e resumiu o estrago — a regra
+     nova parecia culpada por um produto já morto, e a tela empurrava a
+     pessoa a gastar crédito de IA conferindo um item que nunca passaria.
+
+     Conferir identidade custa tempo e IA. Só faz sentido gastar isso com
+     quem passaria em tudo o mais. */
+  /* O PORTÃO DA IDENTIDADE — e ele existia só no papel.
+   *
+   * `exigirVisaoAprovada` estava no config, na aba Regras do painel e na trava
+   * que confere os campos. NENHUM script o lia. Um interruptor ligado a nada,
+   * oferecendo a promessa que mais importa neste produto.
+   *
+   * O custo de não ter portão foi medido em 27/08/2026, par a par, nos 60
+   * produtos de uma busca: 40% dos PUBLICADOS tinham foto de fornecedor de
+   * outra peça — e, entre os CORTADOS por margem e demanda, só 25%. Ou seja,
+   * os filtros que existiam empurravam na direção errada.
+   *
+   * E há um mecanismo por trás disso: quando o pareamento erra, a peça errada
+   * é quase sempre menor e mais simples, logo mais barata — e é esse preço que
+   * vira a margem. Um móvel de 4 gavetas casado com uma bandeja avulsa deu a
+   * MAIOR margem da busca, 73,6%. O erro de pareamento não é ruído em volta do
+   * sinal: ele É a fonte das margens gordas.
+   *
+   * Com o portão ligado, só vira card o produto cujo fornecedor em destaque
+   * alguém confirmou ser a mesma peça. Quem não passou não some: entra no
+   * contador e na lista de cortados, com o mesmo tratamento dos outros cortes,
+   * e o botão de conferir fica na tela para quem quiser resolver.
+   *
+   * DESLIGADO ELE CONTINUA SENDO O QUE ERA: sem conferência não há veredito, e
+   * ligar o portão sem rodar a conferência esvaziaria o painel. Por isso os
+   * dois andam juntos no padrão — ver config/regras.padrao.json. */
+  if (EXIGIR_VISAO_APROVADA) {
+    var destaque = (a.custo.fornecedores || [])[0];
+    var confirmado = !!destaque &&
+      (destaque.visaoMatch === true ||
+       (destaque.conferencia && destaque.conferencia.aprovado === true));
+    if (!confirmado) {
+      cortes.semIdentidade++;
+      a.motivoIdentidade = !destaque ? "sem fornecedor"
+        : destaque.naoConferido ? "ninguém conferiu este fornecedor"
+        : "só o TIPO do produto foi reconhecido, pelo título — ninguém comparou as fotos";
+      semIdentidade.push(a);
+      return false;
+    }
+  }
+
   return true;
 });
 
@@ -636,6 +821,10 @@ var payload = {
   ocultadosSemMargem: cortes.semMargem,
   ocultadosPoucaVisita: cortes.poucaVisita,
   ocultadosVisaoReprovou: cortes.visaoReprovou,
+  /* Quantos ficaram de fora por ninguém ter confirmado a identidade do
+     fornecedor. Só é diferente de zero com o portão ligado — e é o número
+     que diz quanto do painel dependia de um pareamento não conferido. */
+  ocultadosSemIdentidade: cortes.semIdentidade,
   /* Como a comissão da busca foi rateada entre os parceiros. Vai para o
      painel para que a divisão uniforme seja visível, não uma promessa. */
   rateio: Links.resumoRateio(),
@@ -670,7 +859,21 @@ var payload = {
   abaixoDaDemanda: abaixoDaDemanda.sort(function (x, y) {
     return (y.visitasAferidas || 0) - (x.visitasAferidas || 0);
   }),
+  /* Os cortados por identidade vão INTEIROS, como os outros cortados: quem
+     ficou de fora por falta de conferência é justamente quem a pessoa pode
+     querer conferir. Some-los seria trocar ruído por cegueira. */
+  semIdentidade: semIdentidade,
   minContribuicaoPct: MIN_CONTRIBUICAO_PCT,
+  /* os cortados pela margem, do que chegou MAIS PERTO de passar para o mais
+     longe: quem pergunta "o corte está apertado?" quer ver primeiro quem quase
+     passou. Contribuição nula (sem conta possível) vai para o fim. */
+  abaixoDaMargem: abaixoDaMargem.sort(function (x, y) {
+    var a = x.contribuicaoAferida == null ? -Infinity : x.contribuicaoAferida;
+    var b = y.contribuicaoAferida == null ? -Infinity : y.contribuicaoAferida;
+    return b - a;
+  }),
+  semFornecedor: semFornecedor,
+  visaoReprovou: visaoReprovou,
   naoReverificados: (escolhas.refazer || []).length,
   achados: achados
 };
@@ -798,7 +1001,19 @@ console.log("data.js escrito · " + achados.length + " produtos publicados · " 
   achados.reduce(function (s, a) { return s + a.custo.fornecedores.length; }, 0) + " fornecedores");
 console.log("  ocultados: " + cortes.semForn + " sem fornecedor · " + cortes.semMargem +
   " abaixo de " + MIN_CONTRIBUICAO_PCT + "% de contribuicao · " + cortes.poucaVisita + " com < " + MIN_VISITAS_DIA +
-  " visitas/dia (< " + MIN_VISITAS_30D + "/30d)");
+  " visitas/dia (< " + MIN_VISITAS_30D + "/30d)" +
+  /* o corte de identidade só aparece quando o portão está ligado: com ele
+     desligado o número é sempre zero e a linha vira ruído */
+  (EXIGIR_VISAO_APROVADA
+    ? " · " + cortes.semIdentidade + " sem identidade confirmada"
+    : ""));
+
+if (EXIGIR_VISAO_APROVADA && !achados.length && cortes.semIdentidade) {
+  console.log("");
+  console.log("  Nenhum produto passou porque ninguem conferiu a identidade dos fornecedores.");
+  console.log("  Ligue 'comparar as fotos' na aba Regras da busca e rode a conferencia —");
+  console.log("  ou desligue 'so o mesmo produto' para ver os " + cortes.semIdentidade + " sem confirmacao.");
+}
 
 achados.forEach(function (a) {
   var f = a.custo.fornecedores[0];

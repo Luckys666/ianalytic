@@ -97,6 +97,157 @@ try {
   else process.env.JOOM_SEM_AUTOINSTALL = original;
 }
 
+/* --------------------------------- 3. o atalho de duplo clique aponta certo */
+console.log("\natalho de duplo clique — o caminho de quem não abre um terminal");
+
+var RAIZ_PROJ = path.join(__dirname, "..");
+
+function texto(rel) {
+  try { return fs.readFileSync(path.join(RAIZ_PROJ, rel), "utf8"); } catch (e) { return null; }
+}
+
+var cmd = texto("IAnalytic.cmd");
+var command = texto("IAnalytic.command");
+
+conferir("abrir-painel.js existe", fs.existsSync(path.join(RAIZ_PROJ, "abrir-painel.js")), true);
+conferir("IAnalytic.cmd existe", cmd !== null, true);
+conferir("IAnalytic.command existe", command !== null, true);
+
+/* Os dois atalhos não repetem lógica nenhuma: chamam o mesmo script. Se ele
+   for renomeado, isto reprova ANTES de o duplo clique virar uma janela preta
+   que abre e fecha — que é como esse erro chega a quem baixou. */
+conferir(".cmd chama o abrir-painel.js", /node\s+abrir-painel\.js/.test(cmd || ""), true);
+conferir(".command chama o abrir-painel.js", /node\s+abrir-painel\.js/.test(command || ""), true);
+
+/* Sem shebang, o Mac não sabe com o que executar o .command. */
+conferir(".command começa com shebang", /^#!/.test(command || ""), true);
+
+/* Fim de linha aqui não é cosmético: CR no fim do shebang vira "bad
+   interpreter" no Mac, e um bloco `if (` de várias linhas só com LF pode ser
+   cortado pelo cmd.exe. Quem garante os dois é o .gitattributes, porque o
+   arquivo que a pessoa recebe nasce do checkout, não do nosso disco. */
+var attrs = texto(".gitattributes") || "";
+conferir(".gitattributes fixa CRLF no .cmd", /\*\.cmd\s+text\s+eol=crlf/.test(attrs), true);
+conferir(".gitattributes fixa LF no .command", /\*\.command\s+text\s+eol=lf/.test(attrs), true);
+
+/* Um atalho que não entra no .zip não serve para nada, e o `check-attr` é a
+   mesma fonte que o `git archive` consulta para montar a release. */
+try {
+  var saidaAttr = require("child_process").execFileSync("git",
+    ["check-attr", "export-ignore", "--", "IAnalytic.cmd", "IAnalytic.command", "abrir-painel.js"],
+    { cwd: RAIZ_PROJ, encoding: "utf8" });
+  conferir("nenhum dos três está em export-ignore", /export-ignore: set/.test(saidaAttr), false);
+} catch (e) {
+  console.log("  --   git não respondeu aqui; o export-ignore dos atalhos não foi conferido");
+}
+
+/* ── NENHUM BECO PARA QUEM NÃO TEM O MCP DO PLAYWRIGHT ──
+
+   Os `extrair-sessao*.js` leem o perfil em %LOCALAPPDATA%\ms-playwright-mcp.
+   Quem nunca rodou aquele MCP não tem essa pasta — e uma mensagem que manda
+   rodá-los é um beco: o comando não falha por configuração, falha por procurar
+   algo que naquela máquina jamais existiu.
+
+   Isto já aconteceu DUAS vezes, e a segunda esperou dois meses e meio para
+   aparecer:
+     · 11/08/2026 — a JoomPro. Uma busca inteira parou com o Chrome logado na
+       aba do lado. Nasceu daí o conectar-joompro.js.
+     · 26/08/2026 — a JoomPulse, no mesmo formato. O painel dizia "Joom Pulse
+       ligado", a busca por foto morreu no primeiro passo, e o conserto de
+       agosto nunca tinha chegado a este lado. Nasceu daí o
+       conectar-joompulse.js.
+
+   Uma trava vale mais que os dois consertos: ela é o que impede a terceira.
+   Os conectores usam o perfil do PROJETO (_browser_profile/), que funciona em
+   qualquer máquina — é para eles que toda mensagem deve apontar. */
+var CONECTORES = { joompro: "conectar-joompro.js", joompulse: "conectar-joompulse.js" };
+
+Object.keys(CONECTORES).forEach(function (qual) {
+  conferir("existe o conector de perfil do projeto para a " + qual,
+    fs.existsSync(path.join(RAIZ_PROJ, "scripts", CONECTORES[qual])), true);
+});
+
+/* Onde procurar: tudo que fala com quem usa. Os próprios extrair-sessao*.js
+   ficam de fora — eles podem continuar existindo para quem tem o MCP; o que
+   não pode é a tela ou a esteira MANDAREM rodá-los. */
+var FALAM_COM_QUEM_USA = ["app.js", "server.js"].concat(
+  fs.readdirSync(path.join(RAIZ_PROJ, "scripts"))
+    .filter(function (n) { return /\.js$/.test(n) && !/^extrair-sessao/.test(n); })
+    .map(function (n) { return "scripts/" + n; }));
+
+var becos = [];
+FALAM_COM_QUEM_USA.forEach(function (rel) {
+  var src;
+  try { src = fs.readFileSync(path.join(RAIZ_PROJ, rel), "utf8"); } catch (e) { return; }
+  /* DENTRO DE COMENTÁRIO NÃO CONTA, e essa distinção é o que torna a trava
+     usável: os cabeçalhos deste projeto contam o que deu errado, e proibir
+     CITAR o comando antigo apagaria justamente a memória que impede o defeito
+     de voltar. O que se persegue aqui é a linha que EXECUTA ou IMPRIME o
+     comando para alguém seguir. */
+  var dentroDeComentario = false;
+  src.split("\n").forEach(function (linha, i) {
+    var abre = linha.lastIndexOf("/" + "*");
+    var fecha = linha.lastIndexOf("*" + "/");
+    var eraComentario = dentroDeComentario;
+    if (abre > fecha) dentroDeComentario = true;
+    else if (fecha > abre) dentroDeComentario = false;
+    if (eraComentario || dentroDeComentario) return;
+    if (/^\s*\/\//.test(linha)) return;
+    if (!/node\s+scripts\/extrair-sessao/.test(linha)) return;
+    becos.push(rel + ":" + (i + 1));
+  });
+});
+conferir("ninguém manda rodar um extrair-sessao (perfil do MCP)", becos.join(" ") || "nenhum", "nenhum");
+
+/* ── O REFRESH MAIS NOVO PRIMEIRO ──
+
+   A JoomPulse rotaciona refresh tokens: renovar invalida o anterior. O
+   mercado-joompulse.js guardava um cache próprio e usava o refresh DELE
+   sempre — `(cache && cache.refreshToken) || cofre.refreshToken` —, sem
+   comparar idade com nada, embora o cabeçalho prometesse "o mais novo
+   disponível".
+
+   Em 26/08/2026 o cache tinha um refresh de 17 dias, morto pela rotação, e o
+   cofre tinha um de minutos antes. O script tentava o morto, levava HTTP 400,
+   e mandava "abra o Claude Code e use o MCP uma vez" — que era o que o Lucas
+   acabara de fazer. A instrução era um beco: seguir o conselho não mudava
+   nada, porque o token novo nunca era tentado.
+
+   Entra aqui, e não num teste de rede, porque é a mesma família das outras
+   travas deste arquivo: instrução que não resolve na máquina de quem lê. */
+var Pulse = require(path.join(RAIZ_PROJ, "scripts", "mercado-joompulse.js"));
+
+var filaMista = Pulse.refreshDisponiveis(
+  { refreshToken: "NOVO-do-cofre", expiresAt: 2000 },
+  { refreshToken: "VELHO-do-cache", expiresAt: 1000 });
+conferir("o refresh mais novo vem primeiro",
+  filaMista.map(function (x) { return x.token; }).join(","),
+  "NOVO-do-cofre,VELHO-do-cache");
+conferir("e o mais velho continua na fila, não é descartado",
+  filaMista.length, 2);
+
+/* invertido: o cache é que está novo — a ordem tem de virar junto */
+var filaInvertida = Pulse.refreshDisponiveis(
+  { refreshToken: "VELHO-do-cofre", expiresAt: 1000 },
+  { refreshToken: "NOVO-do-cache", expiresAt: 5000 });
+conferir("a ordem segue a idade, não a origem",
+  filaInvertida[0].token, "NOVO-do-cache");
+
+/* token repetido nos dois lugares: tentar duas vezes é gastar uma requisição
+   para receber a mesma recusa */
+conferir("token repetido entra uma vez só",
+  Pulse.refreshDisponiveis({ refreshToken: "IGUAL", expiresAt: 9 },
+                           { refreshToken: "IGUAL", expiresAt: 1 }).length, 1);
+
+conferir("sem refresh nenhum, a fila é vazia (e o script pede re-login)",
+  Pulse.refreshDisponiveis({}, null).length, 0);
+
+/* Um cofre sem expiresAt não pode empurrar o token para o fim da fila só por
+   isso: ausência de data é desconhecimento, não idade. Ele entra com 0 e a
+   fila continua tentando os dois. */
+conferir("cofre sem expiresAt ainda entra na fila",
+  Pulse.refreshDisponiveis({ refreshToken: "SEM-DATA" }, null).length, 1);
+
 if (erros) {
   console.error("\n" + erros + " de " + casos + " casos falharam.");
   console.error("A recepção do projeto está quebrada para quem chega — é o caminho do primeiro minuto.");

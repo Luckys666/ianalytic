@@ -268,8 +268,105 @@ function garantirPastas() {
    esteira morrer no meio. */
 function conferirSessao() {
   var p = Perfil.resolver();
-  if (p && p.logado) return resultado("Sessão JoomPro", true, p.origem);
+  /* O QUE A ESTEIRA USA É O sessao.json, NÃO A PASTA DO PERFIL.
+     `Perfil.resolver().logado` responde "o Chrome já abriu esta pasta alguma
+     vez" — e o arquivo de cookies nasce no primeiro `--login`, mesmo que a
+     pessoa feche a janela sem digitar nada.
+
+     Foi o que aconteceu com um usuário novo em 27/08/2026: ele abriu o login,
+     não logou, fechou — e o `--conferir` respondeu "ok Sessão JoomPro" e
+     "Tudo pronto." no mesmo instante em que o painel dizia "sessão não
+     extraída" e bloqueava a busca. Foi esse "Tudo pronto" que fez ele desistir
+     do programa, e não o erro que veio antes: erro acontece, mas um programa
+     que afirma estar pronto quando não está gasta a confiança de que ele
+     precisa para o resto.
+
+     Três estados, e a diferença entre eles é o que a pessoa faz a seguir. */
+  var arqSessao = path.join(RAIZ, "scripts", "sessao.json");
+  if (fs.existsSync(arqSessao)) {
+    return resultado("Sessão JoomPro", true, "scripts/sessao.json gravado");
+  }
+  if (p && p.logado) {
+    return resultado("Sessão JoomPro", false,
+      "o perfil existe, mas a sessão não foi extraída",
+      "node scripts/conectar-joompro.js --login  (entre na conta; a janela fecha sozinha)");
+  }
   return resultado("Sessão JoomPro", false, "nenhum perfil logado", Perfil.comoResolver());
+}
+
+/* ------------------------------------------------------------------ skills */
+
+/* As skills do agente ficam em `agente/skills/` — versionado, e é isso que vai
+   no pacote — e são COPIADAS para `.claude/skills/` na máquina de quem instala.
+   Duas razões para não nascerem já em `.claude/`:
+
+     • `.claude/` é export-ignore INTEIRO, e por um motivo que custou caro: as
+       skills que moram lá são do time, falam de branch e de caminho desta
+       máquina, e foram junto na primeira publicação do espelho, em 19/08;
+     • copiar deixa a pessoa ajustar a cópia dela sem que a próxima atualização
+       do painel apague o ajuste.
+
+   Nunca sobrescreve: skill que já existe no destino fica como está. */
+/* A raiz é parâmetro (e não a constante do módulo) para que a trava
+   scripts/testar-skills.js possa exercitar a cópia de verdade numa pasta
+   descartável: um instalador que só se prova na máquina onde foi escrito é
+   exatamente o que a Regra Zero proíbe. */
+function origemSkills(raiz) { return path.join(raiz || RAIZ, "agente", "skills"); }
+function destinoSkills(raiz) { return path.join(raiz || RAIZ, ".claude", "skills"); }
+
+function skillsDoPacote(raiz) {
+  var origem = origemSkills(raiz);
+  try {
+    return fs.readdirSync(origem).filter(function (nome) {
+      return fs.existsSync(path.join(origem, nome, "SKILL.md"));
+    });
+  } catch (e) { return []; }
+}
+
+/* Na oficina o `.claude/` é do time e é versionado: copiar para lá encheria o
+   `git status` de arquivo não rastreado e misturaria as skills do cliente com
+   as internas, sem ninguém saber qual é qual depois. `docs/time/` só existe na
+   oficina — é o mesmo critério que o empacotar.js usa para decidir o que não
+   viaja. */
+function ehAOficina(raiz) {
+  return fs.existsSync(path.join(raiz || RAIZ, "docs", "time"));
+}
+
+function conferirSkills(raiz) {
+  var todas = skillsDoPacote(raiz);
+  if (!todas.length) return resultado("Skills do agente", true, "nenhuma no pacote");
+  if (ehAOficina(raiz)) return resultado("Skills do agente", true, todas.length + " no pacote (oficina: não se instalam aqui)");
+
+  var faltando = todas.filter(function (n) {
+    return !fs.existsSync(path.join(destinoSkills(raiz), n, "SKILL.md"));
+  });
+  if (!faltando.length) return resultado("Skills do agente", true, todas.length + " instaladas");
+  return resultado("Skills do agente", false, "faltando: " + faltando.join(", "), "node instalar.js");
+}
+
+function garantirSkills(log, raiz) {
+  log = log || function () {};
+  var todas = skillsDoPacote(raiz);
+  if (!todas.length) return resultado("Skills do agente", true, "nenhuma no pacote");
+  if (ehAOficina(raiz)) return resultado("Skills do agente", true, todas.length + " no pacote (oficina: não se instalam aqui)");
+
+  var copiadas = [];
+  try {
+    todas.forEach(function (nome) {
+      var destino = path.join(destinoSkills(raiz), nome);
+      if (fs.existsSync(path.join(destino, "SKILL.md"))) return;
+      fs.mkdirSync(destino, { recursive: true });
+      fs.copyFileSync(path.join(origemSkills(raiz), nome, "SKILL.md"), path.join(destino, "SKILL.md"));
+      copiadas.push(nome);
+    });
+  } catch (e) {
+    return resultado("Skills do agente", false, "não deu para copiar — " + (e.message || e),
+      "Copie a pasta agente/skills para .claude/skills à mão.");
+  }
+
+  if (copiadas.length) log("  skills do agente instaladas: " + copiadas.join(", "));
+  return resultado("Skills do agente", true,
+    copiadas.length ? copiadas.length + " instaladas agora" : todas.length + " já instaladas");
 }
 
 module.exports = {
@@ -283,8 +380,11 @@ module.exports = {
   conferirNavegador: conferirNavegador,
   conferirPastas: conferirPastas,
   conferirSessao: conferirSessao,
+  conferirSkills: conferirSkills,
+  skillsDoPacote: skillsDoPacote,
 
   garantirDependencias: garantirDependencias,
   garantirNavegador: garantirNavegador,
-  garantirPastas: garantirPastas
+  garantirPastas: garantirPastas,
+  garantirSkills: garantirSkills
 };

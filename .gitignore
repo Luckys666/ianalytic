@@ -14,6 +14,11 @@ node_modules/
 # ─────────── SEGREDOS — sessões logadas. NUNCA versionar, NUNCA imprimir no chat.
 scripts/sessao.json
 scripts/sessao-pulse.json
+
+# sobra de execucao interrompida: o conferir-candidatos.js limpa esta pasta no
+# fim, e so no caminho feliz. Uma busca que morre no meio deixa .conferir-tmp/
+# na raiz, e um `git add .` a engoliria.
+.conferir-tmp/
 scripts/pool-sessoes.json
 
 # ─────────── o painel montado da SUA busca

@@ -47,7 +47,43 @@ function listarMd(dir, saida) {
   return saida;
 }
 
-var arquivos = listarMd(RAIZ);
+/* SÓ O QUE O GIT RASTREIA.
+
+   Esta trava protege quem baixa o pacote, e o pacote sai de `git archive`:
+   arquivo não versionado NUNCA chega a ele. Varrer o disco inteiro acusa,
+   então, um erro que não pode existir do lado de lá.
+
+   Não é hipótese. Em 29/08/2026 a pasta principal desta máquina tinha uma cópia
+   solta de outro projeto (`JOOM-FABLE-100/`, não versionada) com um RETOMAR.md
+   antigo citando um script já removido. A trava reprovava por causa dele — e
+   como o gancho de pre-commit roda a cópia da pasta principal, e não a do
+   worktree onde o commit acontece, ela passou a barrar TODO commit da máquina,
+   de qualquer worktree, por um arquivo que não pertence ao repositório.
+
+   O fallback importa tanto quanto a regra: quem baixou o `.zip` da release não
+   tem `.git`, e ali o certo é varrer o disco mesmo — naquele contexto tudo que
+   está lá É o pacote. Por isso o git é uma preferência, não um requisito, e a
+   trava continua rodando igual num clone sem histórico. */
+function listarMdVersionados() {
+  try {
+    var saida = require("child_process").execFileSync(
+      "git", ["-C", RAIZ, "ls-files", "-z", "--", "*.md", "**/*.md"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
+    );
+    var rels = saida.split("\0").filter(Boolean);
+    if (!rels.length) return null;          /* sem .md rastreado: não é repo nosso */
+    return rels.map(function (r) { return path.join(RAIZ, r); })
+      .filter(function (p) { return fs.existsSync(p); });
+  } catch (e) {
+    return null;                            /* sem git, ou não é um repositório */
+  }
+}
+
+var versionados = listarMdVersionados();
+var arquivos = versionados || listarMd(RAIZ);
+if (!versionados) {
+  console.log("  (sem git aqui — conferindo os .md do disco, como no pacote)\n");
+}
 console.log("trava da documentação — o que ela manda rodar tem que existir\n");
 console.log("  " + arquivos.length + " arquivos .md\n");
 

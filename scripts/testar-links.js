@@ -85,6 +85,36 @@ function ehHostJoom(d) {
     conferir("link #" + (i + 1) + " aponta para host Joom", ehHostJoom(d), d);
   });
 
+/* Passar duas vezes pelo mesmo link não pode mudar o destino. O caso real:
+   a aba de conferência monta os candidatos a partir do snapshot da base, onde
+   a URL guardada JÁ é o link final, e chamava o joompro() de novo. O resultado
+   embrulhado levava o cliente à vitrine — creditando, e por isso em silêncio. */
+console.log("\npassar duas vezes pelo mesmo link não muda o destino");
+
+var umaVez = Links.joompro(PRODUTO, "x");
+var duasVezes = Links.joompro(umaVez, "x");
+
+conferir("joompro(joompro(x)) === joompro(x)", duasVezes === umaVez, duasVezes);
+conferir("e o destino continua sendo o produto",
+  destinoDe(duasVezes) === destinoDe(umaVez), destinoDe(duasVezes));
+conferir("nenhum /r/ dentro de outro /r/",
+  (duasVezes.match(/\/r\//g) || []).length === 1, duasVezes);
+
+var pulseUma = Links.joompulse("/", "x");
+conferir("o mesmo vale para o joompulse",
+  Links.joompulse(pulseUma, "x") === pulseUma, Links.joompulse(pulseUma, "x"));
+
+/* O CUBO TEM UMA SEGUNDA PORTA, e ela é a que não depende do Claude Code.
+   A rota mora no nucleo/links.js pelo mesmo motivo que as outras: montar URL
+   da Joom fora dele é o que a trava do CI existe para impedir. */
+var cubo = Links.cuboDaSessao({ dimensions: ["MlbCategoriesMonthly.date"] });
+conferir("a rota do cubo é relativa (o host vem do hostApi)",
+  /^\/dashboard\/cubejs-api\/v1\/load\?/.test(cubo), true);
+conferir("a query vai codificada na URL",
+  cubo.indexOf(encodeURIComponent('{"dimensions":["MlbCategoriesMonthly.date"]}')) > 0, true);
+conferir("e o queryType que o dashboard usa vai junto",
+  /[?&]queryType=multi(&|$)/.test(cubo), true);
+
 if (erros) {
   console.error("\n" + erros + " de " + casos + " casos falharam.");
   console.error("Link que não abre não credita ninguém — e é o que sustenta o projeto.");

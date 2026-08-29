@@ -100,7 +100,7 @@ function margemDe(linha) {
 /* ---- o reparo ---- */
 
 var linhas = fs.readFileSync(ARQ, "utf8").split("\n");
-var conta = { total: 0, imagem: 0, fornecedores: 0, margem: 0, semFonte: {} };
+var conta = { total: 0, imagem: 0, fornecedores: 0, margem: 0, comissao: 0, semFonte: {} };
 var saida = [];
 
 linhas.forEach(function (linha) {
@@ -124,6 +124,21 @@ linhas.forEach(function (linha) {
     else conta.semFonte.fornecedores = (conta.semFonte.fornecedores || 0) + 1;
   }
 
+  /* A COMISSÃO MEDIDA, para as linhas que a base guardou antes de 27/08/2026.
+     Sem ela, o cartão do Histórico refaz a margem com o padrão da Memória de
+     custos e chega a outro número — a mesma linha aparecia com 73,6% na
+     tabela e 67,6% no cartão. Aqui só se copia o que já foi MEDIDO: se a
+     comissão daquele anúncio não foi medida (o arquivo de comissões nasce na
+     busca e não acompanha o pacote), o campo fica
+     de fora, e a falta continua honesta. */
+  if (p.comissaoPct == null) {
+    var cm = comissoes[p.id];
+    if (cm && typeof cm.pct === "number") {
+      p.comissaoPct = cm.pct;
+      conta.comissao = (conta.comissao || 0) + 1; mexeu = true;
+    } else conta.semFonte.comissao = (conta.semFonte.comissao || 0) + 1;
+  }
+
   if (p.margemContribuicaoPct == null) {
     var m = margemDe(p);
     if (m != null && isFinite(m)) {
@@ -142,6 +157,7 @@ console.log("observações lidas: " + conta.total);
 console.log("  imagem do anúncio a preencher: " + conta.imagem);
 console.log("  fornecedores a preencher:      " + conta.fornecedores);
 console.log("  margem a calcular:             " + conta.margem);
+console.log("  comissão medida a copiar:      " + conta.comissao);
 if (Object.keys(conta.semFonte).length) {
   console.log("  sem fonte (ficam null): " + JSON.stringify(conta.semFonte));
 }

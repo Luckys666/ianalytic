@@ -34,11 +34,44 @@ var SAIDA = path.join(RAIZ, "dados", "pre-analise", "mercado-joompulse.json");
 var URL_MCP = Links.hostApi("joompulse") + "/mcp";
 
 /* ---------------- token: cofre do Claude + renovação própria ----------------
-   Ordem: cache próprio (se fresco) → cofre do Claude (se fresco) → renova com
-   o refreshToken mais novo disponível e grava SÓ no cache próprio
-   (~/.joompulse-script-token.json). O arquivo do Claude nunca é alterado.
-   Se o servidor rotacionar refresh tokens, a integração dentro do Claude pode
-   pedir re-login — mesmo sintoma já conhecido de token expirado do MCP. */
+   Ordem: cache próprio (se fresco) → cofre do Claude (se fresco) → renova e
+   grava SÓ no cache próprio (~/.joompulse-script-token.json). O arquivo do
+   Claude nunca é alterado.
+
+   QUAL REFRESH TOKEN USAR — e por que a resposta óbvia estava errada.
+   A JoomPulse ROTACIONA refresh tokens: cada renovação invalida o anterior.
+   Este cabeçalho sempre prometeu usar "o mais novo disponível", e o código
+   fazia `(cache && cache.refreshToken) || cofre.refreshToken` — o do cache,
+   sempre, sem comparar idade com nada.
+
+   Em 26/08/2026 isso trancou a busca por foto de vez. O cache guardava um
+   refresh de 17 dias antes, morto pela rotação; o cofre tinha um recém-criado
+   por uma reautenticação de minutos atrás. O script tentava o morto, levava
+   HTTP 400, e mandava "abra o Claude Code e use o MCP uma vez" — que era
+   exatamente o que o Lucas ACABARA de fazer. Reautenticar não resolvia nada,
+   porque o token novo nunca chegava a ser tentado.
+
+   Agora os dois entram numa fila, do mais novo para o mais velho, e a
+   renovação só desiste depois de tentar todos. Rotação é imprevisível: quem
+   sabe se um refresh ainda vale é o servidor, e perguntar custa uma requisição. */
+
+var PulseCubo = require("../nucleo/pulse-cubo.js");
+
+/* QUAL DAS DUAS PORTAS DO CUBO USAR.
+   A sessão vem primeiro porque é a credencial que este projeto cria sozinho
+   (`conectar-joompulse.js --login`) e que não depende de nenhum outro
+   programa estar de pé. O MCP fica como reserva: em máquina que ainda não
+   logou na JoomPulse pelo navegador ele é o único caminho, e continuar
+   funcionando ali é o que torna esta troca segura.
+
+   `env` entra por parâmetro para a trava exercitar a decisão sem mexer no
+   ambiente do processo. */
+function escolherFonte(env) {
+  env = env || {};
+  var forcado = String(env.JOOM_CUBO || "").toLowerCase();
+  if (forcado === "mcp" || forcado === "sessao") return forcado;
+  return env.temSessao ? "sessao" : "mcp";
+}
 
 var CACHE_TOKEN = path.join(os.homedir(), ".joompulse-script-token.json");
 
@@ -57,6 +90,24 @@ function entradaDoCofre() {
 
 function fresco(tk) {
   return tk && tk.accessToken && tk.expiresAt && Date.now() < Number(tk.expiresAt) - 60000;
+}
+
+/* SEM DATA NÃO É SEM VALOR.
+   `fresco()` exige `expiresAt`, e o cofre do Claude Code nem sempre grava um:
+   a entrada joompulse tem serverUrl, accessToken, clientId, scope e issuer, e
+   a validade aparece ou não conforme o fluxo que a escreveu. Tratar a ausência
+   como "expirado" mandava o script renovar um token que podia estar ótimo.
+
+   E renovar com o quê? O cofre NÃO TEM refreshToken — nenhuma das entradas
+   tem. A renovação sempre dependeu do refresh que o próprio script guardou de
+   uma renovação anterior; quando esse morre na rotação, não há de onde tirar
+   outro, e o script desistia sem nunca ter tentado o token que estava ali.
+
+   Quem sabe se um token vale é o servidor. Então usa-se o que existe, e o 401
+   decide. */
+function utilizavel(tk) {
+  return !!(tk && tk.accessToken &&
+    (!tk.expiresAt || Date.now() < Number(tk.expiresAt) - 60000));
 }
 
 async function descobrirTokenEndpoint(serverUrl) {
@@ -80,13 +131,26 @@ async function descobrirTokenEndpoint(serverUrl) {
   return origem + "/oauth/token";
 }
 
-async function renovarToken(cofre, cache) {
-  var refresh = (cache && cache.refreshToken) || cofre.refreshToken;
-  if (!refresh) throw new Error("sem refreshToken disponível — abra o Claude Code e use o MCP uma vez");
-  var endpoint = await descobrirTokenEndpoint(cofre.serverUrl);
+/* Os refresh tokens que esta máquina conhece, do mais novo para o mais velho.
+   `expiresAt` serve de relógio: é gravado junto com o token e diz qual entrada
+   foi escrita por último. Iguais entram uma vez só — tentar o mesmo token duas
+   vezes é gastar uma requisição para receber o mesmo 400. */
+function refreshDisponiveis(cofre, cache) {
+  var fila = [];
+  function juntar(origem, token, quando) {
+    if (!token) return;
+    if (fila.some(function (x) { return x.token === token; })) return;
+    fila.push({ origem: origem, token: token, quando: Number(quando) || 0 });
+  }
+  juntar("cofre do Claude", cofre && cofre.refreshToken, cofre && cofre.expiresAt);
+  juntar("cache do script", cache && cache.refreshToken, cache && cache.expiresAt);
+  return fila.sort(function (a, b) { return b.quando - a.quando; });
+}
+
+async function trocarRefresh(endpoint, cofre, candidato) {
   var corpo = new URLSearchParams({
     grant_type: "refresh_token",
-    refresh_token: refresh,
+    refresh_token: candidato.token,
     client_id: cofre.clientId
   });
   var res = await fetch(endpoint, {
@@ -96,26 +160,61 @@ async function renovarToken(cofre, cache) {
     signal: AbortSignal.timeout(30000)
   });
   if (!res.ok) {
-    throw new Error("renovação do token falhou (HTTP " + res.status + " em " + endpoint +
-      ") — abra o Claude Code e use o MCP joompulse uma vez para reautenticar");
+    throw new Error("HTTP " + res.status + " com o refresh do " + candidato.origem);
   }
   var novo = await res.json();
   if (!novo.access_token) throw new Error("renovação sem access_token na resposta");
   var tk = {
     accessToken: novo.access_token,
-    refreshToken: novo.refresh_token || refresh,
+    refreshToken: novo.refresh_token || candidato.token,
     expiresAt: Date.now() + ((novo.expires_in || 3600) * 1000)
   };
   try { fs.writeFileSync(CACHE_TOKEN, JSON.stringify(tk, null, 2)); } catch (e) { /* cache é otimização */ }
   return tk.accessToken;
 }
 
-async function pegarToken() {
+async function renovarToken(cofre, cache) {
+  var fila = refreshDisponiveis(cofre, cache);
+  if (!fila.length) throw new Error("sem refreshToken disponível — abra o Claude Code e use o MCP uma vez");
+  var endpoint = await descobrirTokenEndpoint(cofre.serverUrl);
+
+  var recusas = [];
+  for (var i = 0; i < fila.length; i++) {
+    try {
+      return await trocarRefresh(endpoint, cofre, fila[i]);
+    } catch (e) {
+      recusas.push(e.message);
+    }
+  }
+
+  /* Só aqui a instrução de reautenticar é honesta: TODOS os refresh conhecidos
+     foram recusados. Antes ela saía na primeira recusa, e mandava repetir um
+     login que já tinha sido feito. */
+  /* Por que reautenticar resolve, se o cofre não guarda refreshToken: usar o
+     MCP no Claude Code reescreve o `accessToken` do cofre, e é ELE que este
+     script passa a usar. Não é o refresh que volta — é o access. */
+  throw new Error("renovação do token falhou em " + endpoint + " · " +
+    (recusas.join(" · ") || "nenhum refresh token guardado nesta máquina") +
+    " — abra o Claude Code e use o MCP joompulse uma vez: isso reescreve o token do cofre, que é o que este script lê");
+}
+
+async function pegarToken(forcarRenovacao) {
   var cache = lerJsonSeguro(CACHE_TOKEN);
-  if (fresco(cache)) return cache.accessToken;
   var cofre = entradaDoCofre();
-  if (fresco(cofre)) return cofre.accessToken;
-  console.log("token expirado — renovando com o refresh token...");
+
+  if (!forcarRenovacao) {
+    /* com validade declarada e dentro dela: o caminho normal */
+    if (fresco(cache)) return cache.accessToken;
+    if (fresco(cofre)) return cofre.accessToken;
+
+    /* SEM validade declarada: tenta assim mesmo. O cofre vem primeiro porque é
+       ele que o Claude Code reescreve quando você usa o MCP — é o mais novo
+       por construção. */
+    if (utilizavel(cofre)) return cofre.accessToken;
+    if (utilizavel(cache)) return cache.accessToken;
+  }
+
+  console.log("renovando o token da Joom Pulse...");
   return renovarToken(cofre, cache);
 }
 
@@ -124,6 +223,8 @@ async function pegarToken() {
 var TOKEN = null;
 var SESSAO = null;
 var SEQ = 0;
+/* uma renovação por execução: a segunda recusa não é problema de token */
+var jaRenovou = false;
 
 function extrairJson(texto, contentType) {
   if ((contentType || "").indexOf("text/event-stream") >= 0) {
@@ -157,7 +258,26 @@ async function rpc(metodo, params, ehNotificacao) {
   var sess = res.headers.get("mcp-session-id");
   if (sess) SESSAO = sess;
   if (res.status === 401 || res.status === 403) {
-    throw new Error("MCP joompulse recusou o token (HTTP " + res.status + ") — abra o Claude Code e use o MCP uma vez para renovar");
+    /* O 401 É A RESPOSTA, NÃO O FIM.
+       Antes daqui saía direto um erro pedindo reautenticação — inclusive
+       quando havia um refresh guardado que resolveria sozinho. Como agora o
+       token é usado sem validade declarada, o 401 passou a ser o teste de
+       verdade: ele diz que aquele token não presta, e é o momento certo de
+       renovar. Uma vez só: se o token recém-renovado também for recusado, o
+       problema não é o token, e insistir vira laço. */
+    if (!jaRenovou) {
+      jaRenovou = true;
+      SESSAO = null;   /* sessão MCP morre junto com o token recusado */
+      try {
+        TOKEN = await pegarToken(true);
+        return rpc(metodo, params, ehNotificacao);
+      } catch (e) {
+        throw new Error("MCP joompulse recusou o token (HTTP " + res.status +
+          ") e a renovação falhou: " + e.message);
+      }
+    }
+    throw new Error("MCP joompulse recusou o token (HTTP " + res.status +
+      ") mesmo depois de renovar — abra o Claude Code e use o MCP uma vez para reautenticar");
   }
   if (ehNotificacao) { await res.text(); return null; }
   if (!res.ok) throw new Error("MCP " + metodo + " → HTTP " + res.status + ": " + (await res.text()).slice(0, 200));
@@ -168,6 +288,20 @@ async function rpc(metodo, params, ehNotificacao) {
 }
 
 async function conectar() {
+  /* PELA SESSÃO NÃO HÁ O QUE CONECTAR.
+     O `modo-foto.js` e o `buscar.js` chamam `Pulse.conectar()` antes de
+     `Pulse.consultarBruto()` — é a ponte que os dois usam desde sempre. Se
+     `conectar()` insistir no handshake do MCP, ele busca o token do cofre e
+     falha ali mesmo, ANTES de a consulta chegar a escolher a porta: a busca
+     morre pedindo reautenticação sem nunca ter tentado a sessão que está em
+     disco, funcionando.
+
+     Foi exatamente o que aconteceu no primeiro teste de ponta a ponta depois
+     de a sessão virar a porta preferida — os 6 passos do mercado-joompulse
+     rodavam por ela, e a busca por foto continuava parando no MCP. */
+  if (escolherFonte({ temSessao: PulseCubo.temSessao(), JOOM_CUBO: process.env.JOOM_CUBO }) === "sessao") {
+    return;
+  }
   TOKEN = await pegarToken();
   await rpc("initialize", {
     protocolVersion: "2025-06-18",
@@ -189,6 +323,24 @@ var NOME_TOOL = null;
    `consultar` porque converter para objetos e depois desconverter perderia
    exatamente a forma que o outro script valida. */
 async function consultarBruto(query) {
+  /* A PORTA SE ESCOLHE AQUI, e não em quem chama: esta é a única função do
+     arquivo que fala com o cubo, e as duas fontes devolvem o mesmo formato
+     colunar (a tradução mora no nucleo/pulse-cubo.js). Quem chama —
+     pre-analise.js, modo-foto.js, montar-meli-do-mcp.js — não muda. */
+  var fonte = escolherFonte({
+    temSessao: PulseCubo.temSessao(),
+    JOOM_CUBO: process.env.JOOM_CUBO
+  });
+
+  if (fonte === "sessao") {
+    /* SEM "se falhar, cai para o MCP".
+       A sessão caída tem conserto próprio e conhecido (--login), e a mensagem
+       do pulse-cubo.js diz qual é. Trocar de porta em silêncio esconderia
+       justamente o que precisa ser consertado — e mandaria a busca para a
+       porta de onde viemos, a que parava três vezes por noite. */
+    return PulseCubo.consultar(query);
+  }
+
   var nomes = NOME_TOOL ? [NOME_TOOL] : ["query_cubejs_meli", "query_cubejs"];
   var r = null, erroFinal = null;
 
@@ -242,8 +394,16 @@ async function main() {
     ? path.resolve(RAIZ, argv[posPasta + 1], "mercado-joompulse.json")
     : SAIDA;
 
-  console.log("conectando no MCP da Joom Pulse (token do cofre local do Claude)...");
-  await conectar();
+  /* Dizer QUAL porta está em uso: as duas falham de jeitos diferentes e têm
+     consertos diferentes, e um log que não as distingue manda quem depura
+     para o caminho errado. Pela sessão não há handshake nenhum — o
+     conectar() existe para pegar o token que esta porta não usa. */
+  if (escolherFonte({ temSessao: PulseCubo.temSessao(), JOOM_CUBO: process.env.JOOM_CUBO }) === "sessao") {
+    console.log("consultando a Joom Pulse pela sessão do navegador (scripts/sessao-pulse.json)...");
+  } else {
+    console.log("conectando no MCP da Joom Pulse (token do cofre local do Claude)...");
+    await conectar();
+  }
 
   /* 1. produtos + líderes numa consulta só (com id e categoria) */
   var filtros = [
@@ -430,6 +590,10 @@ if (require.main === module) {
 /* A ponte para o MCP da JoomPulse é o ativo reusável daqui: token do cofre do
    Claude, renovação própria e a resposta colunar já virada em objetos. */
 module.exports = {
+  escolherFonte: escolherFonte,
+  /* exposto para o scripts/testar-instalacao.js: a ORDEM desta fila é o que
+     decide se "reautentique" resolve alguma coisa, e isso se confere sem rede. */
+  refreshDisponiveis: refreshDisponiveis,
   conectar: conectar,
   consultar: consultar,
   consultarBruto: consultarBruto,

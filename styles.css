@@ -8,7 +8,7 @@
 :root{
   --void:      #0B1020;
   --void-70:   #4A5268;
-  --void-45:   #79819A;
+  --void-45:   #646B80;   /* 4,99:1 no papel — era #79819A, a 3,65:1 */
   --paper:     #F7F8FC;
   --card:      #FFFFFF;
   --pulse:     #4B3BFF;
@@ -17,9 +17,21 @@
   --gain-dim:  #E3F9F1;
   --cost:      #FF6B4A;
   --cost-dim:  #FFEDE8;
+  /* Os tons de TEXTO. O verde e o coral de marca são fundo de selo; usados
+     como letra ficam em 2,0:1 e 2,65:1. Estes são os mesmos matizes, no
+     escuro que passa em AA — a tela não muda de cor, só fica legível. */
+  --gain-ink:  #00835C;
+  --cost-ink:  #BE5037;
   --find:      #FFD84D;   /* marca-texto: o que procurar na JoomPro */
   --find-ink:  #6B4E00;
   --hairline:  #E2E6F0;
+  /* O fio de DIVISÓRIA (--hairline) e o fio de BORDA DE CONTROLE são coisas
+     diferentes: divisória pode ser sutil, borda de campo precisa dizer onde
+     se clica. #E2E6F0 num campo branco dá 1,25:1. */
+  --fio-campo: #B9C0D2;
+  /* Largura máxima de texto corrido. Linha longa cansa: o olho perde a
+     volta e relê a mesma. Vale para prosa, nunca para tabela. */
+  --medida: 86ch;
 
   --r-sm: 8px;
   --r-md: 14px;
@@ -38,6 +50,10 @@
 *, *::before, *::after{ box-sizing: border-box; }
 
 html{ -webkit-text-size-adjust: 100%; }
+
+/* A página é clara. Sem isto, num sistema em modo escuro o <select> de peso,
+   os campos de número e as caixas de seleção vêm escuros sobre papel claro. */
+:root{ color-scheme: light; }
 
 body{
   margin: 0;
@@ -65,7 +81,6 @@ body{
 /* ─────────────  TOPO  ───────────── */
 
 
-.brand canvas{ width: 36px; height: 36px; display: block; }
 
 
 /* ─────────────  HERO  ───────────── */
@@ -182,7 +197,7 @@ body{
 .assine__lead{
   margin: 0;
   color: var(--void-70);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.55;
 }
 
@@ -242,7 +257,7 @@ body{
 
 .prevoo__lead{
   margin: 0 0 10px;
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.55;
   color: var(--void-70);
 }
@@ -250,7 +265,7 @@ body{
 .prevoo__lista{
   margin: 0 0 10px;
   padding-left: 18px;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--void-70);
 }
 
@@ -260,7 +275,7 @@ body{
    e a que leva para onde se conserta. */
 .prevoo__nota{
   margin: 12px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--void-45);
 }
 
@@ -273,6 +288,13 @@ body{
 }
 .prevoo__acoes .btn{ background: var(--card); }
 .prevoo__lista .conex__cmd{ background: var(--card); margin-top: 6px; }
+
+/* O botão que liga a conexão sem sair da aba de busca. Dentro do <li> ele
+   ficava colado no texto do item; o respiro separa "o que falta" de "o que
+   fazer a respeito". */
+.prevoo__lista .conex__aviso{ margin-top: 6px; font-size: 13px; }
+.prevoo__lista .conex__manual{ margin-top: 6px; }
+.prevoo__lista .tarefa__acao{ margin-top: 8px; margin-bottom: 4px; }
 
 /* ─────────────  FORMULÁRIO  ───────────── */
 
@@ -327,14 +349,14 @@ body{
   font-size: 17px;
   color: var(--void);
   background: var(--card);
-  border: 1.5px solid var(--hairline);
+  border: 1.5px solid var(--fio-campo);   /* --hairline dava 1,25:1: o campo sumia no fundo */
   border-radius: var(--r-md);
   padding: 13px 15px;
   width: 100%;
   transition: border-color .16s ease, box-shadow .16s ease;
 }
 
-.field__input::placeholder{ color: #A8AFC2; }
+.field__input::placeholder{ color: #717683; }   /* era #A8AFC2, a 2,19:1 */
 
 .field__input:focus{
   outline: none;
@@ -342,10 +364,17 @@ body{
   box-shadow: 0 0 0 4px var(--pulse-dim);
 }
 
+/* Quem navega por teclado precisa VER onde está. O halo de --pulse-dim dá
+   1,10:1 contra o papel: sozinho, não marca nada. */
+.field__input:focus-visible{
+  outline: 3px solid var(--pulse);
+  outline-offset: 2px;
+}
+
 
 .field__help code{
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
   background: var(--card);
   border: 1px solid var(--hairline);
   padding: 1px 5px;
@@ -356,7 +385,7 @@ body{
 
 .drop{
   position: relative;
-  border: 1.5px dashed #C9D0E0;
+  border: 1.5px dashed var(--fio-campo);   /* era #C9D0E0, a 1,55:1 */
   border-radius: var(--r-lg);
   background: var(--card);
   padding: 30px 20px;
@@ -387,7 +416,7 @@ body{
 
 .drop__icon{ width: 30px; height: 30px; color: var(--pulse); }
 
-.drop__text{ margin: 0; font-size: 15.5px; }
+.drop__text{ margin: 0; font-size: 16px; }
 
 .drop__sub{ margin: 0; font-size: 13px; color: var(--void-45); }
 
@@ -466,8 +495,8 @@ body{
   flex-basis: 100%;
 }
 
-.form__msg--ok{ color: var(--gain); }
-.form__msg--erro{ color: var(--cost); }
+.form__msg--ok{ color: var(--gain-ink); }
+.form__msg--erro{ color: var(--cost-ink); }
 
 .form__msg:empty{ display: none; }
 
@@ -552,7 +581,7 @@ body{
   letter-spacing: -.03em;
 }
 
-.andamento.is-completo .andamento__pct{ color: var(--gain); }
+.andamento.is-completo .andamento__pct{ color: var(--gain-ink); }
 
 .barra{
   height: 9px;
@@ -577,7 +606,7 @@ body{
   border-radius: var(--r-md);
   border: 1px solid var(--cost);
   background: var(--cost-dim);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.55;
   color: var(--void);
 }
@@ -631,10 +660,7 @@ body{
 }
 
 .viz__tipval{ font-size: 13px; font-weight: 700; }
-.viz__tipsub{ font-size: 11.5px; opacity: .78; }
-
-@media (max-width: 860px){
-}
+.viz__tipsub{ font-size: 12px; opacity: .78; }
 
 .card{
   background: var(--card);
@@ -678,7 +704,7 @@ body{
 
 .card__where{
   margin: 0 0 16px;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--void-45);
 }
 
@@ -686,7 +712,7 @@ body{
    semelhante é informação, não enfeite */
 .tag{
   flex: none;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: .02em;
   padding: 4px 10px;
@@ -704,7 +730,7 @@ body{
    hover abre a conta */
 .iq{
   flex: none;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: .02em;
   padding: 4px 10px;
@@ -750,12 +776,12 @@ body{
 
 .leg__sub{
   margin: 3px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--void-45);
 }
 
 .bridge__arrow{
-  color: #C9D0E0;
+  color: var(--void-45);   /* era #C9D0E0, a 1,55:1 */
   font-size: 20px;
   line-height: 1;
 }
@@ -779,7 +805,7 @@ body{
 
 .supp__descartados{
   margin: -2px 0 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--void-45);
 }
 
@@ -836,20 +862,35 @@ body{
 /* referências: mais respiro entre "N visitas/30d" e o "abrir ↗" */
 .ref__row .supp__end{ gap: 20px; }
 .supp__open{
-  font-size: 12.5px;
+  /* Desenho do .btn--ghost, na escala da linha: o mesmo botão secundário
+     que o resto do painel usa. Continua sendo <a href> por baixo. */
+  display: inline-block;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--void-45);
+  color: var(--void-70);
+  background: var(--card);
+  border: 1.5px solid var(--fio-campo);
+  border-radius: 999px;
+  padding: 5px 12px;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: color .14s ease;
+  transition: border-color .14s ease, color .14s ease, background .14s ease;
 }
 .supp__open:hover,
-.supp__open:focus-visible{ color: var(--pulse); outline: none; }
+.supp__open:focus-visible{ color: var(--pulse); border-color: var(--pulse); background: var(--pulse-dim); }
+/* O foco do teclado era só troca de cor: 1,61:1 entre os dois estados, numa
+   lista de ate 35 fornecedores. Quem navega por Tab precisa ver onde esta. */
+.supp__open:focus-visible{ outline: 2px solid var(--pulse); outline-offset: 2px; }
 
 /* linha de FORNECEDOR (sem "entrada") e de REFERÊNCIA (sem vendedor) usam a
    MESMA malha de 5 colunas em vez das 6 do .supp__head — sem coluna vazia */
 .supp__head--ref{
-  grid-template-columns: 38px minmax(80px,.9fr) minmax(76px,1fr) auto 1fr;
+  /* 86px = a foto de 76px + folga. Estava em 38px, menos da metade da
+     imagem: ela transbordava a coluna e cobria o preço ao lado — o mesmo
+     defeito que a linha de fornecedor teve com o par de fotos, e que o
+     comentário acima documenta. */
+  grid-template-columns: 86px minmax(80px,.9fr) minmax(76px,1fr) auto 1fr;
 }
 
 /* A linha do fornecedor carrega DUAS fotos (anúncio × fornecedor), então a
@@ -976,7 +1017,7 @@ body{
 }
 
 .find__tag{
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -986,7 +1027,7 @@ body{
 
 .find__name{
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--find-ink);
   background: var(--find);
@@ -997,7 +1038,7 @@ body{
 }
 
 .find__pos{
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--find-ink);
   border: 1.5px solid var(--find);
@@ -1008,7 +1049,7 @@ body{
 }
 
 .supp__tier{
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--void-45);
   line-height: 1.45;
 }
@@ -1017,7 +1058,7 @@ body{
    Fica mais forte que o .supp__tier de propósito — é o único lugar da linha
    que avisa que o custo pode estar subestimado. */
 .supp__alerta{
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--warn, #8a5a00);
   font-weight: 600;
@@ -1132,7 +1173,7 @@ body{
 }
 
 .supp__th{
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .05em;
   text-transform: uppercase;
@@ -1148,7 +1189,7 @@ body{
   text-align: center;
   text-transform: none;
   letter-spacing: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.25;
   color: var(--void-70);
   hyphens: auto;
@@ -1170,7 +1211,9 @@ body{
   font-size: 14px;
   font-weight: 700;
   text-align: right;
-  color: var(--void-70);
+  /* é a resposta desta tabela: estava em cinza de rótulo, mais apagada que
+     o nome do produto */
+  color: var(--void);
 }
 
 .supp__req{
@@ -1185,13 +1228,13 @@ body{
 /* não conferido: mais apagado que a dúvida. "A foto não mostra" é um
    resultado da conferência; isto é a ausência dela, e as duas não podem
    ter o mesmo peso na tela. */
-.supp__req--sem{ color: var(--void-45); opacity: .45; }
+.supp__req--sem{ color: var(--void-45); opacity: 1; }   /* era .45 → 1,67:1 */
 
 /* O motivo da reprovação, na própria linha do fornecedor. Coral porque é a cor
    de custo no projeto, e o que está sendo dito é "este preço não é deste
    produto". Ver conferir-candidatos.js. */
 .supp__falta{
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
   color: #B23C22;
   font-weight: 600;
@@ -1200,7 +1243,7 @@ body{
 /* Diferente de reprovar: a foto simplesmente não mostra aquela característica.
    Cinza, porque não é acusação — é a informação de que falta informação. */
 .supp__duvida{
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--void-45);
   font-weight: 500;
@@ -1222,14 +1265,14 @@ body{
 }
 .supp__mais:hover{ border-color: var(--pulse); color: var(--pulse); }
 
-.supp__price{ font-size: 15px; font-weight: 700; color: var(--cost); }
+.supp__price{ font-size: 15px; font-weight: 700; color: var(--cost-ink); }   /* --cost dava 2,65:1 sobre branco */
 
 .supp__moq{ font-size: 13px; color: var(--void); font-weight: 600; }
 
 
-.supp__star{ font-size: 12.5px; color: var(--void-45); white-space: nowrap; }
+.supp__star{ font-size: 13px; color: var(--void-45); white-space: nowrap; }
 
-.supp__visits{ font-size: 12.5px; color: var(--void-70); font-weight: 600; white-space: nowrap; }
+.supp__visits{ font-size: 13px; color: var(--void-70); font-weight: 600; white-space: nowrap; }
 
 /* ── demanda medida: gráficos de visitas × avaliações ── */
 
@@ -1249,7 +1292,7 @@ body{
   padding: 10px 12px 8px;
 }
 
-.demanda__rotulo{ margin: 0; font-size: 11.5px; color: var(--void-45); }
+.demanda__rotulo{ margin: 0; font-size: 12px; color: var(--void-45); }
 
 .demanda__valor{
   margin: 2px 0 8px;
@@ -1260,13 +1303,13 @@ body{
 }
 
 .demanda__valor span{
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--void-70);
   font-family: var(--body);
 }
 
-.demanda__nota{ margin: 4px 0 0; font-size: 10.5px; color: var(--void-45); }
+.demanda__nota{ margin: 4px 0 0; font-size: 11px; color: var(--void-45); }
 
 .demanda__svg{ display: block; width: 100%; }
 
@@ -1320,7 +1363,7 @@ body{
 
 .card__note{
   margin: 14px 0 0;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.55;
   color: var(--void-70);
 }
@@ -1335,7 +1378,7 @@ body{
 }
 
 .fact{
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--void-70);
   background: var(--paper);
   border: 1px solid var(--hairline);
@@ -1351,7 +1394,7 @@ body{
 }
 
 .card__links a{
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--pulse);
   text-decoration: none;
@@ -1419,7 +1462,7 @@ body{
 
 .avancado__resumo{
   cursor: pointer;
-  font-weight: 650;
+  font-weight: 600;
   font-size: 14px;
   color: var(--void-70);
   list-style: none;
@@ -1452,7 +1495,7 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
    legenda solta no fim da seção. */
 .avancado__nota{
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--void-45);
   max-width: 34ch;
@@ -1496,14 +1539,25 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
 .conex__nome{
   margin: 0 0 3px;
   font-weight: 700;
-  font-size: 15.5px;
+  font-size: 16px;
   display: flex;
   align-items: center;
 }
 
-.conex__oque{ margin: 0 0 10px; font-size: 12.5px; color: var(--void-45); }
+.conex__oque{ margin: 0 0 10px; font-size: 13px; color: var(--void-45); }
 .conex__detalhe{ margin: 0; font-size: 14px; color: var(--void-70); }
 .conex__via{ margin: 4px 0 0; font-size: 12px; color: var(--void-45); }
+
+/* Um lado da conexão que está de pé para uma coisa e caído para outra: a
+   Joom Pulse dá demanda pelo MCP e NÃO faz busca por imagem sem a sessão do
+   navegador. Cor de custo porque é o que impede uma busca de rodar — mas no
+   cartão que continua marcado como ligado, porque a outra metade funciona. */
+.conex__parcial{
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cost-ink);
+}
 
 /* O comando cabia numa linha só e o resto virava rolagem lateral: para copiar,
    a pessoa tinha que arrastar a barrinha até o fim e selecionar às cegas.
@@ -1526,7 +1580,7 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
   margin-top: 8px;
   padding: 5px 10px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--pulse);
   background: none;
   border: 1px solid var(--hairline);
@@ -1535,6 +1589,30 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
 }
 .conex__copiar:hover{ border-color: var(--pulse); }
 .conex__copiar[data-feito="1"]{ color: var(--gain); border-color: var(--gain); }
+
+/* REGRA 8, os dois lados dela num cartão só.
+
+   .conex__aviso é o preço dito ANTES do clique — no caso das conexões, que
+   uma janela do navegador vai abrir e ficar esperando a pessoa. Fica ACIMA do
+   botão de propósito: aviso embaixo é aviso lido depois.
+
+   .conex__manual é o oposto, e existe para o cartão do Mercado Livre não
+   parecer o cartão esquecido: ele continua mandando ao terminal porque aquele
+   passo termina no teclado, não porque ninguém teve tempo de fazer o botão.
+   Cinza e pequeno — é explicação, não alerta. */
+.conex__aviso{
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--void-70);
+}
+
+.conex__manual{
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--void-45);
+}
 
 /* ─────────────  NAVEGAÇÃO PRINCIPAL  ─────────────
    Gruda no topo ao rolar: com tabela longa, a aba some da tela e a pessoa
@@ -1559,8 +1637,8 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
   background: transparent;
   color: var(--void-70);
   font: inherit;
-  font-weight: 650;
-  font-size: 14.5px;
+  font-weight: 600;
+  font-size: 15px;
   padding: 9px 15px;
   border-radius: 999px;
   cursor: pointer;
@@ -1610,7 +1688,7 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
   background: transparent;
   color: var(--pulse);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   padding: 0;
   cursor: pointer;
@@ -1623,7 +1701,7 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
   padding: 10px 14px;
   background: var(--pulse-dim);
   border-radius: var(--r-sm);
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--void-70);
 }
 
@@ -1636,7 +1714,7 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
    vez de ficar um retângulo vazio */
 .grafico__vazio{
   margin: 10px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--void-45);
 }
 
@@ -1820,8 +1898,7 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
   font-weight: 500;
   text-transform: none;
   letter-spacing: 0;
-  color: var(--void-45);
-  opacity: .85;
+  color: var(--void-45);   /* a opacity de .85 devolvia isto a 2,88:1 */
 }
 
 /* Legenda da tabela. Existe porque tooltip nativo não se descobre: nada na
@@ -1860,7 +1937,7 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
 /* verde = dentro da régua, coral = fora; a cor É a informação,
    igual ao resto do painel */
 .chip{
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   border-radius: 999px;
   padding: 4px 11px;
@@ -1888,7 +1965,7 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
 }
 
 .analise__pesotag{
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -1914,22 +1991,6 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
 
 /* ─────────────  RODAPÉ  ───────────── */
 
-.foot{
-  max-width: var(--maxw);
-  margin: 0 auto;
-  padding: 26px var(--gutter) 56px;
-  border-top: 1px solid var(--hairline);
-}
-
-.foot p{
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.65;
-  color: var(--void-45);
-  max-width: 76ch;
-}
-
-.foot strong{ color: var(--void-70); }
 
 /* ─────────────  MOVIMENTO  ───────────── */
 
@@ -1995,7 +2056,6 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
 /* ═════ Pulse Index — Etapa 1 (pré-análise) ═════
    O anel 0-100 e as 6 métricas. Só aparecem quando dados/pre-analise/
    ultimo.json existe; sem a Etapa 1 o card não muda. */
-   vale olhar, coral fraco — nada de cor decorativa. */
 
 .pulsebox{
   border: 1px solid var(--hairline);
@@ -2070,7 +2130,7 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.25;
   color: var(--void-70);
   text-align: center;
@@ -2081,7 +2141,7 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
 .pulsebox__legenda{
   grid-column: 1 / -1;
   margin: 2px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--void-45);
 }
 
@@ -2131,12 +2191,18 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
   padding: 8px 0 4px;
 }
 
-.card--pouca-visita{
+/* CORTADO É CORTADO, seja por demanda ou por margem: mesma borda tracejada,
+   mesma opacidade, mesmo compactar num clique. Um segundo traje para o irmão
+   faria a tela sugerir uma diferença que não existe — os dois estão fora do
+   painel pelo mesmo tipo de motivo, e voltaram à tela pelo mesmo pedido. */
+.card--pouca-visita,
+.card--sem-margem{
   border-style: dashed;
   opacity: .82;
 }
 
-.card--pouca-visita:hover{ opacity: 1; }
+.card--pouca-visita:hover,
+.card--sem-margem:hover{ opacity: 1; }
 
 .card__abaixo{
   /* O CARD É UM GRID DE DUAS COLUNAS (92px da foto | 1fr do corpo), e esta
@@ -2165,12 +2231,57 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
    varrendo a lista — mas é opção, não padrão. */
 .card--pouca-visita.card--compacto .demanda,
 .card--pouca-visita.card--compacto .supp,
-.card--pouca-visita.card--compacto .analise{ display: none; }
+.card--pouca-visita.card--compacto .analise,
+.card--sem-margem.card--compacto .demanda,
+.card--sem-margem.card--compacto .supp,
+.card--sem-margem.card--compacto .analise{ display: none; }
 
-.card--pouca-visita .card__abaixo{ cursor: pointer; user-select: none; }
-.card--pouca-visita .card__abaixo:hover{ color: var(--void-70); }
-.card--pouca-visita .card__abaixo::after{ content: " · compactar"; opacity: .6; }
-.card--pouca-visita.card--compacto .card__abaixo::after{ content: " · abrir"; }
+.card--pouca-visita .card__abaixo,
+.card--sem-margem .card__abaixo{ cursor: pointer; user-select: none; }
+.card--pouca-visita .card__abaixo:hover,
+.card--sem-margem .card__abaixo:hover{ color: var(--void-70); }
+.card--pouca-visita .card__abaixo::after,
+.card--sem-margem .card__abaixo::after{ content: " · compactar"; opacity: .6; }
+.card--pouca-visita.card--compacto .card__abaixo::after,
+.card--sem-margem.card--compacto .card__abaixo::after{ content: " · abrir"; }
+
+/* ── OS QUE NÃO TÊM CONTA ──
+   Sem fornecedor não há custo, e sem custo não há margem: um card com esses
+   campos vazios prometeria um número que não existe. Então saem em lista —
+   o anúncio, o preço, e o motivo. É pouco, e é o que há. */
+.semconta{
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.semconta__lista{
+  grid-column: 1 / -1;
+  margin: 4px 0 12px;
+  padding: 14px 16px;
+  border: 1px dashed var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--card);
+}
+
+.semconta__nota{
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--void-45);
+}
+
+.semconta__item{
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--void);
+}
+
+.semconta__item:last-child{ margin-bottom: 0; }
+.semconta__item a{ color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.semconta__item a:hover{ color: var(--accent-ink, var(--void)); }
+.semconta__meta{ color: var(--void-45); }
 
 /* A COLUNA DO PRODUTO NÃO PODE EMPURRAR A MARGEM PARA FORA DA TELA.
    `white-space: nowrap` vale para a tabela inteira (é o que mantém "R$ 199,90"
@@ -2274,4 +2385,338 @@ details[open] > .avancado__resumo::before{ content: "▾ "; }
   margin: 12px 0 0;
   font-size: 13px;
   color: var(--void-70);
+}
+
+
+/* ═════ Medida de linha ═════
+   Só prosa. A tabela de fornecedores continua usando a largura toda —
+   ela é grade, não texto corrido. */
+.card__note,
+.card__where,
+.conf__resumo,
+.conf__exig li,
+.hist__legenda p,
+.hist__filtroaviso,
+.andamento__alerta,
+.prevoo__lead,
+.blank,
+.avancado__nota,
+.supp__tier,
+.supp__alerta,
+.supp__falta,
+.supp__duvida{
+  max-width: var(--medida);
+}
+
+/* ═════ Enriquecer resultados ═════
+   O botão vive no cabeçalho dos resultados, ao lado da linha de cortes: é ali
+   que a pessoa já está olhando o que a busca deixou de fora. */
+/* O cabeçalho é um flex com o título à esquerda e a linha de cortes no meio;
+   o botão fica na ponta, sem empurrar ninguém. O align-self existe porque o
+   cabeçalho alinha pela LINHA DE BASE do texto — um botão nessa base fica
+   pendurado alto. */
+.enriquecer__btn{ font-size: 14px; padding: 9px 16px; align-self: center; margin-left: auto; }
+
+.enriquecer{
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  max-width: var(--medida);
+}
+.enriquecer__titulo{
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
+}
+.enriquecer__lead{
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--void-70);
+  line-height: 1.55;
+}
+.enriquecer__lead:last-child{ margin-bottom: 0; }
+
+/* a ação dentro da caixa de enriquecer */
+/* .tarefa__* é a forma canônica da regra 8: o par botão + recado que toda
+   tarefa executável pela tela veste. As classes de enriquecer vieram antes e
+   continuam valendo — é a mesma regra, e dois estilos separados divergiriam no
+   primeiro ajuste que alguém fizesse só de um lado. */
+.enriquecer__acao,
+.tarefa__acao{ display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.enriquecer__acao .btn,
+.tarefa__acao .btn{ font-size: 14px; padding: 10px 18px; }
+.enriquecer__estado,
+.tarefa__estado{ font-size: 13px; color: var(--void-70); }
+.enriquecer__estado--ok,
+.tarefa__estado--ok{ color: var(--gain-ink); font-weight: 600; }
+.enriquecer__estado--erro,
+.tarefa__estado--erro{ color: var(--cost-ink); font-weight: 600; }
+
+/* O CAMPO DE FRETE PRECISA DE MAIS QUE UMA COLUNA.
+   A grade dá 230px por campo, e este tem duas coisas que não cabem lá: as
+   opções ("Full ou Super (estoque no Mercado Livre)") e a prévia, que é uma
+   frase com três valores. Em 230px o select saía cortado no meio da palavra e
+   a prévia passava por baixo da coluna vizinha — visível só olhando; o DOM
+   dizia que estava tudo presente.
+
+   `span 2` com o `auto-fit` degrada sozinho: numa tela estreita, quando só
+   cabe uma coluna, o span vira a largura inteira e nada quebra. */
+.custos__field--largo{ grid-column: span 2; }
+.custos__field--largo .avancado__nota{ max-width: none; }
+.custos__field--largo .custos__input{ width: 100%; }
+
+/* O rodapé fala da seção inteira, não de um campo: largura toda, e afastado
+   da grade para não se confundir com a nota do último campo. */
+.avancado__nota--rodape{
+  max-width: none;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--void-12, rgba(255,255,255,.10));
+}
+
+/* A FAIXA DE "SEM CONTATO" — o programa pode morrer sem que a tela mude.
+   Fica fixa no topo, por cima de tudo, porque não é aviso de uma aba: é sobre
+   o programa inteiro. Vermelha e larga de propósito — o sinal anterior era uma
+   linha cinza em inglês no rodapé, quatro telas abaixo de onde a pessoa
+   estava, e ela seguiu decidindo em cima de números de um programa morto. */
+/* ERA ESCURA DEMAIS PARA O QUE DIZ. Quem testou em 27/08/2026 leu a faixa e
+   anotou: "não é vermelha — é cinza-escura, quase o fundo do painel; diz
+   coisa grave com cara de rodapé". Num painel escuro, um vermelho escuro é
+   só mais um retângulo. A barra grossa à esquerda é o que sobrevive até a
+   extensões de tema que reescrevem cor de fundo. */
+.semcontato{
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  margin: 0 0 18px;
+  padding: 14px 18px 14px 22px;
+  border-radius: 10px;
+  background: #6b1c22;
+  color: #ffe9ea;
+  border: 1px solid #c0392b;
+  border-left: 6px solid #e74c3c;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+  box-shadow: 0 6px 18px rgba(0,0,0,.35);
+}
+.semcontato strong{ color: #fff; }
+
+/* DOIS BOTÕES COLADOS, UM DELES DESTRUTIVO.
+   "conferência" e "excluir" ficam lado a lado na última coluna do Histórico, no
+   mesmo tamanho e no mesmo tom — e quem testou em 27/08/2026 registrou o
+   receio com todas as letras: "um deslize de 3 cm apaga a linha". A exclusão
+   tem desfazer, então o estrago é reversível; o susto não é.
+
+   Duas mudanças pequenas: um vão de verdade entre eles, e o vermelho do
+   destrutivo passa a existir EM REPOUSO, não só no hover — quem só passa o
+   olho precisa distinguir antes de aproximar o cursor. */
+.hist__excluir{
+  margin-left: 14px;
+  color: #A85A48;
+  border-color: rgba(178, 60, 34, .22);
+}
+.hist__excluir:hover{ border-color: var(--cost); }
+
+/* A FRASE DA ESPERA. Fica logo abaixo da barra, no tamanho do texto de leitura
+   — não é legenda de gráfico, é a única coisa que responde "o que ele está
+   fazendo?" durante minutos de espera. O tempo na etapa vai em tom mais fraco
+   porque é contexto: o que importa é o nome do que está rodando. */
+.andamento__agora{
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--void-70);
+}
+.andamento__agora strong{ color: var(--ink, #fff); font-weight: 600; }
+.andamento__agora span{ color: var(--void-45); }
+
+/* A linha do que NÃO é grátis. Menor e mais fraca que a promessa acima — ela
+   não é a manchete, é a ressalva que impede a manchete de virar armadilha. */
+.assine__lead--custo{
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--void-45);
+}
+.assine__lead--custo strong{ color: var(--void-70); }
+
+/* PREJUÍZO NÃO É ALERTA — é a resposta oposta a uma oportunidade.
+   A segunda margem do kit ("se a venda levar 7 peças") pode chegar a −162%, e
+   saía com a mesma cor de uma margem boa. Quem auditou escreveu que, enquanto
+   as duas convivessem sem hierarquia, não assinaria cheque em nada com "Kit N"
+   no título. */
+.chip--prejuizo{
+  background: rgba(178, 60, 34, .18);
+  border-color: rgba(178, 60, 34, .55);
+  color: #ffb4a2;
+}
+.chip--prejuizo .num{ color: #ff8a70; }
+
+/* MARGEM DE FORNECEDOR NÃO CONFERIDO — o número existe, a confiança não.
+   Borda tracejada em vez de cor de alarme: não é erro conhecido, é conta que
+   ninguém confirmou. Medido em 27/08/2026: das 12 maiores margens de uma
+   busca, 8 vinham de fornecedor que era outra peça. */
+.chip--naoconferido{
+  border-style: dashed;
+  opacity: .82;
+}
+.chip--naoconferido::after{
+  content: " · não conferido";
+  font-size: 11px;
+  letter-spacing: .02em;
+  opacity: .75;
+}
+
+/* A LUPA DAS DUAS FOTOS. O card pede "é a mesma peça?" e dava 62 pixels para
+   responder — um auditor errou um veredito nesse tamanho e mudou de opinião ao
+   ver as fotos grandes. Aqui elas aparecem no tamanho em que dá para olhar.
+   Nenhum dado novo: são as mesmas duas imagens que o card já carrega. */
+.supp__par--clicavel{ cursor: zoom-in; }
+.supp__par--clicavel:focus-visible{ outline: 2px solid var(--pulse); outline-offset: 3px; }
+
+.lupa{
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  flex-wrap: wrap;
+  padding: 32px;
+  background: rgba(0,0,0,.86);
+  cursor: zoom-out;
+}
+.lupa__lado{ margin: 0; max-width: 44vw; text-align: center; }
+.lupa__img{
+  max-width: 100%;
+  max-height: 74vh;
+  border-radius: 12px;
+  background: #fff;
+}
+.lupa__cap{
+  margin-top: 10px;
+  font-size: 14px;
+  color: #e8e6e3;
+}
+@media (max-width: 760px){
+  .lupa__lado{ max-width: 88vw; }
+  .lupa__img{ max-height: 38vh; }
+}
+
+/* TRÊS ESTADOS DE CONFERÊNCIA, e não dois. Marcar só o negativo fez a pílula
+   limpa virar promessa: um auditor mediu que, dos 6 cards sem marca, só 3 se
+   sustentavam no olho. O estado do meio — "o léxico reconheceu o tipo, ninguém
+   olhou a foto" — é a maioria dos casos e precisa de nome próprio. */
+.chip--sotipo{ border-style: dotted; }
+.chip--sotipo::after{
+  content: " · só o tipo";
+  font-size: 11px;
+  letter-spacing: .02em;
+  opacity: .75;
+}
+.chip--conferido::after{
+  content: " · foto conferida";
+  font-size: 11px;
+  letter-spacing: .02em;
+  opacity: .8;
+}
+
+/* O CORTE DE IDENTIDADE tem cor própria porque é de outra natureza: os outros
+   dizem "este produto não vale a pena", este diz "ninguém sabe se este é o
+   produto". Roxo da marca em vez do vermelho de prejuízo — é dúvida, não
+   condenação, e tem conserto a um clique. */
+.card--sem-identidade{
+  border-color: rgba(108, 92, 231, .45);
+}
+.card--sem-identidade .cortado__tarja,
+.card--sem-identidade .card__tarja{
+  background: rgba(108, 92, 231, .16);
+  color: #cfc6ff;
+}
+
+/* O BOTÃO DA CONFERÊNCIA — ele decide se existe painel.
+   Era `btn--ghost`, discreto, no canto: um testador teve medo de clicar porque
+   nada dizia o que fazia, outro nem o achou. Com o portão de identidade
+   ligado, é ele que separa "40 cards em que 40% são outra peça" de "os que
+   alguém confirmou". Um botão com esse peso não fica cinza. */
+.enriquecer__btn{
+  font-size: 15px;
+  font-weight: 600;
+  padding: 12px 22px;
+  align-self: center;
+  margin-left: auto;
+  box-shadow: 0 6px 20px rgba(108, 92, 231, .32);
+}
+.enriquecer__btn:hover{ box-shadow: 0 8px 26px rgba(108, 92, 231, .45); }
+
+/* O AVISO NÃO PODE SER A LETRA MAIS APAGADA DO CARD.
+   "· não conferido" saía em cinza claro dentro de um balão verde, colado num
+   número em negrito — um auditor registrou que, batendo o olho, levava o
+   número e não levava o aviso. Ele passa a ter o peso do que diz. */
+.chip--naoconferido::after,
+.chip--sotipo::after{
+  opacity: 1;
+  font-weight: 600;
+  color: #c98b2f;
+}
+.chip--naoconferido,
+.chip--sotipo{
+  opacity: 1;
+  border-color: rgba(201, 139, 47, .55);
+}
+
+/* A CAIXA DE VEREDITO DA LUPA. Ela existe porque a tela pedia "alguém
+   confirmar" e esse alguém só podia ser a IA — quem testou estava olhando
+   estas duas fotos, reconhecendo a peça, e não tinha como dizer isso.
+   Fica embaixo das fotos: primeiro se olha, depois se decide. */
+.lupa{ flex-direction: column; }
+.lupa__fotos{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+.lupa__acao{
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 22px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  background: rgba(20, 20, 24, .92);
+  border: 1px solid rgba(255, 255, 255, .14);
+  cursor: default;
+}
+.lupa__pergunta{
+  margin: 0 6px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+}
+.lupa__recado{ margin: 0; font-size: 13px; color: #cfcbc6; flex-basis: 100%; text-align: center; }
+.lupa__recado--ok{ color: #8fe3a8; }
+.lupa__recado--erro{ color: #ff9d8a; }
+
+/* AS DUAS FOTOS PRECISAM DO MESMO TAMANHO PARA SEREM COMPARÁVEIS.
+   A do anúncio vem grande; a do fornecedor tem 100px — é o que a JoomPro
+   publica (qualquer outro tamanho no CDN dela devolve 404). Sem forçar o mesmo
+   box, o anúncio tomava a tela e o fornecedor virava um quadradinho ao lado.
+   Quem testou resumiu: "eu já sei como é meu anúncio; preciso ver o do
+   fornecedor". Granulada e comparável ganha de nítida e minúscula. */
+.lupa__lado{ flex: 1 1 0; max-width: 44vw; min-width: 260px; }
+.lupa__lado--pequena .lupa__img{
+  width: 100%;
+  image-rendering: auto;
+}
+.lupa__nota{
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #9a958e;
 }

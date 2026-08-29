@@ -1,6 +1,6 @@
 {
   "name": "ianalytic",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Busca de produto para importar: cruza o que vende no Mercado Livre (Joom Pulse e API do ML) com o custo de importação na JoomPro, e mostra a margem que sobra.",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
@@ -13,7 +13,7 @@
     "conferir": "node instalar.js --conferir",
     "buscar": "node scripts/buscar.js",
     "entrar": "node scripts/conectar-joompro.js --login",
-    "testar": "node scripts/testar-calculo.js && node scripts/testar-links.js && node scripts/testar-regras.js && node scripts/testar-funcao.js && node scripts/testar-kit.js && node scripts/testar-base.js && node scripts/testar-banco.js && node scripts/testar-pedido.js && node scripts/testar-lote.js && node scripts/testar-foto.js && node scripts/testar-trava.js && node scripts/testar-visao.js && node scripts/testar-conferencia.js && node scripts/testar-navegador.js && node scripts/testar-instalacao.js && node scripts/testar-servidor.js && node scripts/testar-comando-da-tela.js && node scripts/testar-docs.js && node scripts/testar-distribuicao.js && node scripts/testar-links-do-pacote.js",
+    "testar": "node scripts/testar-calculo.js && node scripts/testar-links.js && node scripts/testar-regras.js && node scripts/testar-funcao.js && node scripts/testar-kit.js && node scripts/testar-base.js && node scripts/testar-banco.js && node scripts/testar-pedido.js && node scripts/testar-lote.js && node scripts/testar-foto.js && node scripts/testar-trava.js && node scripts/testar-visao.js && node scripts/testar-conferencia.js && node scripts/testar-navegador.js && node scripts/testar-instalacao.js && node scripts/testar-skills.js && node scripts/testar-tarefas.js && node scripts/testar-fotos-da-busca.js && node scripts/testar-pulse-cubo.js && node scripts/testar-diagnostico.js && node scripts/testar-servidor.js && node scripts/testar-teto-por-ip.js && node scripts/testar-comando-da-tela.js && node scripts/testar-docs.js && node scripts/testar-distribuicao.js && node scripts/testar-links-do-pacote.js",
     "demo": "node scripts/montar-demo.js",
     "conferir-parceria": "node scripts/conferir-parceria.js",
     "postinstall": "node instalar.js --pos-npm"

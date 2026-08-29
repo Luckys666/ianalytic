@@ -269,6 +269,25 @@ function salvarBusca(dados, extra) {
       fornecedores: (a.custo && a.custo.fornecedores || []).length,
       margemContribuicaoPct: a.margemContribuicaoPct != null ? a.margemContribuicaoPct : null,
 
+      /* A COMISSÃO MEDIDA NESTE ANÚNCIO — sem ela, a margem guardada acima
+         não pode ser refeita, e a tela mostra dois números para o mesmo
+         produto.
+
+         Medido em 27/08/2026 por um leitor do Histórico: a TABELA dizia
+         73,6% e o CARTÃO do mesmo produto dizia 67,6%, com o mesmo preço
+         (R$ 367,89) e o mesmo custo (R$ 11,87). Seis pontos, e os decimais
+         idênticos — sinal de que era a mesma fórmula com uma taxa diferente.
+         Era: a comissão real daquele anúncio é 10,5%, e 16,5% é o padrão da
+         Memória de custos. A tabela mostrava o número guardado (com 10,5%);
+         o cartão refazia a conta a partir da base e caía no padrão, porque a
+         base não guardava a comissão.
+
+         O `achadoDaBase` do painel JÁ lia `p.comissaoPct` — a linha existe lá
+         desde que a comissão passou a ser medida por anúncio. Quem não
+         escrevia era esta fronteira. O dado existia e não chegava na tela. */
+      comissaoPct: (a.venda && typeof a.venda.comissaoPct === "number")
+        ? a.venda.comissaoPct : null,
+
       /* AS DUAS FOTOS, QUE ERAM O QUE FALTAVA PARA O HISTÓRICO SERVIR
          Até 09/08/2026 esta tabela guardava `fornecedores: 3` — o NÚMERO — e
          imagem nenhuma. Com isso o histórico respondia "quanto custava" e não

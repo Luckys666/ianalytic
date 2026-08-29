@@ -76,9 +76,25 @@ function garantir(avisar) {
   try {
     fs.mkdirSync(path.dirname(ARQ), { recursive: true });
     fs.writeFileSync(ARQ, JSON.stringify(padrao, null, 2) + "\n", "utf8");
-    avisar("[regras] config/regras.json não existia — criado a partir do padrão.");
-    avisar("         Se você tinha ajustes aí e eles sumiram, foi o git: o arquivo");
-    avisar("         deixou de ser versionado em 24/08. Reajuste pela aba Regras.");
+    /* QUEM ACABOU DE BAIXAR NÃO PERDEU AJUSTE NENHUM.
+       Dois usuários novos leram "se você tinha ajustes aí e eles sumiram" na
+       primeira execução, numa pasta recém-extraída, e os dois registraram o
+       mesmo susto: "sumiram meus ajustes? que git? eu acabei de instalar".
+       O aviso é verdadeiro para quem ATUALIZOU uma cópia antiga, e é a essa
+       pessoa que ele deve falar. O sinal que separa os dois casos está em
+       disco: quem já usou tem busca guardada em dados/. */
+    var jaUsou = false;
+    try {
+      jaUsou = fs.existsSync(path.join(path.dirname(path.dirname(ARQ)), "dados", "pedidos"));
+    } catch (e) { /* na dúvida, trata como instalação nova */ }
+
+    if (jaUsou) {
+      avisar("[regras] config/regras.json não existia — criado a partir do padrão.");
+      avisar("         Se você tinha ajustes aí e eles sumiram, foi o git: o arquivo");
+      avisar("         deixou de ser versionado em 24/08. Reajuste pela aba Regras.");
+    } else {
+      avisar("[regras] criei config/regras.json com os cortes padrão — ajuste pela aba Regras da busca.");
+    }
     return true;
   } catch (e) {
     avisar("[regras] não consegui criar config/regras.json: " + e.message);

@@ -11,15 +11,37 @@ Guia de uso passo a passo: [docs/cliente/GUIA.md](docs/cliente/GUIA.md).
 
 ---
 
+## 🚀 Primeira vez nesta pasta
+
+Se quem está do outro lado acabou de clonar isto e disse qualquer coisa como
+"instale", "me ajuda a começar" ou "como isso funciona?", **faça, não ensine** —
+essa pessoa pode nunca ter aberto um terminal:
+
+1. `node instalar.js` — dependências, navegador, pastas, e as skills do agente
+   (de `agente/skills/` para `.claude/skills/`, sem sobrescrever o que já
+   estiver lá);
+2. siga a skill **`comecar`**, que a partir daí está instalada: subir o painel,
+   ligar as três conexões e dizer qual é o próximo passo.
+
+As outras duas: **`buscar-produto`** quando pedirem para procurar um produto, e
+**`destravar`** quando o painel não mostrar o que devia.
+
+Se por algum motivo as skills não tiverem sido instaladas, o roteiro está em
+[agente/skills/comecar/SKILL.md](agente/skills/comecar/SKILL.md) — leia e siga.
+
 ## 📦 Regra Zero — isto é um framework, não a sua máquina
 
 Outras pessoas vão instalar e rodar isto em outros computadores. **Solução que
-só funciona aqui é dívida, não entrega.** Sete itens, com o caso real que
+só funciona aqui é dívida, não entrega.** Oito itens, com o caso real que
 originou cada um, em **[docs/regras/framework.md](docs/regras/framework.md)**.
-Os dois que mais pegam:
+Os três que mais pegam:
 
 - **Resolveu à mão? Não terminou.** O que você destravou clicando ou colando
   vira script antes de a tarefa fechar — o próximo não terá a conversa do chat.
+- **Na tela, tarefa é botão.** Nunca peça a quem usa o painel para rodar um
+  comando no terminal: o botão executa (`nucleo/tarefas.js` + `scripts/vigia.js`),
+  a tela mostra o andamento. No terminal, a regra continua sendo a outra — erro
+  entrega a próxima linha de comando.
 - **Menos IA, mais script.** Modelo é lento, caro e varia; script roda igual em
   toda máquina. Ver *Onde a IA entra*, abaixo.
 
@@ -48,9 +70,13 @@ suas skills começam vazias, e é isso mesmo.
 
 Conta na **Joom Pulse** e na **JoomPro**. O software é gratuito e não tem
 assinatura (ver LICENSE) — o que ele precisa é de acesso a esses dois serviços,
-que são de terceiros. Na máquina: Node 18+, um Chromium, o MCP JoomPulse
-autorizado e a sessão da JoomPro conectada uma vez
-(`node scripts/conectar-joompro.js --login`). A conta do Mercado Livre **também é obrigatória**: sem
+que são de terceiros. Na máquina: Node 18+, um Chromium, e as duas sessões Joom
+conectadas uma vez — `node scripts/conectar-joompro.js --login` e
+`node scripts/conectar-joompulse.js --login` (mesma janela, mesmo perfil).
+Desde 27/08/2026 a Joom Pulse NÃO depende mais do MCP autorizado no Claude
+Code: o token daquele caminho não é durável (o cofre grava `expiresAt: 0` e não
+guarda refresh), e a busca parava pedindo reautorização que não resolvia. O MCP
+segue como reserva para máquina sem a sessão. A conta do Mercado Livre **também é obrigatória**: sem
 ela não há demanda medida, e o painel esconde o formulário de busca até as três
 conexões estarem de pé (o portão entrou na v1.1.0).
 
@@ -234,7 +260,7 @@ Para várias palavras-chave, use a fila: `node scripts/busca-lote.js --adicionar
 | Cards sem demanda, ou aviso de demanda não medida | Conta do ML não conectada: `node scripts/conectar-ml.js` |
 | "Criar minha conta Joom Pulse" abre a página sem parceiro | `nucleo/parceria.json` sem marca: `node scripts/conferir-parceria.js` diz o que falta |
 | "Nenhum navegador encontrado" | `npx playwright install chromium`, ou aponte com `JOOM_CHROME` |
-| As ferramentas do MCP sumiram da sessão | O token do JoomPulse expirou — reautorize o MCP |
+| As ferramentas do MCP sumiram da sessão | Não afeta a busca desde 27/08: ela usa a sessão do navegador. Se ela também falhar, `node scripts/conectar-joompulse.js --login` |
 | Fornecedor abre link sem parceiro | `nucleo/parceria.json` sem marca preenchida; o painel avisa |
 | Margem do relatório diferente da do painel | `config/pesos.json` desatualizado — rode `pesos-joompro.js` |
 

@@ -311,8 +311,29 @@ async function candidatoCompleto(ctx, productId) {
 
 /* ─────────────  um produto do MeLi, ponta a ponta  ───────────── */
 async function processar(ctx, job) {
-  var saida = { id: job.id, nome: job.nome, buscas: [], candidatos: [], erro: null };
+  /* A FOTO DO ALVO VAI JUNTO DO RESULTADO, e não é redundância.
+     A conferência de identidade lia essa URL do `dados/fila/jobs.json` — um
+     arquivo que a PRÓXIMA busca sobrescreve. Em 28/08/2026 uma busca por foto
+     rodou enquanto a conferência estava no meio: o jobs.json passou de 60
+     produtos para 1, e os 58 seguintes foram pulados com "sem foto do alvo".
+     Vinte minutos de fichas escritas e ZERO candidatos conferidos.
+
+     O resultado de cada produto é o arquivo que ninguém sobrescreve enquanto
+     ele existir. A foto que originou a busca pertence a ele. */
+  var saida = { id: job.id, nome: job.nome, fotoAlvo: (job.fotos || [])[0] || null,
+    fotos: (job.fotos || []).slice(), buscas: [], candidatos: [], erro: null };
   var vistos = {};
+
+  /* SEM FOTO NÃO É "NÃO ACHEI" — É "NÃO PROCUREI", e a diferença muda o que a
+     pessoa faz a seguir. O laço abaixo roda zero vezes quando `job.fotos` vem
+     vazio (produto sem imagem no anúncio), `saida.erro` fica null, e o
+     montar-data conta o produto como "sem fornecedor na JoomPro" — que a tela
+     explica como catálogo que não tem o item. Achado na auditoria de 27/08. */
+  if (!(job.fotos || []).length) {
+    saida.erro = "nenhuma foto para buscar — este anúncio não tem imagem, " +
+      "então a JoomPro não chegou a ser consultada";
+    return saida;
+  }
 
   for (var f = 0; f < (job.fotos || []).length; f++) {
     try {

@@ -64,16 +64,17 @@ function titulo(t) {
    é uma linha por coisa feita, e silêncio quando não havia nada a fazer. */
 function posNpm() {
   Instalar.garantirPastas();
+  Instalar.garantirSkills(function (m) { console.log(m.trim()); });
 
   var nav = Instalar.garantirNavegador(function (msg) { console.log(msg.trim()); });
   if (!nav.ok) {
-    console.log("Joom Pulse: o navegador não foi instalado agora (" + nav.detalhe + ").");
+    console.log("IAnalytic: o navegador não foi instalado agora (" + nav.detalhe + ").");
     console.log("            Rode `node instalar.js` quando quiser — nada mais depende disso para instalar.");
   }
 
   var sessao = Instalar.conferirSessao();
   console.log("");
-  console.log("Joom Pulse instalado. Próximo passo:");
+  console.log("IAnalytic instalado. Próximo passo:");
   console.log(sessao.ok
     ? "  node server.js   → http://localhost:8777"
     : "  node instalar.js   (falta conectar sua conta JoomPro)");
@@ -85,7 +86,7 @@ function posNpm() {
 function main() {
   if (POS_NPM) return posNpm();
 
-  titulo(SO_CONFERIR ? "Joom Pulse — conferência" : "Joom Pulse — instalação");
+  titulo(SO_CONFERIR ? "IAnalytic — conferência" : "IAnalytic — instalação");
 
   var passos = [];
 
@@ -123,6 +124,10 @@ function main() {
   console.log(linha(pastas));
   passos.push(pastas);
 
+  var skills = SO_CONFERIR ? Instalar.conferirSkills() : Instalar.garantirSkills(log);
+  console.log(linha(skills));
+  passos.push(skills);
+
   var sessao = Instalar.conferirSessao();
   console.log(linha(sessao));
   passos.push(sessao);
@@ -145,7 +150,12 @@ function main() {
   /* Uma falha por vez: mandar a pessoa resolver quatro coisas ao mesmo tempo é
      como não mandar resolver nenhuma. A primeira da lista é a que destrava. */
   var primeira = falhas[0];
-  console.log("Falta " + (falhas.length > 1 ? falhas.length + " coisas. A primeira:" : "uma coisa:"));
+  /* "Falta 4 coisas" — o verbo tem de concordar. Detalhe pequeno, e é a
+     primeira tela que quem instala lê: erro de português aqui faz o resto
+     parecer menos cuidado do que é. */
+  console.log(falhas.length > 1
+    ? "Faltam " + falhas.length + " coisas. A primeira:"
+    : "Falta uma coisa:");
   console.log("");
   console.log("  " + primeira.nome + " — " + primeira.detalhe);
   if (primeira.comoResolver) {

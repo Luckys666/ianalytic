@@ -22,6 +22,18 @@
        O href do convite aponta para o próprio servidor, nunca para o domínio da
        Joom: quem monta a URL final é o nucleo/links.js, do lado do Node. Assim o
        front não carrega link de parceria nenhum e a trava de CI vale para ele. -->
+  <!-- O PROGRAMA PODE MORRER SEM QUE A TELA MUDE.
+       O painel é uma página só: quando o servidor cai, tudo que já está
+       desenhado continua ali — a tabela inteira, as margens, os botões com cara
+       de clicáveis. Uma vendedora passou parte de um teste decidindo em cima de
+       números de um programa que já tinha morrido; o único sinal era uma linha
+       cinza, em inglês, no rodapé: "Failed to fetch".
+
+       A faixa fica no TOPO e por cima de tudo, porque a informação não é sobre
+       uma aba: é sobre o programa inteiro. E fica FIXA — some só quando o
+       contato volta. -->
+  <div class="semcontato" id="semcontato" role="alert" hidden></div>
+
   <header class="topo">
     <div class="topo__say">
       <!-- A marca era uma nuvem de pontos 3D amostrada de uma imagem que nunca
@@ -38,11 +50,30 @@
 
     <aside class="assine" aria-labelledby="assine-h">
       <h2 id="assine-h" class="assine__titulo">Roda com a sua conta Joom</h2>
+      <!-- "GRATUITO" CONTRA "CONSOME TOKENS DA SUA CONTA".
+           Uma testadora leu "Gratuito" aqui, encontrou "consome tokens da sua
+           conta" na aba Regras da busca, e parou de clicar. Ela escreveu que o
+           medo não era de defeito, era de conta.
+
+           As duas frases eram verdadeiras e falavam de coisas diferentes: o
+           IAnalytic não cobra nada e a Joom não cobra nada — mas a conferência
+           de identidade roda no SEU plano de IA. Deixar isso para a pessoa
+           descobrir três abas adiante é o tipo de silêncio que custa a
+           confiança inteira, porque quem descobre sozinho supõe que estavam
+           escondendo.
+
+           Dizer aqui, na mesma caixa, custa uma linha. -->
       <p class="assine__lead">
         Gratuito. A demanda chega pelo MCP da Joom Pulse e o custo, da sua
         sessão na JoomPro — sem as duas, a busca não tem de onde tirar número.
         Criar a conta por aqui é o que mantém o projeto de pé, sem custo a mais
         para você.
+      </p>
+      <p class="assine__lead assine__lead--custo">
+        O que <strong>não</strong> é grátis: conferir se o fornecedor é mesmo o
+        produto do anúncio roda no seu plano de IA e leva alguns minutos por
+        produto. Vem desligado, e a aba <em>Regras da busca</em> avisa o preço
+        antes de você ligar.
       </p>
       <a class="btn btn--go assine__cta" href="/ir/assinatura" target="_blank" rel="noopener">
         <span class="btn__dot" aria-hidden="true"></span>
@@ -130,12 +161,28 @@
   <section class="andamento" id="andamento" data-aba="buscar" hidden aria-labelledby="andamento-h">
     <div class="andamento__topo">
       <h2 id="andamento-h" class="section__title">Andamento da busca</h2>
-      <p class="andamento__pct num" id="andamento-pct">0%</p>
+      <p class="andamento__pct num" id="andamento-pct" role="status" aria-live="polite">0%</p>
     </div>
 
-    <div class="barra">
+    <!-- A barra precisa dizer o que mostra: numa espera de minutos, quem usa
+         leitor de tela não tem outro jeito de saber onde a busca está. O
+         app.js atualiza o aria-valuenow junto com a largura. -->
+    <div class="barra" id="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="andamento-h">
       <div class="barra__fill" id="barra-fill"></div>
     </div>
+
+    <!-- UMA FRASE EM PORTUGUÊS DURANTE A ESPERA.
+         A busca leva minutos de verdade. Um vendedor cronometrou em
+         27/08/2026: 4 min 27 s entre o clique e o primeiro movimento na tela,
+         e depois ~4 min parados em "55%". O que havia era um número, uma barra
+         e um diagrama de nove etiquetas sem legenda — nenhum verbo. Ele
+         resumiu: "o painel nunca escreveu uma frase sobre o que estava
+         rodando".
+
+         O servidor SEMPRE soube: cada etapa vem com título e detalhe no
+         /api/progresso. Faltava dizer em voz alta qual delas está acontecendo
+         agora e há quanto tempo. -->
+    <p class="andamento__agora" id="andamento-agora" role="status" aria-live="polite" hidden></p>
 
     <!-- Uma barra parada é indistinguível de uma barra lenta, e a esteira leva
          minutos de verdade. Sem esta linha, o pedido que nunca foi iniciado
@@ -176,6 +223,15 @@
                  min="0" max="60" step="0.5" inputmode="decimal" value="7">
           <span class="custos__suf">%</span>
         </div>
+        <!-- SOBRE O QUE INCIDE ERA O QUE NINGUÉM DIZIA.
+             Era o único campo da aba sem uma linha de ajuda, e um leitor
+             cético em 27/08/2026 só descobriu a base fazendo engenharia
+             reversa (9,09 ÷ 129,90 = 7,00%) e depois um experimento para
+             confirmar. Um percentual sem base não é um número: 7% sobre a
+             venda e 7% sobre o lucro são coisas diferentes por um fator de
+             cinco. A frase certa já existia pronta no _nota do custos.json,
+             no único lugar que a pessoa nunca abre. -->
+        <p class="avancado__nota">Sobre o <strong>preço de venda</strong> — é a base de todos os percentuais desta aba. Varia com o seu regime tributário; o padrão é ponto de partida, não recomendação.</p>
       </div>
 
       <button type="submit" class="btn btn--ghost" id="custos-salvar">Salvar e recalcular</button>
@@ -195,18 +251,39 @@
                      min="0" max="40" step="0.5" inputmode="decimal">
               <span class="custos__suf">%</span>
             </div>
-            <p class="avancado__nota">Clássico fica perto de 11%, Premium de 16,5%. Confira no seu anúncio.</p>
+            <p class="avancado__nota">Sobre o preço de venda. Clássico fica perto de 11%, Premium de 16,5%. Confira no seu anúncio.</p>
             <!-- quanto este campo REALMENTE decide na busca que está na tela:
                  desde que a comissão passou a ser medida por anúncio, ele é
                  fallback para quem não teve medição — e a tela não dizia isso -->
             <p class="avancado__nota avancado__nota--previa" id="custo-comissao-alcance"></p>
           </div>
 
-          <!-- Custo operacional e TACoS saíram da tela: a margem do painel é de
-               CONTRIBUIÇÃO, e contribuição não desconta custo fixo nem verba de
-               anúncio. Um campo que não muda o número exibido só faz duvidar do
-               número. Os dois seguem no calculo-ml.js, onde entram na margem de
-               LUCRO e no custo-teto. -->
+          <!-- O FRETE ERA A MAIOR DEDUÇÃO SEM PORTA NENHUMA.
+               Num item de R$ 129,90 ele tira R$ 16,45 — 12,7% da receita, quase
+               o dobro do imposto — e a aba não tinha nem campo nem menção. O
+               GUIA do cliente prometia ("imposto, comissão, frete, peso") e a
+               tela não cumpria. Pior: o `categoriaFrete` já existia no
+               custos.json e o /api/custos já o aceitava e validava desde
+               sempre; só a tela não tinha o campo. Um leitor cético mapeou a
+               tabela sozinho comparando três cards, em 27/08/2026.
+
+               A tabela em si NÃO vira campo, de propósito: ela é a Tabela de
+               Envios oficial do ML, não uma premissa sua — 29 faixas de peso
+               por 8 de preço, e editar isso à mão é como digitar a margem.
+               O que É seu é a categoria: quem vende pelo Full paga R$ 3,00
+               onde o envio comum paga R$ 7,75, e errar isso desloca a margem
+               em pontos inteiros, calado. -->
+          <div class="custos__field custos__field--largo">
+            <label class="field__label" for="custo-frete-categoria">Como o produto é enviado</label>
+            <select class="field__input custos__input" id="custo-frete-categoria">
+              <option value="default">Envio comum (Mercado Envios)</option>
+              <option value="full_super">Full ou Super (estoque no Mercado Livre)</option>
+              <option value="especiais">Categorias especiais</option>
+              <option value="usados">Produto usado</option>
+            </select>
+            <p class="avancado__nota">Escolhe qual tabela de frete do ML entra na conta. Pelo Full o frete é bem menor.</p>
+            <p class="avancado__nota avancado__nota--previa" id="custo-frete-previa"></p>
+          </div>
 
           <div class="custos__field">
             <label class="field__label" for="custo-peso">Peso padrão do pacote</label>
@@ -228,6 +305,21 @@
             <p class="avancado__nota">Usada no custo-teto: o máximo que dá para pagar no fornecedor e ainda fechar essa margem.</p>
           </div>
         </div>
+
+        <!-- FORA da grade: dentro dela este parágrafo virava uma COLUNA, e
+             empurrava o campo de frete para debaixo do texto — o próprio
+             conserto quebrando a tela que ele veio consertar. Só se vê
+             olhando; o DOM diz que está tudo presente. -->
+        <!-- Custo operacional e TACoS saíram da tela: a margem do painel é de
+               CONTRIBUIÇÃO, e contribuição não desconta custo fixo nem verba de
+               anúncio. Um campo que não muda o número exibido só faz duvidar do
+               número. Os dois seguem no calculo-ml.js, onde entram na margem de
+               LUCRO e no custo-teto.
+
+               MAS O SILÊNCIO TAMBÉM CUSTA: o mesmo leitor procurou os dois e
+               não achou nem a informação de que estão zerados. Some o campo,
+               fica a frase. -->
+        <p class="avancado__nota avancado__nota--rodape">Custo operacional e verba de anúncio (TACoS) entram como <strong>zero</strong>: a margem que o painel mostra é de contribuição, e contribuição não desconta custo fixo nem anúncio.</p>
       </details>
     </form>
   </section>
@@ -329,7 +421,19 @@
                    min="1" max="10" step="1" inputmode="numeric">
             <span class="custos__suf">un.</span>
           </div>
-          <p class="avancado__nota">O primeiro é o destaque, escolhido por identidade — nunca por preço. O mais barato costuma ser outro produto.</p>
+            <!-- ESTA FRASE SE DESMENTIA COM A DE CIMA DOS RESULTADOS.
+                 Dizia "escolhido por identidade — nunca por preço", enquanto o
+                 aviso no topo dos cards dizia "O fornecedor em destaque foi
+                 escolhido pelo preço". Dois testadores diferentes acharam o par
+                 no mesmo dia, e os dois estavam certos: a escolha por identidade
+                 só acontece quando ALGUÉM CONFERIU, e a conferência é
+                 justamente o que vem desligado por padrão (custa IA e minutos).
+
+                 Sem conferência, o destaque é o mais barato — e o mais barato
+                 costuma ser outro produto. Dizer "nunca por preço" numa
+                 instalação onde ele É por preço é a promessa que mais custa,
+                 porque é a que a pessoa usa para não conferir. -->
+            <p class="avancado__nota">Com a conferência ligada, o destaque é o fornecedor cuja <strong>identidade</strong> foi confirmada — entre os que cumprem as exigências do produto, o mais barato. <strong>Sem ela, o destaque é simplesmente o mais barato</strong>, e o mais barato costuma ser outro produto: os cards avisam quando é esse o caso.</p>
         </div>
 
         <div class="custos__field">
@@ -373,7 +477,21 @@
     <div class="results__head">
       <h2 id="results-h" class="section__title">Resultados</h2>
       <p class="results__meta" id="results-meta"></p>
+      <!-- ESTE BOTÃO DEIXOU DE SER OPCIONAL EM 27/08/2026.
+           Ele era `btn--ghost`, discreto, no canto — um testador registrou que
+           teve MEDO de clicar porque nada dizia o que fazia nem se gastava
+           dinheiro, e outro nem o achou na tela. Enquanto a conferência era um
+           extra, tudo bem.
+
+           Deixou de ser: um censo par a par nos 60 produtos de uma busca achou
+           40% de fornecedor de outra peça entre os PUBLICADOS, e a peça errada
+           é quase sempre mais barata — ou seja, o erro de pareamento é a fonte
+           das margens gordas. Com o portão de identidade ligado, é este botão
+           que decide se existe painel. Um botão que decide isso não fica
+           cinza no canto. -->
+      <button type="button" class="btn btn--go enriquecer__btn" id="enriquecer" hidden>Conferir as fotos</button>
     </div>
+    <div class="enriquecer" id="enriquecer-caixa" hidden></div>
     <div class="cards" id="cards"></div>
   </section>
 

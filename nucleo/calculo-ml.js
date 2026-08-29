@@ -239,16 +239,25 @@
 
   /* rótulo da faixa de preço que o frete usou — para a conta aberta
      no painel mostrar POR QUE o frete é o que é (ex.: o salto do
-     frete grátis a partir de R$ 79) */
+     frete grátis a partir de R$ 79)
+
+     "GRÁTIS PARA QUEM" É A PALAVRA QUE FALTAVA.
+     Até 27/08/2026 o rótulo dizia "frete grátis" coladinho num valor que
+     estava sendo DESCONTADO da margem — R$ 16,45 num produto de R$ 129,90.
+     Um leitor atento parou nisso e tinha razão: o rótulo dizia o contrário
+     do que a linha fazia. Grátis é para o COMPRADOR; é justamente por isso
+     que a conta do vendedor salta de R$ 7,75 para R$ 12,35 ao cruzar os
+     R$ 79 — quem passa a pagar é você. Duas palavras arrumam a frase e
+     explicam o salto de uma vez. */
   function rotuloFaixaPreco(precoVenda) {
     if (precoVenda < 19)  return "abaixo de R$ 19";
     if (precoVenda < 49)  return "faixa até R$ 49";
     if (precoVenda < 79)  return "faixa até R$ 79";
-    if (precoVenda < 100) return "frete grátis (R$ 79+) · faixa até R$ 100";
-    if (precoVenda < 120) return "frete grátis · faixa até R$ 120";
-    if (precoVenda < 150) return "frete grátis · faixa até R$ 150";
-    if (precoVenda < 200) return "frete grátis · faixa até R$ 200";
-    return "frete grátis · acima de R$ 200";
+    if (precoVenda < 100) return "grátis para o comprador (R$ 79+) · faixa até R$ 100";
+    if (precoVenda < 120) return "grátis para o comprador · faixa até R$ 120";
+    if (precoVenda < 150) return "grátis para o comprador · faixa até R$ 150";
+    if (precoVenda < 200) return "grátis para o comprador · faixa até R$ 200";
+    return "grátis para o comprador · acima de R$ 200";
   }
 
   /* frete que o vendedor paga ao ML, pela tabela oficial.

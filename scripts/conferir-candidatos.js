@@ -122,11 +122,23 @@ async function conferirProduto(id, fichas) {
   var cands = (res.candidatos || []).filter(function (c) { return !c.cortado && c.img; });
   if (!cands.length) return { id: id, pulado: "sem candidato com imagem" };
 
-  var jobs = lerJson(path.join(RAIZ, "dados", "fila", "jobs.json"), []);
-  var alvoUrl = null;
-  (Array.isArray(jobs) ? jobs : jobs.jobs || []).forEach(function (j) {
-    if (j.id === id) alvoUrl = (j.fotos || [])[0];
-  });
+  /* A FOTO DO ALVO VEM DO RESULTADO, e o jobs.json é só o plano B.
+     Ela morava só na fila — um arquivo que a PRÓXIMA busca sobrescreve. Em
+     28/08/2026 uma busca por foto rodou enquanto a conferência estava no meio:
+     o jobs.json passou de 60 produtos para 1, e os 58 seguintes saíram com
+     "sem foto do alvo". Vinte minutos de fichas escritas e zero candidatos
+     conferidos — a etapa cara rodou inteira e a que decide não rodou.
+
+     O `res.fotoAlvo` é gravado pela coleta junto dos candidatos, no arquivo
+     que ninguém sobrescreve enquanto ele existir. A fila continua valendo para
+     resultados gravados antes desta mudança. */
+  var alvoUrl = res.fotoAlvo || null;
+  if (!alvoUrl) {
+    var jobs = lerJson(path.join(RAIZ, "dados", "fila", "jobs.json"), []);
+    (Array.isArray(jobs) ? jobs : jobs.jobs || []).forEach(function (j) {
+      if (j.id === id) alvoUrl = (j.fotos || [])[0];
+    });
+  }
   if (!alvoUrl) return { id: id, pulado: "sem foto do alvo" };
 
   var dir = path.join(TMP, id);

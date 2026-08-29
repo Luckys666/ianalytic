@@ -9,7 +9,7 @@
   "minContribuicaoPct": 25,
   "minVisitasDia": 5,
   "maxFornecedoresPorCard": 3,
-  "exigirVisaoAprovada": false,
-  "refinoVisao": false,
+  "exigirVisaoAprovada": true,
+  "refinoVisao": true,
   "modeloVisao": "claude-fable-5"
 }

@@ -19,6 +19,8 @@
     msg:        document.getElementById("form-msg"),
     cards:      document.getElementById("cards"),
     meta:       document.getElementById("results-meta"),
+    enriquecer: document.getElementById("enriquecer"),
+    enriqCaixa: document.getElementById("enriquecer-caixa"),
     tituloRes:  document.getElementById("results-h"),
     results:    document.querySelector(".results")
   };
@@ -68,10 +70,20 @@
 
   /* pílula verde/coral da análise: verde = dentro da régua do
      Marketfacil (margem ≥ 10%, contribuição ≥ 20%, ROI ≥ 20%) */
-  function chip(texto, ok) {
+  function chip(texto, ok, numero) {
     var s = document.createElement("span");
-    s.className = "chip num " + (ok ? "chip--ok" : "chip--alerta");
+    s.className = "chip " + (ok ? "chip--ok" : "chip--alerta");
     s.textContent = texto;
+    /* Mono é para número alinhar em coluna. A frase vai na fonte de texto e
+       só o valor fica monoespaçado — antes a pílula inteira era .num, e
+       "margem de contribuição" saía em fonte de código. */
+    if (numero) {
+      s.appendChild(document.createTextNode(" "));
+      var n = document.createElement("b");
+      n.className = "num";
+      n.textContent = numero;
+      s.appendChild(n);
+    }
     return s;
   }
 
@@ -81,18 +93,161 @@
     return (bytes / 1024 / 1024).toFixed(1) + " MB";
   }
 
+  /* ─────────────  O PROGRAMA AINDA ESTÁ AÍ?  ─────────────
+
+     O painel é uma página só. Quando o servidor morre, nada na tela muda: a
+     tabela continua, as margens continuam, os botões continuam com cara de
+     clicáveis. Uma vendedora passou parte de um teste em 27/08/2026 decidindo
+     em cima de números de um programa que já tinha morrido — o único sinal era
+     uma linha cinza, em inglês, no rodapé: "não consegui abrir a busca:
+     Failed to fetch".
+
+     Cada tela tratava a própria falha e nenhuma dizia a coisa maior. Este
+     bloco é o lugar único: qualquer chamada ao NOSSO servidor que não volte
+     acende a faixa, e a primeira que voltar apaga.
+
+     Uma falha isolada não acende: rede tem soluço, e uma faixa vermelha que
+     pisca a cada engasgo ensina a pessoa a ignorá-la. Duas seguidas, sim —
+     porque aí não é soluço. */
+  var falhasSeguidas = 0;
+  var contatoEm = Date.now();
+  var SEM_CONTATO_APOS = 2;
+
+  function pintarSemContato() {
+    var faixa = document.getElementById("semcontato");
+    if (!faixa) return;
+    if (falhasSeguidas < SEM_CONTATO_APOS) {
+      if (!faixa.hidden) { faixa.hidden = true; faixa.textContent = ""; }
+      return;
+    }
+    var min = Math.round((Date.now() - contatoEm) / 60000);
+    var quando = min < 1 ? "há menos de um minuto" : min === 1 ? "há 1 minuto" : "há " + min + " minutos";
+    var texto = "O painel perdeu contato com o programa. Tudo o que está na tela é do último " +
+      "contato, " + quando + " — os números podem estar velhos, e os botões não vão responder. " +
+      "Se você fechou a janela preta que subiu junto com o painel, é ela: abra o IAnalytic de novo.";
+    /* só reescreve quando muda: a faixa é repintada a cada volta do polling, e
+       reescrever texto por cima do cursor da pessoa é a armadilha que já
+       destruiu um botão embaixo do clique neste mesmo painel */
+    if (faixa.textContent !== texto) faixa.textContent = texto;
+    faixa.hidden = false;
+  }
+
+  /* Todo fetch para o nosso próprio servidor passa por aqui. Chamada para fora
+     (não existe hoje, e a CSP do painel nem deixaria) não contaria: o que se
+     mede é o contato com o programa, não a internet da pessoa. */
+  function contatou(ok) {
+    if (ok) { falhasSeguidas = 0; contatoEm = Date.now(); }
+    else falhasSeguidas++;
+    pintarSemContato();
+  }
+
+  /* POR QUE ESTA CHAMADA FALHOU, EM PORTUGUÊS.
+     Duas coisas apareciam juntas quando o programa caía, e as duas irritaram
+     quem testou em 27/08/2026:
+
+     · "Failed to fetch" cru no meio de uma frase em português. É o texto que o
+       navegador dá quando não conseguiu nem chegar ao servidor — não é
+       mensagem para ninguém ler.
+     · "O servidor está rodando?" perguntado logo abaixo de uma faixa que JÁ
+       tinha respondido que não. Perguntar o que a própria tela sabe é pior que
+       calar: sugere que as duas partes não se falam, e elas não se falavam.
+
+     Aqui as duas se falam. Quando o painel já perdeu o contato, a frase
+     assume: não pergunta, informa, e aponta para a faixa que tem o conserto. */
+  function porqueFalhou(e) {
+    var cru = (e && e.message) || String(e || "");
+    var semRede = /failed to fetch|networkerror|load failed|Failed to fetch/i.test(cru);
+    if (falhasSeguidas >= SEM_CONTATO_APOS) {
+      return "o painel está sem contato com o programa (veja o aviso no topo da página)";
+    }
+    if (semRede) return "não consegui falar com o programa";
+    return cru;
+  }
+
+
+  /* UM LUGAR SÓ, E NÃO TRINTA. O painel chama o servidor de dezenas de pontos
+     (progresso, tarefa, custos, regras, base, conferência, pesos…). Marcar o
+     contato em cada um seria trinta chances de esquecer — e a que faltasse
+     seria justamente a que mantém a faixa apagada com o programa morto.
+
+     Envolver o fetch UMA vez, aqui, cobre todos, inclusive os que ainda não
+     existem. Só conta chamada para o NOSSO endereço: o que se mede é o contato
+     com o programa, não a internet da pessoa.
+
+     O `.catch` re-lança de propósito. Cada chamador já trata a própria falha do
+     jeito dele, e engolir o erro aqui apagaria trinta mensagens específicas
+     para pôr uma genérica no lugar. */
+  (function () {
+    var original = window.fetch;
+    if (!original) return;
+    window.fetch = function (entrada, opcoes) {
+      var url = String((entrada && entrada.url) || entrada || "");
+      var nosso = url.indexOf("http") !== 0 || url.indexOf(location.origin) === 0;
+      var p = original.apply(this, arguments);
+      if (!nosso) return p;
+      return p.then(function (r) { contatou(true); return r; },
+        function (e) { contatou(false); throw e; });
+    };
+  })();
+
   /* ─────────────  ÁREA DE ARQUIVOS  ───────────── */
 
+  /* O NOME DO ARQUIVO NÃO PROVA NADA.
+     `file.type` sai da EXTENSÃO no Windows: um .txt renomeado para .jpg chega
+     aqui como "image/jpeg" e passava direto — entrava na fila ao lado da foto
+     boa, com a miniatura quebrada como única pista, e a busca saía atrás de um
+     produto a partir de um arquivo de texto. Medido em 27/08/2026 por quem
+     testou fora do caminho feliz.
+
+     Quem sabe se é imagem é o decodificador do navegador. Ele é assíncrono, e é
+     só por isso que esta verificação tem callback: não há como perguntar "isto
+     abre?" sem tentar abrir. */
+  function ehImagemDeVerdade(url, responder) {
+    var img = new Image();
+    var respondeu = false;
+    function decidir(sim) {
+      if (respondeu) return;
+      respondeu = true;
+      clearTimeout(prazo);
+      responder(sim);
+    }
+    /* Um arquivo enorme e torto pode nunca chamar nem onload nem onerror. Sem
+       prazo, a foto ficaria pendurada e o botão de buscar junto. */
+    var prazo = setTimeout(function () { decidir(false); }, 5000);
+    img.onload = function () { decidir(img.naturalWidth > 0 && img.naturalHeight > 0); };
+    img.onerror = function () { decidir(false); };
+    img.src = url;
+  }
+
   function addFiles(list) {
-    var rejected = [];
+    var rejeitados = [];
+    var faltam = 0;
+    var varreu = false;
+
+    function fechar() {
+      if (faltam > 0 || !varreu) return;
+      paintShots();
+      if (!rejeitados.length) return;
+      /* ERA UM window.alert, E ERA O ÚNICO DO PAINEL.
+         alert() trava a página inteira até alguém clicar em OK — o resto do
+         programa nunca fez isso, avisa em linha pelo `aviso()`. Quem testou
+         mandando um .txt no campo de foto registrou três congelamentos em três
+         tentativas, sem mensagem nenhuma: a caixa nativa não aparecia para ele
+         e a página ficava morta. Um aviso que só funciona se você conseguir
+         vê-lo não é um aviso. */
+      aviso(rejeitados.length === 1
+        ? "Não adicionei " + rejeitados[0]
+        : "Não adicionei " + rejeitados.length + " arquivos — " + rejeitados.join(" · "),
+        "erro");
+    }
 
     Array.prototype.forEach.call(list, function (file) {
       if (!file.type || file.type.indexOf("image/") !== 0) {
-        rejected.push(file.name + " — não é imagem");
+        rejeitados.push(file.name + " (não é imagem)");
         return;
       }
       if (file.size > MAX_BYTES) {
-        rejected.push(file.name + " — passa de 8 MB");
+        rejeitados.push(file.name + " (passa de 8 MB)");
         return;
       }
       // evita duplicata pelo par nome+tamanho
@@ -101,19 +256,29 @@
       });
       if (dup) return;
 
-      shots.push({
-        key: "s" + (++seq),
-        name: file.name,
-        size: file.size,
-        file: file,                      // guardado para ir ao servidor
-        url: URL.createObjectURL(file)
+      var url = URL.createObjectURL(file);
+      faltam++;
+      ehImagemDeVerdade(url, function (ok) {
+        if (ok) {
+          shots.push({
+            key: "s" + (++seq),
+            name: file.name,
+            size: file.size,
+            file: file,                      // guardado para ir ao servidor
+            url: url
+          });
+        } else {
+          URL.revokeObjectURL(url);
+          rejeitados.push(file.name + " (o nome diz que é imagem, mas o arquivo não abre)");
+        }
+        faltam--;
+        fechar();
       });
     });
 
-    if (rejected.length) {
-      window.alert("Não deu para adicionar:\n\n" + rejected.join("\n"));
-    }
-    paintShots();
+    varreu = true;
+    /* fecha na hora quando não sobrou nada para verificar */
+    fechar();
   }
 
   function removeShot(key) {
@@ -351,16 +516,54 @@
         if (!r.ok) return r.json().then(function (j) { throw new Error(j.erro || r.status); });
         return r.json();
       })
-      .then(function () {
+      .then(function (resp) {
         /* sem mensagem no sucesso (pedido do cliente) — só liga o andamento */
         ligarAndamento();
+        /* UM CLIQUE, NÃO DOIS.
+           Até 27/08/2026 este botão gravava o pedido e parava aqui. Quarenta
+           segundos depois o painel mostrava um aviso com um SEGUNDO botão, e só
+           então a esteira começava. Quem clicou em "Procurar produto" achando
+           que tinha procurado ficava olhando uma tela parada — e foi o primeiro
+           sintoma que o Lucas apontou, meses antes de existir botão nenhum.
+
+           O servidor continua sem executar nada: isto é o mesmo POST
+           /api/tarefa do outro botão, com um id da lista fechada. O que muda é
+           que a tela manda sozinha, em vez de esperar a pessoa descobrir que
+           precisava mandar.
+
+           E o aviso com botão não sai de cena: vira o que sempre deveria ter
+           sido, o plano B de quando NINGUÉM pegou o pedido — vigia fora do ar,
+           máquina que dormiu no meio. */
+        return iniciarBusca(resp && resp.tarefa);
       })
       .catch(function (e) {
-        aviso("Não consegui enviar: " + e.message +
-              ". O servidor está rodando? (node server.js)", "erro");
+        aviso("Não consegui enviar: " + porqueFalhou(e) + ".", "erro");
       })
       .then(function () { el.go.disabled = false; });
     });
+  }
+
+  /* Qual tarefa inicia o pedido é o SERVIDOR quem diz (campo `tarefa` da
+     resposta), pelo mesmo motivo que a regra do modo mora no nucleo/pedido.js.
+     O fallback existe para servidor de versão anterior, que não manda o campo:
+     ali o pedido fica gravado e o aviso de "a busca não começou" assume. */
+  function iniciarBusca(tarefa) {
+    if (!tarefa) return;
+    return fetch("/api/tarefa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: tarefa })
+    })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, corpo: j }; }); })
+      .then(function (res) {
+        /* 409 é a recusa honesta: já tem busca rodando. Dizer isso é melhor que
+           deixar a barra parada sem explicação — o pedido ficou gravado, e a
+           pessoa precisa saber que ele espera a outra terminar. */
+        if (!res.ok) aviso(res.corpo.erro || "não deu para iniciar a busca", "erro");
+      })
+      .catch(function () {
+        /* o pedido está gravado; o aviso de "a busca não começou" assume daqui */
+      });
   }
 
   /* converte cada foto em base64 para viajar no JSON */
@@ -410,7 +613,7 @@
         if (j.erro) throw new Error(j.erro);
       })
       .catch(function (e) {
-        aviso("Limpei a tela, mas não o servidor: " + e.message +
+        aviso("Limpei a tela, mas não o servidor: " + porqueFalhou(e) +
               ". Os resultados voltam se você atualizar a página.", "erro");
       })
       .then(function () { el.reset.disabled = false; });
@@ -961,7 +1164,7 @@
 
     /* gráficos de demanda: visitas (interesse) × avaliações (compra
        que virou opinião) — lado a lado pra comparar as duas curvas */
-    if (a.venda.demanda) body.appendChild(blocoDemanda(a.venda.demanda));
+    if (a.venda.demanda) body.appendChild(blocoDemanda(a.venda.demanda, a.venda.visitas30d));
 
     /* lista de fornecedores — o menor preço nem sempre é a melhor
        escolha, então o MOQ e a entrada ficam visíveis lado a lado */
@@ -1097,7 +1300,8 @@
            no topo do card — e foi assim que um "ear cuff de zircônia" passou
            por "argola de prata 925 com cruz". As duas ampliam no hover. */
         if (f.imagem) {
-          head.appendChild(parDeFotosEl(a.imagem, f.imagem, { vazioVisivel: true }));
+          head.appendChild(parDeFotosEl(a.imagem, f.imagem,
+            { vazioVisivel: true, produtoId: a.id, fornecedorUrl: f.url }));
         }
 
         head.appendChild(cell("supp__price num", brl(f.valor) + (un > 1 ? "/un." : "")));
@@ -1124,21 +1328,19 @@
         /* abrir este fornecedor na JoomPro — link por LINHA (dentro do botão
            de seleção, então o clique NÃO pode selecionar: stopPropagation) */
         if (f.url) {
-          var abrir = document.createElement("span");
+          /* <a> de verdade, como o "abrir ↗" da linha de referência mais
+             acima. Era um <span role="link"> com window.open: o texto era o
+             mesmo, mas clique do meio, "copiar endereço" e "abrir em nova
+             aba" não funcionavam — e o teclado dependia de um handler à mão.
+             O stopPropagation continua, senão o clique seleciona a linha. */
+          var abrir = document.createElement("a");
           abrir.className = "supp__open";
-          abrir.setAttribute("role", "link");
-          abrir.tabIndex = 0;
+          abrir.href = f.url;
+          abrir.target = "_blank";
+          abrir.rel = "noopener noreferrer";
           abrir.textContent = "abrir ↗";
           abrir.title = "Abrir este fornecedor na JoomPro";
-          var abrirFn = function (ev) {
-            ev.stopPropagation();
-            if (ev.preventDefault) ev.preventDefault();
-            window.open(f.url, "_blank", "noopener,noreferrer");
-          };
-          abrir.addEventListener("click", abrirFn);
-          abrir.addEventListener("keydown", function (ev) {
-            if (ev.key === "Enter" || ev.key === " ") abrirFn(ev);
-          });
+          abrir.addEventListener("click", function (ev) { ev.stopPropagation(); });
           end.appendChild(abrir);
         }
         head.appendChild(end);
@@ -1243,7 +1445,8 @@
 
           var h = document.createElement("span");
           h.className = "supp__head supp__head--forn";
-          if (d.imagem) h.appendChild(parDeFotosEl(a.imagem, d.imagem, { vazioVisivel: true }));
+          if (d.imagem) h.appendChild(parDeFotosEl(a.imagem, d.imagem,
+            { vazioVisivel: true, produtoId: a.id, fornecedorUrl: d.url }));
           h.appendChild(cell("supp__price num", brl(d.valor)));
           if (d.moqUn) h.appendChild(cell("supp__moq", int(d.moqUn) + " peças"));
           linha.appendChild(h);
@@ -1322,17 +1525,130 @@
         var aval = CalculoML.avaliar(a.venda.preco, efetivo, cfgProd);
 
         anaChips.textContent = "";
-        anaChips.appendChild(chip("margem de contribuição " + pctFmt(aval.margemContribuicaoPct), aval.saudavel.margemContribuicao));
+        var chipMargem = chip("margem de contribuição",
+          /* VERDE É UMA AFIRMAÇÃO, e ela não cabe numa margem que ninguém
+             conferiu. Um auditor pegou o par em 28/08/2026: "não conferido" é
+             a letra mais apagada do card, em cinza claro, DENTRO de um balão
+             verde, colado num "66%" em negrito. Verde + negrito = cara de
+             aprovado; batendo o olho, ele levava o 66% e não levava o aviso.
+             O selo estava certo e a cor desmentia o selo.
+
+             Saudável AQUI passa a exigir as duas coisas: a margem bate o corte
+             E alguém confirmou que é a peça certa. Sem confirmação a pílula
+             fica neutra — não é reprovada, é desconhecida. */
+          aval.saudavel.margemContribuicao && (f && f.visaoMatch === true),
+          pctFmt(aval.margemContribuicaoPct));
+
+        /* TRÊS ESTADOS, E EU TINHA FEITO DOIS — o silêncio virou promessa.
+           Marcar só o "não conferido" transformou a AUSÊNCIA da marca numa
+           afirmação: quem vê a pílula limpa entende "alguém confirmou". Um
+           auditor mediu em 27/08/2026: dos 6 cards sem a marca, 2 tinham foto
+           de fornecedor visivelmente errada e 1 era duvidosa. Só 3 de 6 se
+           sustentavam no olho.
+
+           O `naoConferido` da esteira é
+             visaoMatch === true ? false : (funcao === "indefinido" || recuperada)
+           — então ele fica falso em DUAS situações muito diferentes: a visão
+           aprovou (confirmação de verdade), ou o léxico reconheceu o TIPO do
+           produto e ninguém olhou foto nenhuma. A segunda é a maioria, e era
+           ela que saía com cara de conferida.
+
+           Agora cada estado diz o que de fato aconteceu. Quem só teve o tipo
+           reconhecido continua no painel, com a margem inteira — o que muda é
+           que a tela para de sugerir uma conferência que não houve. */
+        var comoConferiu = f && f.visaoMatch === true ? "foto"
+          : (f && f.naoConferido) ? "nada" : "tipo";
+
+        if (comoConferiu === "nada") {
+          chipMargem.className += " chip--naoconferido";
+          chipMargem.title = "Ninguém confirmou que este fornecedor é o produto do anúncio — " +
+            "ele foi escolhido por ser o mais barato. Se for outra peça, esta margem é de outra peça. " +
+            "A aba Regras da busca liga a conferência.";
+        } else if (comoConferiu === "tipo") {
+          chipMargem.className += " chip--sotipo";
+          chipMargem.title = "Só o TIPO do produto foi conferido, pelo título — ninguém comparou as fotos. " +
+            "Um organizador de gaveta é mesmo um organizador de gaveta; se é O MESMO, ninguém olhou. " +
+            "Clique nas duas fotos para comparar, ou ligue a conferência na aba Regras da busca.";
+        } else {
+          chipMargem.className += " chip--conferido";
+          chipMargem.title = "A comparação de fotos confirmou que este fornecedor é o produto do anúncio.";
+        }
+        anaChips.appendChild(chipMargem);
+
+        /* O OUTRO EXTREMO DA CONTA, QUANDO O ANÚNCIO VENDE KIT.
+           O `kitSuspeito` já era dito — mas lá embaixo, numa linha de
+           fornecedor, enquanto o número grande aqui em cima aparecia com toda a
+           confiança. Um comprador auditando em 27/08/2026 pegou o par: um "Kit
+           7" com "margem de contribuição 57,7%" e, no rodapé do fornecedor, "o
+           anúncio parece entregar 7 un. por venda · a conta assume 1". A conta
+           está certa para UMA peça; a venda entrega sete.
+
+           Continua sendo aviso, não correção — quantas peças o fornecedor
+           manda por unidade só a página dele responde, e essa decisão de
+           desenho não muda. O que muda é onde a dúvida aparece: ao lado do
+           número que decide, e com o outro extremo calculado, porque "pode
+           estar subestimado" não se compara com nada e "18,6% se forem sete"
+           sim. Quem lê os dois sabe que precisa abrir a página do fornecedor
+           antes de comprar — que é exatamente a conclusão certa. */
+        var kit = Number(f && f.kitSuspeito);
+        if (isFinite(kit) && kit > 1 && efetivo != null) {
+          try {
+            var avalKit = CalculoML.avaliar(a.venda.preco, efetivo * kit, cfgProd);
+            var pctKit = avalKit.margemContribuicaoPct;
+            var chipKit = chip("se a venda levar " + kit + " peças",
+              avalKit.saudavel.margemContribuicao, pctFmt(pctKit));
+
+            /* MARGEM NEGATIVA NÃO PODE TER A MESMA COR DE UMA BOA.
+               Quem auditou em 27/08/2026 pegou "−162,1%" com exatamente a cor
+               do "57,7%" ao lado, e escreveu que enquanto as duas convivessem
+               sem hierarquia ele não assinaria cheque em nada com "Kit N" no
+               título. Prejuízo de 162% do faturamento é o oposto de uma
+               oportunidade, e a tela precisa parecer o que diz. */
+            if (pctKit != null && pctKit < 0) chipKit.className += " chip--prejuizo";
+
+            chipKit.title = "O título do anúncio diz " + kit + " unidades e a conta ao lado " +
+              "usa o preço de uma. Este é o outro extremo: " + kit + "× o custo do fornecedor. " +
+              "O número certo está entre os dois, e depende de quantas peças ele manda por unidade.";
+            anaChips.appendChild(chipKit);
+          } catch (e) { /* sem conta possível: o aviso do fornecedor já está lá */ }
+        }
 
         /* Só o que ENTRA nesta conta. A margem do card é de CONTRIBUIÇÃO, e
            contribuição não desconta custo fixo — listar "operacional R$ 0,00"
            e "TACoS R$ 0,00" sugeria que eles fazem parte do número e estavam
            zerados por acaso. São duas linhas de ruído numa conta que precisa
            ser lida de relance. */
+        /* DE ONDE SAIU ESTA COMISSÃO — a pergunta que separava dois números.
+           A comissão do ML varia por categoria E por tipo de anúncio: medida
+           em 08/08, ela vai de 12% a 19% na mesma busca. Quando a esteira
+           mediu a deste anúncio, é ela que entra; quando não mediu, entra o
+           percentual único da Memória de custos — e a conta muda de verdade.
+           No caso medido em 27/08/2026 a diferença entre os dois era de seis
+           pontos de margem, e a tela não dizia qual estava usando: a tabela
+           do Histórico mostrava 73,6% (com a medida) e o cartão do mesmo
+           produto 67,6% (com a padrão), sem uma palavra sobre a diferença.
+
+           Dizer a origem custa quatro palavras e resolve os dois casos: quem
+           vê "medida neste anúncio" sabe que o número é dali; quem vê
+           "padrão da memória" sabe que pode conferir no próprio anúncio. */
+        var comissaoMedida = a.venda && typeof a.venda.comissaoPct === "number";
+        var pctUsado = comissaoMedida ? a.venda.comissaoPct
+          : (CalculoML.taxas(custosCfg).ml * 100);
         anaContaTxt.textContent = "frete ML " + brl(aval.frete) +
           " (" + CalculoML.rotuloPeso(pesoKg) + " · " + CalculoML.rotuloFaixaPreco(a.venda.preco) + ")" +
           " · comissão " + brl(aval.comissaoMl - aval.frete) +
+          " (" + pctFmt(pctUsado) + ", " +
+          (comissaoMedida ? "medida neste anúncio" : "padrão da memória de custos") + ")" +
           " · imposto " + brl(aval.impostos);
+
+        /* A MARGEM DE AGORA, ONDE ALGUÉM DE FORA CONSEGUE LER.
+           Quem sabe a margem deste card é este bloco, e só ele: ela depende
+           do fornecedor escolhido, do peso do produto e da comissão medida no
+           anúncio. Recalcular isso de novo lá fora seria uma segunda conta,
+           que diverge da primeira no primeiro ajuste. Publicar aqui é o que
+           deixa o paintResults comparar com o corte SEM refazer nada — e é
+           reescrito a cada troca de fornecedor, que é quando ela muda. */
+        card.dataset.margem = String(aval.margemContribuicaoPct);
 
         if (pesoSel) pesoSel.value = String(pesoKg);
       }
@@ -1388,6 +1704,9 @@
     var lw = document.createElement("div");
     lw.className = "card__links";
 
+    /* Hoje `venda.url` não é gravado pelo montar-data.js e esta caixa nasce
+       vazia nos 17 cards — vazia, mas ainda ocupando o margin-top de 14px.
+       Ela só entra no card quando tiver o que mostrar. */
     if (a.venda.url) {
       var linkMeli = document.createElement("a");
       linkMeli.href = a.venda.url;
@@ -1397,7 +1716,7 @@
       lw.appendChild(linkMeli);
     }
 
-    body.appendChild(lw);
+    if (lw.children.length) body.appendChild(lw);
 
     /* só agora: preenche tudo com o fornecedor mais barato */
     if (fornecedores.length) pick(0);
@@ -1444,11 +1763,183 @@
 
      Quem chama passa as duas URLs; o resto — placeholder, lazy, texto
      alternativo, o "×" no meio — mora aqui. */
+  /* SESSENTA E DOIS PIXELS PARA DECIDIR SE É O MESMO PRODUTO.
+     É esse o tamanho das miniaturas no card, e a tela pede exatamente essa
+     decisão: à esquerda o anúncio, à direita o fornecedor, e a pergunta "é a
+     mesma peça?". Um auditor tentou responder em 27/08/2026, errou um card
+     nesse tamanho, viu as fotos grandes e mudou o veredito — e escreveu a
+     frase que resume: "do jeito que está, o card não permite fazer a
+     conferência que ele mesmo pede".
+
+     A lupa não muda dado nenhum: mostra as duas imagens que já estão ali, no
+     tamanho em que dá para olhar. Fecha no clique, no Esc ou no fundo. */
+  function abrirLupa(urlML, urlForn, dono) {
+    var fundo = document.createElement("div");
+    fundo.className = "lupa";
+    fundo.setAttribute("role", "dialog");
+    fundo.setAttribute("aria-label", "As duas fotos, lado a lado");
+
+    function lado(url, rotulo) {
+      var box = document.createElement("figure");
+      box.className = "lupa__lado";
+      var im = document.createElement("img");
+      im.className = "lupa__img";
+      im.src = url || placeholder();
+      im.alt = rotulo;
+      im.addEventListener("error", function () { im.src = placeholder(); });
+      var cap = document.createElement("figcaption");
+      cap.className = "lupa__cap";
+      cap.textContent = rotulo;
+      box.appendChild(im);
+      box.appendChild(cap);
+      return box;
+    }
+
+    var fotos = document.createElement("div");
+    fotos.className = "lupa__fotos";
+    fotos.appendChild(lado(urlML, "o anúncio no Mercado Livre"));
+    /* A FOTO DO FORNECEDOR TEM 100 PIXELS — é o que a JoomPro serve, medido
+       em 28/08/2026: pedir qualquer outro tamanho no CDN dela devolve 404.
+       Sem forçar o mesmo box, o anúncio ocupava a tela e o fornecedor ficava
+       num quadradinho ao lado, e quem testou resumiu: "eu já sei como é meu
+       anúncio; preciso ver o do fornecedor". Ampliada ela fica granulada —
+       e granulada e comparável é melhor que nítida e minúscula. */
+    var dele = lado(urlForn, "o fornecedor na JoomPro");
+    dele.classList.add("lupa__lado--pequena");
+    var nota = document.createElement("p");
+    nota.className = "lupa__nota";
+    nota.textContent = "ampliada — é o tamanho que a JoomPro publica";
+    dele.appendChild(nota);
+    fotos.appendChild(dele);
+    fundo.appendChild(fotos);
+
+    function fechar() {
+      if (fundo.parentNode) fundo.parentNode.removeChild(fundo);
+      document.removeEventListener("keydown", naTecla);
+    }
+    function naTecla(e) { if (e.key === "Escape") fechar(); }
+
+    /* ── O VEREDITO DE UMA PESSOA ──
+       A tela dizia "o que falta é alguém confirmar que o fornecedor é a mesma
+       peça", e esse alguém só podia ser a IA. Quem testou em 28/08/2026 estava
+       olhando estas duas fotos, reconhecendo a peça, e escreveu: "não existe
+       botão para EU confirmar".
+
+       Aqui é o único lugar da tela onde as duas fotos aparecem no tamanho de
+       decidir — então é aqui que a decisão cabe. O veredito grava no mesmo
+       campo que a esteira usa, e vale para o portão de identidade igual: quem
+       conhece o produto sabe mais que o modelo, e responde de graça e na hora.
+
+       Só aparece quando se sabe DE QUEM é o par. Na tabela do Histórico, por
+       exemplo, o par vem serializado sem dono e a lupa fica só para olhar. */
+    if (dono && dono.produto && dono.fornecedor) {
+      var acao = document.createElement("div");
+      acao.className = "lupa__acao";
+      var pergunta = document.createElement("p");
+      pergunta.className = "lupa__pergunta";
+      pergunta.textContent = "É a mesma peça?";
+      acao.appendChild(pergunta);
+
+      var recado = document.createElement("p");
+      recado.className = "lupa__recado";
+
+      function julgar(mesma, botao) {
+        botao.disabled = true;
+        recado.textContent = "gravando…";
+        fetch("/api/identidade", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: dono.produto, url: dono.fornecedor, mesma: mesma })
+        })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, corpo: j }; }); })
+          .then(function (r) {
+            if (!r.ok) throw new Error(r.corpo.erro || "não deu para gravar");
+            recado.className = "lupa__recado lupa__recado--ok";
+            recado.textContent = mesma
+              ? "Confirmado por você. Os cards mudam quando você aplicar, na aba Regras da busca."
+              : "Marcado como outra peça. Os cards mudam quando você aplicar, na aba Regras da busca.";
+          })
+          .catch(function (e) {
+            botao.disabled = false;
+            recado.className = "lupa__recado lupa__recado--erro";
+            recado.textContent = "não gravei: " + porqueFalhou(e);
+          });
+      }
+
+      [["Sim, é a mesma peça", true], ["Não, é outra coisa", false]].forEach(function (par) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn " + (par[1] ? "btn--go" : "btn--ghost");
+        b.textContent = par[0];
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          julgar(par[1], b);
+        });
+        acao.appendChild(b);
+      });
+      acao.appendChild(recado);
+      /* o clique dentro da caixa de ação não pode fechar a lupa por baixo */
+      acao.addEventListener("click", function (e) { e.stopPropagation(); });
+      fundo.appendChild(acao);
+    }
+
+    fundo.addEventListener("click", fechar);
+    document.addEventListener("keydown", naTecla);
+    document.body.appendChild(fundo);
+  }
+
+
+  /* O ÚNICO OUVINTE DO PAR DE FOTOS, no documento.
+     Ver o comentário no `parDeFotosEl`: a tabela do Histórico serializa o
+     elemento para HTML e perde qualquer listener preso nele. Aqui o clique é
+     capturado uma vez, e as duas URLs saem das próprias imagens — o que
+     funciona tanto no par montado em DOM quanto no que veio de string.
+
+     `capture: true` porque o par mora dentro do botão que escolhe o
+     fornecedor: sem interceptar antes, ampliar a foto também trocaria a
+     escolha do card. */
+  document.addEventListener("click", function (e) {
+    var par = e.target && e.target.closest && e.target.closest(".supp__par--clicavel");
+    if (!par) return;
+    var imgs = par.querySelectorAll("img");
+    if (!imgs.length) return;
+    e.stopPropagation();
+    e.preventDefault();
+    abrirLupa(imgs[0] && imgs[0].src, imgs[1] && imgs[1].src,
+      { produto: par.dataset.produto, fornecedor: par.dataset.fornecedor });
+  }, true);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var par = document.activeElement;
+    if (!par || !par.classList || !par.classList.contains("supp__par--clicavel")) return;
+    var imgs = par.querySelectorAll("img");
+    if (!imgs.length) return;
+    e.preventDefault();
+    abrirLupa(imgs[0] && imgs[0].src, imgs[1] && imgs[1].src,
+      { produto: par.dataset.produto, fornecedor: par.dataset.fornecedor });
+  });
   function parDeFotosEl(urlML, urlForn, opcoes) {
     opcoes = opcoes || {};
     var par = document.createElement("span");
-    par.className = "supp__par";
-    par.title = "esquerda: anúncio no Mercado Livre · direita: fornecedor na JoomPro";
+    par.className = "supp__par supp__par--clicavel";
+    par.title = "esquerda: anúncio no Mercado Livre · direita: fornecedor na JoomPro — clique para ver grande";
+    par.setAttribute("role", "button");
+    par.setAttribute("tabindex", "0");
+    /* de quem é este par — a lupa precisa disso para oferecer o veredito, e
+       o dataset atravessa a serialização em HTML que a tabela do Histórico
+       faz, ao contrário de qualquer coisa presa em closure */
+    if (opcoes.produtoId) par.dataset.produto = opcoes.produtoId;
+    if (opcoes.fornecedorUrl) par.dataset.fornecedor = opcoes.fornecedorUrl;
+    /* O CLIQUE NÃO PODE MORAR NO ELEMENTO — ele nem sempre sobrevive.
+       A tabela do Histórico monta a mesma peça e a serializa para HTML
+       (`parDeFotos` devolve string): a serialização carrega classe, title e
+       role, e DESCARTA o listener. Resultado: um par com cursor de lupa, com
+       role="button", que não abre nada — pior do que não parecer clicável.
+
+       Por isso quem escuta é o documento, uma vez só, lendo as duas URLs das
+       próprias imagens. Funciona igual nos dois caminhos e não depende de
+       nenhum deles lembrar de religar o clique. */
 
     function foto(url, classe, alt) {
       if (!url && !opcoes.vazioVisivel) {
@@ -1555,8 +2046,17 @@
   var MESES = ["jan", "fev", "mar", "abr", "mai", "jun",
     "jul", "ago", "set", "out", "nov", "dez"];
   function mesCurto(iso) { /* "2026-03" → "mar/26" */
-    var p = iso.split("-");
-    return MESES[parseInt(p[1], 10) - 1] + "/" + p[0].slice(2);
+    /* QUEBRAVA A PÁGINA INTEIRA POR UM DADO TORTO.
+       `iso.split` estoura quando o mês vem null, número ou fora do formato —
+       e o erro derruba `desenharAvaliacoes` sem nada na tela: o gráfico
+       simplesmente não vem, e no lugar fica "sem histórico por mês nesta
+       fonte", que culpa a fonte por um defeito nosso. Um usuário novo achou
+       isto no console em 27/08, repetido a cada repintura dos cards. */
+    var s = String(iso == null ? "" : iso);
+    var p = s.split("-");
+    var m = MESES[parseInt(p[1], 10) - 1];
+    if (!m || p.length < 2) return s || "—";
+    return m + "/" + p[0].slice(2);
   }
   function diaCurto(inicioIso, i) { /* início + i dias → "12/06" */
     var d = new Date(new Date(inicioIso + "T00:00:00Z").getTime() + i * 86400000);
@@ -1733,7 +2233,12 @@
     return porMes.slice(-12);
   }
 
-  function blocoDemanda(d) {
+  /* O  mora em venda, não em venda.demanda — e é ele que decide o
+     corte. Entra como segundo argumento em vez de o bloco receber a venda
+     inteira: o resto desta função só conhece a demanda, e ampliar o que ela
+     enxerga é convidar a próxima confusão entre as duas janelas. */
+  function blocoDemanda(d, visitas30d) {
+    d = Object.assign({}, d, { visitas30d: (typeof visitas30d === "number" ? visitas30d : null) });
     var wrap = document.createElement("div");
     wrap.className = "demanda";
 
@@ -1747,8 +2252,45 @@
     wrap.appendChild(grade);
 
     if (d.visitasPorDia && d.visitasPorDia.length && d.visitasJanela > 0) {
+      /* DUAS JANELAS, DOIS NÚMEROS, E O CARD MOSTRAVA O QUE O CORTE NÃO USA.
+         Esta caixa já teve dois defeitos seguidos, e o segundo fui eu quem pôs:
+
+         1) O título dizia "por dia" e o número em destaque era o TOTAL da
+            janela — "Visitas por dia · 209.160" num produto de ~1.400/dia.
+         2) Consertado com a média da janela (visitasJanela ÷ janelaDias), que
+            é honesta e é a janela ERRADA: a janela tem 150 dias, e o corte de
+            demanda da esteira usa `visitas30d ÷ 30`, os últimos 30 dias.
+
+         Os dois números discordam bastante, e não sempre no mesmo sentido —
+         é o produto subindo ou caindo. Medido em 27/08/2026: 284 visitas/30d
+         (9/dia recente) contra 4,7/dia de média em 150 dias; e um card com
+         8.896 visitas/30d (297/dia) mostrando 814/dia. Quem lia o card via um
+         produto reprovado no corte com "4/dia" dentro do painel, e a tarja dos
+         cortados — que sempre dividiu certo — dizia outra coisa ainda.
+
+         O número em destaque passa a ser o MESMO que decide o corte. A média
+         da janela some do destaque e vira contexto, porque é o gráfico que já
+         mostra o formato dos 150 dias. Ter um número só que decide é mais
+         importante do que ter dois números certos. */
+      var porDia = (d.visitas30d != null && d.visitas30d >= 0) ? d.visitas30d / 30 : null;
+      var mediaDia = d.janelaDias > 0 ? d.visitasJanela / d.janelaDias : null;
+      var destaque, contexto;
+      if (porDia != null) {
+        destaque = int(Math.round(porDia)) + "/dia";
+        contexto = int(d.visitas30d) + " nos últimos 30 dias";
+        /* Só diz a média longa quando ela CONTA outra história. Repetir o mesmo
+           número com outro rótulo é ruído; a diferença é que informa, e ela
+           quer dizer uma coisa só: o produto mudou de patamar. */
+        if (mediaDia != null && Math.abs(mediaDia - porDia) > Math.max(1, porDia * 0.2)) {
+          contexto += " · média de " + int(Math.round(mediaDia)) + "/dia nos " +
+            d.janelaDias + " dias do gráfico";
+        }
+      } else {
+        destaque = mediaDia != null ? int(Math.round(mediaDia)) + "/dia" : int(d.visitasJanela);
+        contexto = int(d.visitasJanela) + " em " + d.janelaDias + " dias";
+      }
       var pv = painelGrafico("Visitas por dia",
-        int(d.visitasJanela) + " <span>em " + d.janelaDias + " dias</span>", null);
+        destaque + " <span>" + contexto + "</span>", null);
       grade.appendChild(pv);
       var dv = function () { desenharVisitas(pv._svg, d); };
       desenhos.push(dv);
@@ -1924,10 +2466,24 @@
       }
 
       el.cards.appendChild(blank);
+
+      /* AQUI ESTAVA O BURACO: este caminho retornava sem desenhar nada dos
+         cortados, então a busca em que NADA passou era a que menos mostrava —
+         justamente quando a única coisa que existe para ver é o que ficou de
+         fora. */
+      desenharCortados(d);
+
       el.meta.textContent = "";
       /* também quando não sobrou card: a busca ACONTECEU e o termo dela é
          parte da resposta — "nada passou" sem dizer nada de quê não ajuda */
       tituloDaBusca(d);
+      /* O BOTÃO DA CONFERÊNCIA SUMIA JUSTAMENTE QUANDO ERA A ÚNICA SAÍDA.
+         Este caminho — nenhum produto passou — é o estado normal de quem
+         ligou o corte de identidade antes de conferir, e a caixa de vazio
+         acabou de mandar a pessoa clicar num botão que não estava na tela.
+         Ele lê os produtos da busca, não os cards publicados, então funciona
+         igual com a lista vazia. */
+      pintarEnriquecer(d);
       atualizarResultados();
       return;
     }
@@ -1948,9 +2504,14 @@
       faixa.className = "prevoo prevoo--alerta";
       faixa.innerHTML =
         '<p class="prevoo__titulo">' +
+        /* "23 de 40 FORNECEDORES" misturava duas contagens: 40 é o número de
+           PRODUTOS, e nenhum card tem 40 fornecedores (o maior tinha 35).
+           Quem auditou parou nessa frase — e ela é justamente a que precisa
+           ser entendida de primeira, porque explica por que a margem mais
+           bonita da tela é a menos confiável. */
         (naoConf === lista.length
-          ? "Nenhum fornecedor foi conferido por foto"
-          : naoConf + " de " + lista.length + " fornecedores não foram conferidos por foto") +
+          ? "Em nenhum produto alguém confirmou que o fornecedor é a peça do anúncio"
+          : "Em " + naoConf + " dos " + lista.length + " produtos ninguém confirmou a IDENTIDADE do fornecedor") +
         '</p>' +
         '<p class="prevoo__lead">O fornecedor em destaque foi escolhido pelo preço, ' +
         'não por alguém ter confirmado que é o mesmo produto do anúncio — ' +
@@ -1964,65 +2525,316 @@
       el.cards.appendChild(card);
     });
 
-    /* VER OS QUE O CORTE DE DEMANDA ESCONDEU (13/08/2026, pedido do Lucas).
-       O painel dizia "43 com menos de 10 visitas/dia" e não dava como olhar
-       nenhum deles: para conferir se o corte estava apertado demais, era
-       preciso mexer no config e rodar a busca inteira outra vez — gastando
-       coleta e tokens já pagos. Agora eles vêm no data.js e a tela só decide
-       se desenha.
-
-       O padrão continua sendo o corte configurado: eles nascem escondidos,
-       atrás de um clique, e cada card mostra as visitas que tem. O corte não
-       muda — muda só o que dá para ver. */
-    var ocultos = (d && d.abaixoDaDemanda) || [];
-    if (ocultos.length) {
-      var barra = document.createElement("div");
-      barra.className = "maisdemanda";
-
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "linkbtn";
-      btn.textContent = "ver os " + ocultos.length + " abaixo de " +
-        (d.minVisitasDia != null ? d.minVisitasDia : "?") + " visitas/dia";
-      barra.appendChild(btn);
-      el.cards.appendChild(barra);
-
-      var aberto = false;
-      btn.addEventListener("click", function () {
-        if (aberto) {
-          /* fechar: tira só os cards que ESTE botão criou */
-          var fora = el.cards.querySelectorAll(".card--pouca-visita");
-          for (var k = 0; k < fora.length; k++) fora[k].remove();
-          btn.textContent = "ver os " + ocultos.length + " abaixo de " +
-            (d.minVisitasDia != null ? d.minVisitasDia : "?") + " visitas/dia";
-          aberto = false;
-          return;
-        }
-        ocultos.forEach(function (a) {
-          var c = makeCard(a);
-          c.className += " card--pouca-visita";
-          /* o número que explica o corte, no próprio card — sem ele o produto
-             reaparece sem dizer por que estava fora */
-          var tag = document.createElement("p");
-          tag.className = "card__abaixo";
-          tag.textContent = a.visitasAferidas != null
-            ? "abaixo do corte · " + a.visitasAferidas + " visitas/30d (" +
-              (a.visitasAferidas / 30).toFixed(1).replace(".", ",") + "/dia)"
-            : "abaixo do corte de demanda";
-          /* o card vem INTEIRO, como o dos publicados; a tarja compacta quando
-             alguém está varrendo a lista e quer só passar o olho */
-          tag.addEventListener("click", function () { c.classList.toggle("card--compacto"); });
-          c.insertBefore(tag, c.firstChild);
-          el.cards.appendChild(c);
-        });
-        btn.textContent = "esconder os " + ocultos.length + " abaixo do corte";
-        aberto = true;
-      });
-    }
+    desenharCortados(d);
+    avisarCardAbaixoDoCorte(lista.length);
 
     el.meta.textContent = resumoDosCortes(d || {});
     tituloDaBusca(d);
+    pintarEnriquecer(d);
     atualizarResultados();
+  }
+
+  /* AS DUAS ABAS SE CONTRADIZIAM EM SILÊNCIO.
+     O corte por margem é aplicado quando a esteira MONTA o painel; depois
+     disso, mexer na Memória de custos recalcula o dinheiro de cada card na
+     hora — mas não recalcula quem tinha direito de estar ali.
+
+     Medido em 27/08/2026: com o imposto em 20%, um card caiu para 19,1% de
+     contribuição, abaixo dos 25% que a PESSOA tinha configurado na aba ao
+     lado, e continuou na tela como card, sem uma palavra. Ela estava olhando
+     para uma oportunidade que as regras dela próprias já tinham reprovado.
+
+     A saída não é sumir com o card — sumir com o que a pessoa acabou de ver
+     mexer assusta mais do que informa, e o corte de verdade se aplica na
+     remontagem. A saída é dizer, e oferecer o botão que aplica. */
+  function avisarCardAbaixoDoCorte(quantos) {
+    var caixa = document.getElementById("aviso-abaixo-do-corte");
+    if (caixa) caixa.parentNode.removeChild(caixa);
+
+    var corte = regrasCfg && isFinite(regrasCfg.minContribuicaoPct)
+      ? Number(regrasCfg.minContribuicaoPct) : null;
+    if (corte == null || !quantos) return;
+
+    var abaixo = [];
+    Array.prototype.forEach.call(el.cards.querySelectorAll(".card"), function (c) {
+      var m = Number(c.dataset.margem);
+      /* margem ausente = card sem custo conhecido; ele não foi reprovado,
+         só não tem conta. Contar isso como "abaixo do corte" seria acusar. */
+      if (c.dataset.margem === undefined || c.dataset.margem === "" || !isFinite(m)) return;
+      if (m < corte - 0.01) abaixo.push(c);
+    });
+    if (!abaixo.length) return;
+
+    var faixa = document.createElement("div");
+    faixa.className = "prevoo prevoo--alerta";
+    faixa.id = "aviso-abaixo-do-corte";
+    var tit = document.createElement("p");
+    tit.className = "prevoo__titulo";
+    tit.textContent = abaixo.length === 1
+      ? "1 card na tela está abaixo do seu corte de " + corte + "%"
+      : abaixo.length + " cards na tela estão abaixo do seu corte de " + corte + "%";
+    var lead = document.createElement("p");
+    lead.className = "prevoo__lead";
+    lead.appendChild(document.createTextNode(
+      "Eles passaram quando a busca montou o painel; com a memória de custos de agora, não passariam. "));
+    faixa.appendChild(tit);
+    faixa.appendChild(lead);
+
+    /* No painel de demonstração não há o que remontar — mesma regra da aba
+       Regras da busca: o aviso vale, o botão não. */
+    var demo = !window.JOOM_DATA || window.JOOM_DATA.pedido === "DEMONSTRACAO";
+    if (!demo) {
+      var tela = telaDaRemontagem("cards");
+      var bt = document.createElement("button");
+      bt.type = "button";
+      bt.className = "btn btn--ghost";
+      bt.textContent = tela.rotulo;
+      var est = document.createElement("span");
+      est.id = tela.estado;
+      est.className = tela.classe;
+      bt.addEventListener("click", function () { pedirTarefa("remontar", bt, telaDaRemontagem("cards")); });
+      lead.appendChild(bt);
+      lead.appendChild(est);
+    }
+
+    el.cards.insertBefore(faixa, el.cards.firstChild);
+  }
+
+  /* ── O QUE FICOU DE FORA ──
+
+     O corte por demanda deixou de ser só um número em 13/08/2026, a seu
+     pedido. Os outros três continuaram sendo, e havia um buraco maior: quando
+     NENHUM produto passava, o `paintResults` desenhava a caixa "nenhum produto
+     foi encontrado" e RETORNAVA ali — antes mesmo da barra de demanda. Ou seja,
+     a busca em que menos se enxerga era justamente a que mais escondia.
+
+     Foi o caso do bico atomizador em 26/08: 35 candidatos achados, 9 aprovados
+     na conferência de identidade, custo medido a R$ 0,28 a unidade — e a tela
+     dizia "nenhum produto foi encontrado. Fora do painel: 1 abaixo de 25% de
+     margem". O trabalho inteiro, pago em coleta e em modelo, ficava invisível,
+     e não havia como saber sequer QUAL produto era.
+
+     Agora esta função roda nos dois caminhos — com card e sem card. O corte
+     não mudou: muda o que dá para ver. */
+  function desenharCortados(d) {
+    /* OS CORTADOS POR IDENTIDADE VÊM PRIMEIRO, e não é ordem alfabética: eles
+       são os únicos cujo conserto é um clique, e num painel que ficou vazio
+       por causa deste corte eles são a tela inteira. Os outros dois cortes
+       dizem "este produto não vale a pena"; este diz "ninguém sabe se este é
+       o produto" — e essa é uma pergunta que dá para responder. */
+    barraDeCortados({
+      lista: (d && d.semIdentidade) || [],
+      classe: "card--sem-identidade",
+      ver: function (n) {
+        return "ver " + (n === 1 ? "o produto" : "os " + n + " produtos") +
+          " sem identidade confirmada";
+      },
+      esconder: function (n) {
+        return "esconder " + (n === 1 ? "o produto" : "os " + n) + " sem confirmação";
+      },
+      tarja: function (x) {
+        return x.motivoIdentidade
+          ? "sem confirmação · " + x.motivoIdentidade
+          : "ninguém confirmou que o fornecedor é a mesma peça";
+      }
+    });
+
+    barraDeCortados({
+      lista: (d && d.abaixoDaDemanda) || [],
+      classe: "card--pouca-visita",
+      ver: function (n) {
+        return "ver os " + n + " abaixo de " +
+          (d && d.minVisitasDia != null ? d.minVisitasDia : "?") + " visitas/dia";
+      },
+      esconder: function (n) { return "esconder os " + n + " abaixo do corte"; },
+      tarja: function (x) {
+        return x.visitasAferidas != null
+          ? "abaixo do corte · " + x.visitasAferidas + " visitas/30d (" +
+            (x.visitasAferidas / 30).toFixed(1).replace(".", ",") + "/dia)"
+          : "abaixo do corte de demanda";
+      }
+    });
+
+    barraDeCortados({
+      lista: (d && d.abaixoDaMargem) || [],
+      classe: "card--sem-margem",
+      ver: function (n) {
+        return "ver " + (n === 1 ? "o produto" : "os " + n + " produtos") + " abaixo de " +
+          (d && d.minContribuicaoPct != null ? d.minContribuicaoPct : 25) + "% de margem";
+      },
+      esconder: function (n) {
+        return "esconder " + (n === 1 ? "o produto" : "os " + n) + " abaixo da margem";
+      },
+      /* O QUANTO FALTOU, não só que faltou. Um produto a 24% e um a -300% são
+         decisões diferentes: o primeiro é conversa sobre preço, o segundo é
+         "esqueça". Sem o número os dois têm a mesma aparência na tela. */
+      tarja: function (x) {
+        if (x.contribuicaoAferida == null) return "sem conta possível — faltou preço ou custo";
+        var falta = (d && d.minContribuicaoPct != null ? d.minContribuicaoPct : 25) - x.contribuicaoAferida;
+        return "abaixo do corte · contribuição de " +
+          x.contribuicaoAferida.toFixed(1).replace(".", ",") + "% (faltaram " +
+          falta.toFixed(1).replace(".", ",") + " pontos)";
+      }
+    });
+
+    /* SEM CONTA NÃO QUER DIZER SEM RESPOSTA.
+       Estes dois não têm card: sem fornecedor não há custo, e sem custo não há
+       margem para desenhar. Mas o anúncio existe, foi achado e medido — e
+       "achei o produto no Mercado Livre e não achei quem forneça" é uma
+       resposta de negócio, não um vazio. */
+    listaSemConta({
+      lista: (d && d.semFornecedor) || [],
+      titulo: function (n) {
+        return n === 1 ? "1 anúncio sem fornecedor na JoomPro"
+                       : n + " anúncios sem fornecedor na JoomPro";
+      },
+      nota: "a busca por imagem não achou candidato para estes — o produto pode não estar no catálogo."
+    });
+
+    listaSemConta({
+      lista: (d && d.visaoReprovou) || [],
+      titulo: function (n) {
+        return n === 1 ? "1 anúncio cujos candidatos a visão reprovou"
+                       : n + " anúncios cujos candidatos a visão reprovou";
+      },
+      nota: "havia candidatos, e a comparação de fotos disse que nenhum era o mesmo produto.",
+      detalhe: function (x) {
+        return x.candidatosReprovados
+          ? x.candidatosReprovados + " candidato" + (x.candidatosReprovados === 1 ? "" : "s") + " reprovado" + (x.candidatosReprovados === 1 ? "" : "s")
+          : "";
+      }
+    });
+  }
+
+  /* Uma barra só, servindo aos dois cortes que têm card. Duas cópias deste
+     código divergiriam no primeiro ajuste feito de um lado só. */
+  function barraDeCortados(cfg) {
+    var ocultos = cfg.lista || [];
+    if (!ocultos.length) return;
+
+    var barra = document.createElement("div");
+    barra.className = "maisdemanda";
+
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "linkbtn";
+    btn.textContent = cfg.ver(ocultos.length);
+    barra.appendChild(btn);
+    el.cards.appendChild(barra);
+
+    var aberto = false;
+    btn.addEventListener("click", function () {
+      if (aberto) {
+        /* fechar: tira só os cards que ESTE botão criou */
+        var fora = el.cards.querySelectorAll("." + cfg.classe);
+        for (var k = 0; k < fora.length; k++) fora[k].remove();
+        btn.textContent = cfg.ver(ocultos.length);
+        aberto = false;
+        return;
+      }
+      ocultos.forEach(function (x) {
+        var c = makeCard(x);
+        c.className += " " + cfg.classe;
+        /* o número que explica o corte, no próprio card — sem ele o produto
+           reaparece sem dizer por que estava fora */
+        var tag = document.createElement("p");
+        tag.className = "card__abaixo";
+        tag.textContent = cfg.tarja(x);
+        /* o card vem INTEIRO, como o dos publicados; a tarja compacta quando
+           alguém está varrendo a lista e quer só passar o olho */
+        /* clicável precisa ser alcançável: o clique já existia, o teclado não */
+        tag.setAttribute("role", "button");
+        tag.tabIndex = 0;
+        var compactar = function () { c.classList.toggle("card--compacto"); };
+        tag.addEventListener("click", compactar);
+        tag.addEventListener("keydown", function (ev) {
+          if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); compactar(); }
+        });
+        c.insertBefore(tag, c.firstChild);
+        el.cards.appendChild(c);
+      });
+      btn.textContent = cfg.esconder(ocultos.length);
+      aberto = true;
+    });
+  }
+
+  /* Os que não têm conta saem em lista, não em card: um card com os campos de
+     custo vazios promete um número que não existe. */
+  function listaSemConta(cfg) {
+    var itens = cfg.lista || [];
+    if (!itens.length) return;
+
+    var caixa = document.createElement("div");
+    caixa.className = "semconta";
+
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "linkbtn";
+    btn.textContent = "ver " + cfg.titulo(itens.length);
+    caixa.appendChild(btn);
+    el.cards.appendChild(caixa);
+
+    var lista = null;
+    btn.addEventListener("click", function () {
+      if (lista) {
+        lista.remove();
+        lista = null;
+        btn.textContent = "ver " + cfg.titulo(itens.length);
+        return;
+      }
+      lista = document.createElement("div");
+      lista.className = "semconta__lista";
+
+      var nota = document.createElement("p");
+      nota.className = "semconta__nota";
+      nota.textContent = cfg.nota;
+      lista.appendChild(nota);
+
+      itens.forEach(function (x) {
+        var linha = document.createElement("p");
+        linha.className = "semconta__item";
+
+        var nome = x.linkVenda ? document.createElement("a") : document.createElement("span");
+        if (x.linkVenda) { nome.href = x.linkVenda; nome.target = "_blank"; nome.rel = "noopener"; }
+        nome.textContent = x.nome || x.id || "(sem nome)";
+        linha.appendChild(nome);
+
+        var extra = [];
+        if (x.venda && x.venda.preco) extra.push(brl(x.venda.preco));
+        var det = cfg.detalhe ? cfg.detalhe(x) : "";
+        if (det) extra.push(det);
+        if (extra.length) {
+          var sub = document.createElement("span");
+          sub.className = "semconta__meta";
+          sub.textContent = " · " + extra.join(" · ");
+          linha.appendChild(sub);
+        }
+
+        /* "20 candidatos reprovados" NÃO É UMA RESPOSTA — é um número que
+           obriga a acreditar. A conferência guardou a ficha do produto e o
+           veredito de CADA candidato, com o que faltou em cada um, e essa tela
+           já existe inteira na aba Histórico. Só não havia caminho até ela a
+           partir daqui: quem via o corte não via o motivo.
+
+           O botão reusa a classe `hist__conferir`, então o mesmo listener que
+           abre a conferência do Histórico atende este clique — sem uma segunda
+           cópia daquela tela. */
+        if (x.id) {
+          var verConf = document.createElement("button");
+          verConf.type = "button";
+          verConf.className = "hist__conferir semconta__conferir";
+          verConf.dataset.id = x.id;
+          verConf.dataset.nome = x.nome || x.id;
+          verConf.textContent = "ver o veredito de cada candidato";
+          linha.appendChild(document.createTextNode(" "));
+          linha.appendChild(verConf);
+        }
+
+        lista.appendChild(linha);
+      });
+      el.cards.appendChild(lista);
+      btn.textContent = "esconder " + cfg.titulo(itens.length);
+    });
   }
 
   /* QUAL BUSCA ESTÁ NA TELA — o título dizia só "Resultados".
@@ -2056,6 +2868,385 @@
      rodado, `visitas30d` vem nulo e TODO produto cai no filtro de demanda —
      painel vazio, zero explicação.
      Some quando não há corte nenhum: informação só aparece quando informa. */
+  /* ── ENRIQUECER: ligar a comparação de fotos DEPOIS ──
+     O refino de visão vem desligado (custa ~30-40 s por produto e consome
+     crédito da conta de IA de quem usa), e até aqui só dava para ligá-lo
+     ANTES: pela aba Regras, valendo para a próxima busca, ou com JOOM_VISAO=1
+     na linha de comando. Quem olhava uma busca pronta e queria confirmar as
+     fotos tinha de refazer a busca inteira.
+
+     O `refinar-visao.js` sempre soube rodar sobre uma busca já feita — ele lê
+     dados/resultados/, julga as fotos e remonta o painel sozinho. O que
+     faltava era a tela dizer isso. */
+  function estadoDaVisao(dados) {
+    /* OS PRODUTOS DA BUSCA, NÃO OS CARDS PUBLICADOS.
+       Ele lia só `achados` e devolvia null com a lista vazia — então o botão
+       da conferência sumia exatamente no estado em que ele é a única saída:
+       o painel vazio porque ninguém confirmou a identidade de ninguém. A
+       pessoa lia "clique em Conferir as fotos" e o botão não estava lá.
+
+       Quem ficou de fora por falta de confirmação é justamente quem a
+       conferência resolveria, então ele entra na conta. Os cortados por
+       margem e por demanda não: conferir a foto não muda o preço nem a
+       demanda deles. */
+    var achados = (dados && dados.achados) || [];
+    var aConferir = achados.concat((dados && dados.semIdentidade) || []);
+    if (!aConferir.length) return null;
+    var julgados = 0;
+    aConferir.forEach(function (a) {
+      var custo = a.custo || {};
+      var forn = custo.fornecedores || [];
+      var temVeredito = forn.some(function (f) { return f.visaoMatch === true || f.visaoMatch === false; });
+      /* descartadosPorVisao conta quem a comparação REPROVOU: se existe, ela
+         rodou neste produto mesmo que nenhum aprovado tenha sobrado. */
+      if (temVeredito || custo.descartadosPorVisao) julgados++;
+    });
+    return { total: aConferir.length, julgados: julgados, faltam: aConferir.length - julgados };
+  }
+
+  /* O painel se repinta sozinho (o polling do andamento recarrega o data.js e
+     remonta a tela). A primeira versão desta função escondia a caixa a cada
+     pintura, então ela abria no clique e fechava sozinha segundos depois — o
+     tipo de defeito que só aparece esperando na tela, nunca no código. O que
+     a pessoa abriu fica aberto: o estado vive aqui fora. */
+  var enriqAberto = false;
+  var enriqVigiando = null;
+
+  function pintarEnriquecer(dados) {
+    if (!el.enriquecer || !el.enriqCaixa) return;
+    var est = estadoDaVisao(dados);
+
+    if (!est) {
+      el.enriquecer.hidden = true;
+      el.enriqCaixa.hidden = true;
+      enriqAberto = false;
+      return;
+    }
+    el.enriquecer.hidden = false;
+    /* e volta a ser chamativo quando há o que conferir */
+    el.enriquecer.className = "btn btn--go enriquecer__btn";
+    el.enriquecer.disabled = false;
+
+    if (!est.faltam) {
+      /* NADA A CONFERIR NÃO É UMA CHAMADA PARA AGIR. Em destaque e
+         desabilitado, o botão convidava o clique e não respondia — quem
+         testou clicou e esperou 23 segundos sem nenhum sinal, sem saber se
+         tinha gasto crédito. Sem nada a fazer, ele volta a ser discreto. */
+      el.enriquecer.className = "btn btn--ghost enriquecer__btn";
+      el.enriquecer.textContent = "Fotos já conferidas";
+      el.enriquecer.disabled = true;
+      el.enriquecer.title = "A comparação de fotos já rodou nos " + est.total +
+        " produtos desta busca. O veredito de cada candidato está na aba Histórico.";
+      if (!enriqVigiando) { el.enriqCaixa.hidden = true; enriqAberto = false; }
+      return;
+    }
+
+    el.enriquecer.disabled = false;
+    /* "Enriquecer resultados" não dizia o que fazia. O nome novo é o verbo:
+       quem lê "Conferir as fotos" sabe o que vai acontecer, e o número ao
+       lado diz sobre quantos. */
+    el.enriquecer.textContent = est.faltam === est.total
+      ? "Conferir as fotos dos " + est.total + " produtos"
+      : "Conferir as fotos dos " + est.faltam + " que faltam";
+    el.enriquecer.title = est.faltam + " de " + est.total +
+      /* DUAS CONTAGENS DE MECANISMOS DIFERENTES, LIDAS COMO A MESMA COISA.
+         Este botão conta o refino de VISÃO (compara as duas fotos); a faixa
+         amarela logo abaixo conta a conferência de IDENTIDADE (mede o
+         candidato contra a ficha do produto). Na tela saía "40 de 40 ainda
+         não passaram" ao lado de "em 23 dos 40 ninguém confirmou", e quem
+         auditou em 27/08/2026 contou as pílulas para descobrir qual valia.
+         Nomear o mecanismo em cada um custa três palavras. */
+      " produtos ainda não passaram pela comparação de FOTOS (o refino de visão)";
+
+    /* enquanto a tarefa roda, quem manda na caixa é o acompanhamento */
+    if (!enriqVigiando) montarCaixaEnriquecer(est);
+
+    el.enriquecer.onclick = function () {
+      enriqAberto = !enriqAberto;
+      el.enriqCaixa.hidden = !enriqAberto;
+      el.enriquecer.setAttribute("aria-expanded", enriqAberto ? "true" : "false");
+    };
+    el.enriquecer.setAttribute("aria-expanded", enriqAberto ? "true" : "false");
+  }
+
+  function montarCaixaEnriquecer(est) {
+    el.enriqCaixa.innerHTML =
+      '<p class="enriquecer__titulo">Conferir as fotos de ' + est.faltam +
+      (est.faltam === 1 ? " produto" : " produtos") + '</p>' +
+      '<p class="enriquecer__lead">A comparação olha a foto do anúncio e a de cada ' +
+      'candidato e responde se é o <strong>mesmo modelo</strong>, não só a mesma ' +
+      'categoria. É o que separa margem real de margem falsa — sem ela, um ear cuff ' +
+      'de zircônia responde por uma argola de prata 925.</p>' +
+      '<p class="enriquecer__lead">Leva cerca de <strong>30 a 40 segundos por produto</strong>, ' +
+      'gasta crédito da sua conta de IA e roda sobre esta busca, sem refazê-la. ' +
+      'O painel se atualiza sozinho quando terminar.</p>' +
+      '<div class="enriquecer__acao">' +
+      '<button type="button" class="btn btn--go" id="enriquecer-ir">Conferir agora</button>' +
+      '<span class="enriquecer__estado" id="enriquecer-estado" role="status" aria-live="polite"></span>' +
+      '</div>';
+    el.enriqCaixa.hidden = !enriqAberto;
+
+    var ir = document.getElementById("enriquecer-ir");
+    /* O BOTÃO CENTRAL RODAVA O MÉTODO ANTIGO.
+       O `refinar-visao` é o refino binário — aquele que reprovou 35 de 35
+       candidatos onde a conferência por ficha aprovou 4, nos mesmos
+       candidatos. A ficha é o caminho padrão da esteira desde então, e é
+       ela que preenche a identidade que o portão exige.
+
+       Enquanto isto foi um extra, a divergência era só uma curiosidade.
+       Deixou de ser quando este botão passou a decidir se existe painel:
+       quem clicava rodava o método que a esteira abandonou, e a tela em
+       seguida dizia "fotos já conferidas" com a identidade ainda em branco
+       — dois mecanismos, um placar cada, e a pessoa no meio. */
+    if (ir) ir.addEventListener("click", function () { pedirTarefa("conferir-ficha", ir); });
+
+    /* A caixa nasce perguntando ao servidor como terminou a última tarefa.
+       Sem isto o resultado durava até a primeira repintura — e é o próprio
+       "pronto" que dispara a repintura, então a mensagem de sucesso era a que
+       menos aparecia. */
+    mostrarUltimoEstado();
+  }
+
+  function mostrarUltimoEstado() {
+    fetch("/api/tarefa")
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var e = j.estado;
+        var alvo = document.getElementById("enriquecer-estado");
+        if (!e || !alvo) return;
+        alvo.className = "enriquecer__estado enriquecer__estado--" +
+          (e.situacao === "erro" ? "erro" : e.situacao === "pronto" ? "ok" : "");
+        alvo.textContent = e.mensagem || e.situacao;
+        /* ainda rodando (outra aba pediu, ou a página recarregou no meio):
+           volta a acompanhar em vez de deixar a mensagem congelada */
+        if (e.situacao === "rodando" && !enriqVigiando) {
+          /* pode ter sido a busca que ficou rodando; esta caixa só sabe
+             acompanhar a dela, então diz de quem está falando antes. */
+          telaDaTarefa = TELA_ENRIQUECER;
+          var ir = document.getElementById("enriquecer-ir");
+          if (ir) { ir.disabled = true; ir.textContent = "Conferindo…"; }
+          acompanharTarefa(ir);
+        }
+      })
+      .catch(function () { /* sem estado, a caixa fica como estava */ });
+  }
+
+  /* ── PEDIR UMA TAREFA ──
+     Regra 8: a tela executa. O servidor só grava o pedido — quem roda é o
+     scripts/vigia.js, e é por isso que a primeira coisa que este código trata
+     é o vigia não estar de pé: sem ele, o clique some no silêncio, que é
+     exatamente o defeito que a regra existe para matar.
+
+     UMA TAREFA POR VEZ, UMA TELA POR VEZ
+     O vigia executa uma de cada vez, então só um lugar da página espera
+     resposta em qualquer instante. `telaDaTarefa` é esse lugar: em que
+     elemento escrever o recado e que rótulos o botão veste. Antes isso estava
+     escrito DENTRO das funções ("enriquecer-estado", "Conferir agora"), e por
+     isso só a caixa de enriquecer sabia pedir — enquanto a regra 8 vale para
+     todo botão que executa. */
+  var TELA_ENRIQUECER = {
+    estado: "enriquecer-estado",
+    classe: "enriquecer__estado",
+    rotulo: "Conferir agora",
+    rodando: "Conferindo…",
+    denovo: "Conferir de novo"
+  };
+  var telaDaTarefa = TELA_ENRIQUECER;
+
+  /* O QUE A TAREFA CUSTA, DITO ANTES DO CLIQUE.
+     A regra 8 exige que o botão diga o preço antes — e o preço não é só
+     crédito de IA: o login das conexões ABRE UMA JANELA e fica esperando a
+     pessoa. Quem sabe disso é o `precisa` de nucleo/tarefas.js, e ele chega
+     aqui pelo catálogo, uma vez por carga de página. Nenhuma tela reescreve
+     esse texto: duas cópias divergiriam no primeiro ajuste. */
+  var catalogoTarefas = {};
+
+  function carregarCatalogoTarefas() {
+    return fetch("/api/tarefa")
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        (j.catalogo || []).forEach(function (t) { catalogoTarefas[t.id] = t; });
+      })
+      .catch(function () { /* sem catálogo, o botão veste o rótulo padrão */ });
+  }
+
+  /* O rótulo do botão da busca muda com o tipo do pedido, então a tela dela se
+     monta na hora — o modo vem do servidor, que é quem lê o pedido. */
+  function telaDaBusca(prog) {
+    var rotulo = (prog && prog.modo === "foto")
+      ? "Iniciar a busca pela foto" : "Iniciar a busca";
+    return {
+      estado: "busca-estado", classe: "tarefa__estado",
+      rotulo: rotulo, rodando: "Iniciando…", denovo: rotulo
+    };
+  }
+
+  /* A tela de uma tarefa de CONEXÃO. Dois lugares desenham o mesmo botão — a
+     aba Conexões e o portão de pré-voo — e cada um precisa do seu próprio par
+     de ids, senão o recado do clique feito no portão vai parar no elemento da
+     aba escondida, que tem o mesmo nome e aparece primeiro no documento.
+
+     `aoTerminar` mede as conexões de novo em vez de recarregar o data.js:
+     terminar aqui não muda produto nenhum, muda o estado do serviço — e é a
+     remedição que apaga o botão, pinta a bolinha de verde e, quando as três
+     sobem, abre o portão. Fica declarada no CORPO da função, e não dentro do
+     `if` que desenha o botão, porque foi assim que o primeiro botão da busca
+     nasceu quebrado.
+
+     A repintura só acontece no fim, de propósito: enquanto a tarefa roda a
+     tela fica parada, senão o botão morre embaixo do cursor levando junto o
+     recado — a terceira armadilha da regra 8. */
+  function telaDaConexao(prefixo, chave, idTarefa) {
+    var t = catalogoTarefas[idTarefa] || {};
+    var rotulo = t.titulo || "Conectar agora";
+    return {
+      estado: prefixo + "-estado-" + chave,
+      classe: "tarefa__estado",
+      rotulo: rotulo,
+      rodando: "Abrindo…",
+      denovo: rotulo,
+      aoTerminar: function () { medirConexoes(true); }
+    };
+  }
+
+  /* A tela de REMONTAR o painel. DOIS lugares a pedem: a aba Regras da busca,
+     depois de salvar, e o aviso de card abaixo do corte, na aba Buscar.
+
+     E por isso ela recebe um PREFIXO. Sem ele os dois botões criavam spans com
+     o mesmo id, e o `getElementById` devolve o PRIMEIRO do documento: clicar
+     na aba Regras escrevia o recado dentro do aviso da aba Buscar, escondida.
+     Na tela ficava o texto do erro anterior, imóvel, enquanto o pedido era
+     aceito com 200 e a tarefa rodava até o fim — o botão parecia quebrado
+     justamente quando estava funcionando.
+
+     O `telaDaConexao` já avisava disso em comentário, pela mesma razão e com
+     a mesma palavra ("aparece primeiro no documento"). Escrevi o defeito
+     abaixo do aviso que o descrevia. Medido em 27/08/2026, clicando.
+
+     Não tem `aoTerminar` próprio de propósito: o padrão do pedirTarefa é
+     recarregar o data.js no lugar, e é exatamente isso que se quer aqui —
+     era essa recarga que a tela antes mandava a pessoa fazer na mão ("e
+     recarregue a página"), depois de mandar copiar o comando. */
+  function telaDaRemontagem(prefixo) {
+    var rotulo = (catalogoTarefas["remontar"] || {}).titulo || "Aplicar aos cards";
+    return {
+      estado: (prefixo || "regras") + "-remontar-estado",
+      classe: "tarefa__estado",
+      rotulo: rotulo,
+      rodando: "Aplicando…",
+      denovo: "Aplicar de novo"
+    };
+  }
+
+  /* Procura o elemento a cada recado em vez de guardá-lo: a caixa pode ser
+     repintada no meio de uma tarefa longa, e um alvo guardado vira um nó
+     órfão — a mensagem continua sendo escrita, fora da tela. */
+  function alvoDaTarefa() { return document.getElementById(telaDaTarefa.estado); }
+
+  function recado(texto, classe) {
+    var alvo = alvoDaTarefa();
+    if (!alvo) return;
+    alvo.textContent = texto;
+    alvo.className = telaDaTarefa.classe +
+      (classe ? " " + telaDaTarefa.classe + "--" + classe : "");
+  }
+
+  function pedirTarefa(id, botao, tela) {
+    telaDaTarefa = tela || TELA_ENRIQUECER;
+
+    if (botao) { botao.disabled = true; botao.textContent = telaDaTarefa.rodando; }
+    recado("pedindo…");
+
+    fetch("/api/tarefa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: id })
+    })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, corpo: j }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          if (botao) { botao.disabled = false; botao.textContent = telaDaTarefa.rotulo; }
+          recado(res.corpo.erro || "não deu para pedir", "erro");
+          return;
+        }
+        recado("na fila…");
+        acompanharTarefa(botao);
+      })
+      .catch(function () {
+        if (botao) { botao.disabled = false; botao.textContent = telaDaTarefa.rotulo; }
+        recado("o painel perdeu contato com o servidor", "erro");
+      });
+  }
+
+  function acompanharTarefa(botao) {
+    var esperas = 0;
+    enriqVigiando = setInterval(function () {
+      fetch("/api/tarefa")
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          var e = j.estado;
+          var aindaPedido = !!j.pedido;
+          esperas++;
+
+          /* NÃO ESPERE 40 SEGUNDOS PARA DIZER O QUE JÁ SE SABE.
+             Desde 27/08/2026 o servidor responde `vigia` junto do estado: se
+             ninguém está de pé para executar, a resposta vem na PRIMEIRA
+             volta, com o motivo — e cada motivo tem conserto diferente.
+
+             Antes, a tela girava 20 voltas antes de admitir que ninguém ia
+             pegar. E o pior caso nem essas 20 voltas revelavam: um vigia vivo
+             com o laço travado ficava para sempre em "na fila…", porque o
+             pedido era consumido do disco e nunca executado. */
+          var v = j.vigia;
+          if (aindaPedido && v && v.dePe === false) {
+            pararDeAcompanhar(botao, telaDaTarefa.rotulo);
+            recado("ninguém vai pegar este pedido — " +
+              (v.motivo || "não há vigia nesta máquina") +
+              ". Reabra o painel pelo atalho para subir um.", "erro");
+            return;
+          }
+
+          /* Rede de segurança para servidor de versão anterior, que não manda
+             o campo `vigia`: 20 voltas (~40 s) com o pedido parado no arquivo
+             continuam significando que ninguém pegou. */
+          if (aindaPedido && esperas > 20) {
+            pararDeAcompanhar(botao, telaDaTarefa.rotulo);
+            recado("ninguém pegou o pedido — o vigia não está rodando nesta máquina", "erro");
+            return;
+          }
+          if (!e) return;
+
+          recado(e.mensagem || e.situacao,
+            e.situacao === "erro" ? "erro" : e.situacao === "pronto" ? "ok" : "");
+
+          if (e.situacao === "pronto") {
+            /* O QUE FAZER COM O RESULTADO depende de quem pediu: a busca e a
+               conferência mudam o data.js, uma conexão muda o estado de um
+               serviço. Antes disto toda tarefa terminava recarregando o
+               data.js — para um login, isso repinta os cards e deixa o cartão
+               da conexão exatamente como estava, vermelho. */
+            var acabou = telaDaTarefa.aoTerminar || recarregarDadosNoLugar;
+            pararDeAcompanhar(botao, telaDaTarefa.denovo);
+            acabou();
+          } else if (e.situacao === "erro") {
+            pararDeAcompanhar(botao, "Tentar de novo");
+            var alvo = alvoDaTarefa();
+            if (alvo && e.linhas && e.linhas.length) {
+              var pre = document.createElement("code");
+              pre.className = "conex__cmd";
+              pre.textContent = e.linhas.join("\n");
+              alvo.parentNode.appendChild(pre);
+            }
+          }
+        })
+        .catch(function () { /* uma volta perdida não é motivo para desistir */ });
+    }, 2000);
+  }
+
+  function pararDeAcompanhar(botao, texto) {
+    if (enriqVigiando) { clearInterval(enriqVigiando); enriqVigiando = null; }
+    if (botao) { botao.disabled = false; botao.textContent = texto; }
+  }
   function resumoDosCortes(dados) {
     var partes = [];
     if (dados.semCusto) {
@@ -2070,6 +3261,14 @@
     if (dados.ocultadosPoucaVisita) {
       partes.push(dados.ocultadosPoucaVisita + " com menos de " + (dados.minVisitasDia || 10) + " visitas/dia");
     }
+    if (dados.ocultadosSemIdentidade) {
+      /* O CORTE MAIS IMPORTANTE VEM PRIMEIRO na frase, porque é o único que
+         fala da confiança do resultado e não do tamanho dele. Os outros dizem
+         "este produto não vale a pena"; este diz "ninguém sabe se este é o
+         produto". */
+      partes.unshift(dados.ocultadosSemIdentidade +
+        " em que ninguém confirmou que o fornecedor é a mesma peça");
+    }
     if (!partes.length) return "";
     return "Fora do painel: " + partes.join(" · ") + ".";
   }
@@ -2080,6 +3279,18 @@
      botão que resolva, e mandar o cliente a um lugar onde ele não pode fazer
      nada é pior que ficar calado. Por isso esta função devolve "" para eles. */
   function comoDestravar(dados) {
+    /* A SAÍDA DE QUEM FICOU SEM IDENTIDADE vem antes de todas, porque é a
+       única cujo conserto está a um clique — e porque um painel vazio por
+       este motivo é o estado de quem acabou de ligar o corte certo, não o de
+       quem fez uma busca ruim. */
+    var semId = dados.ocultadosSemIdentidade || 0;
+    if (semId) {
+      return "Esses " + semId + " têm preço e demanda medidos — o que falta é " +
+        "alguém confirmar que o fornecedor achado é a mesma peça do anúncio. " +
+        "O botão “Conferir as fotos”, logo acima, faz isso nos produtos desta busca. " +
+        "Para ver os " + semId + " sem essa confirmação, desligue “só o mesmo produto” " +
+        "na aba Regras da busca — sabendo que a margem deles pode ser de outra peça.";
+    }
     var n = dados.ocultadosPoucaVisita || 0;
     if (!n) return "";
     return "Esses " + n + " têm custo medido — o que faltou foi demanda de " +
@@ -2199,6 +3410,7 @@
     box:   document.getElementById("andamento"),
     pct:   document.getElementById("andamento-pct"),
     fill:  document.getElementById("barra-fill"),
+    barra: document.getElementById("barra"),
     alerta: document.getElementById("andamento-alerta")
   };
 
@@ -2231,7 +3443,74 @@
 
   /* só a porcentagem: as etapas continuam sendo registradas em
      pedidos/<id>/progresso.json, mas não vão para a tela */
+  /* A FRASE DA ESPERA — o que está rodando AGORA, em português.
+     Um vendedor cronometrou em 27/08/2026: 4 min 27 s do clique ao primeiro
+     movimento, depois ~4 min parados em "55%". Na tela havia um número, uma
+     barra e um diagrama de nove etiquetas sem legenda. Nenhum verbo. O resumo
+     dele: "o painel nunca escreveu uma frase sobre o que estava rodando".
+
+     Tudo o que falta já vinha do servidor: cada etapa tem título e detalhe. O
+     tempo NA ETAPA é o que transforma a frase em informação — "há 4 minutos
+     nesta etapa" é a diferença entre esperar tranquilo e achar que travou. */
+  function frasePorEtapa(p, rodando) {
+    var el = document.getElementById("andamento-agora");
+    if (!el) return;
+
+    var atual = null;
+    for (var i = 0; i < p.etapas.length; i++) {
+      var e = p.etapas[i];
+      if (e.estado !== "feito" && e.estado !== "pulado") { atual = e; break; }
+    }
+
+    if (!atual) {
+      /* Todas feitas. Enquanto a fase ainda for "rodando", falta o fecho —
+         montar o painel — e ficar mudo aqui foi metade da queixa: a barra
+         chegava a 100% com duas etapas sem tique e nada explicava a espera. */
+      el.textContent = "";
+      if (rodando) {
+        el.appendChild(document.createTextNode("Agora: "));
+        var f = document.createElement("strong");
+        f.textContent = "fechando o painel";
+        el.appendChild(f);
+        el.appendChild(document.createTextNode(" — as etapas terminaram e os cards estão sendo montados."));
+        el.hidden = false;
+      } else {
+        el.hidden = true;
+      }
+      return;
+    }
+
+    el.textContent = "";
+    el.appendChild(document.createTextNode("Agora: "));
+    var forte = document.createElement("strong");
+    forte.textContent = atual.titulo || atual.chave || "trabalhando";
+    el.appendChild(forte);
+    if (atual.detalhe) el.appendChild(document.createTextNode(" — " + atual.detalhe));
+
+    /* `atualizadoEm` é quando o progresso mudou pela última vez, ou seja,
+       quando esta etapa começou. Só entra depois de meio minuto: "há 0
+       minutos" não informa nada e ainda faz o texto piscar a cada volta. */
+    var desde = Date.parse(p.atualizadoEm || "");
+    if (isFinite(desde)) {
+      var seg = Math.round((Date.now() - desde) / 1000);
+      if (seg >= 30) {
+        var quanto = seg < 90 ? "há cerca de um minuto"
+          : "há " + Math.round(seg / 60) + " minutos";
+        var s = document.createElement("span");
+        s.textContent = " · " + quanto + " nesta etapa";
+        el.appendChild(s);
+      }
+    }
+    el.hidden = false;
+  }
+
   function pintarAndamento(p) {
+    /* quem sabe se há busca andando é esta resposta — e é ela que decide se o
+       relógio precisa correr ou pode descansar */
+    try {
+      ajustarRitmo(!!(p && p.etapas && p.fase !== "concluido"));
+    } catch (e) { /* antes do relógio existir: segue no ritmo inicial */ }
+
     /* PRIMEIRO resolve a seçao Resultados (mesmo se o pedido novo ainda nao tem
        etapas): assim, ao clicar numa busca nova, a seçao com o resultado ANTIGO
        some na hora — nao espera a esteira comecar. */
@@ -2257,7 +3536,19 @@
     var prontas = p.etapas.filter(function (e) {
       return e.estado === "feito" || e.estado === "pulado";
     }).length;
-    var pct = Math.round((prontas / total) * 100);
+    /* A PRIMEIRA ETAPA NÃO É TRABALHO — É O RECIBO.
+       Ela é marcada pelo próprio servidor no instante em que grava o pedido,
+       antes de qualquer processo existir. Contá-la como progresso fazia a barra
+       pintar 9% (1 de 11) ao lado do texto "o pedido foi registrado, mas a
+       busca ainda não começou" — os dois certos, e juntos formando uma
+       contradição. Quem testou em 27/08/2026 registrou exatamente esse par.
+
+       Descontando o recibo dos dois lados da fração, a barra passa a medir o
+       que a pessoa está esperando: 0% enquanto ninguém pegou o pedido, 100%
+       quando a última etapa de verdade terminou. */
+    var pct = total > 1
+      ? Math.max(0, Math.round(((prontas - 1) / (total - 1)) * 100))
+      : 0;
 
     /* fase (estado.json via /api/progresso): "rodando" = a pipeline (Fable
        incluso) NAO terminou → esconde os cards e a barra nao chega a 100%.
@@ -2275,8 +3566,43 @@
     if (rodando && pct >= 100) pct = 99;
     and.pct.textContent = pct + "%";
     and.fill.style.width = pct + "%";
+    /* o aria-valuenow anda junto com a largura: atributo que não acompanha o
+       desenho é pior do que atributo nenhum, porque afirma um número errado */
+    if (and.barra) and.barra.setAttribute("aria-valuenow", String(Math.round(pct)));
     and.box.classList.toggle("is-completo", pct === 100 && !rodando);
+    /* A BARRA PRECISA DIZER DE QUE BUSCA ELA É, E DE QUANDO.
+       Terminada, ela ficava em 100% com as dez etapas em verde, para sempre —
+       e quem abrisse o painel depois encontrava um relatório pronto de algo que
+       não pediu. Uma pessoa que não tinha clicado em nada leu "100%" com dez
+       tiques verdes seguido de "Nenhum produto foi encontrado" e concluiu que o
+       programa tentara sozinho e falhado.
 
+       Com nome e hora, deixa de ser um estado do programa e vira o registro de
+       um evento. E uma busca terminada há mais de duas horas some: barra velha
+       na tela de quem acabou de chegar é ruído que se lê como notícia. O corte
+       é por TEMPO e não por sessão de propósito — quem deixou o painel aberto
+       durante a busca continua vendo o resultado dela. */
+    var quandoBusca = Date.parse(p.recebidoEm || "");
+    var terminada = !rodando && pct >= 100;
+    if (terminada && isFinite(quandoBusca) && Date.now() - quandoBusca > 2 * 3600 * 1000) {
+      and.box.hidden = true;
+      return;
+    }
+
+    var tit = document.getElementById("andamento-h");
+    if (tit) {
+      var alvo = p.consulta ? "“" + p.consulta + "”" : (p.porFoto ? "pela foto" : null);
+      var quando = isFinite(quandoBusca) ? new Date(quandoBusca) : null;
+      var hora = quando
+        ? (" · " + dataCurta(p.recebidoEm) + " às " +
+           String(quando.getHours()).padStart(2, "0") + "h" +
+           String(quando.getMinutes()).padStart(2, "0"))
+        : "";
+      tit.textContent = (rodando ? "Buscando " : "Busca ") + (alvo || "") + hora;
+    }
+
+
+    frasePorEtapa(p, rodando);
     pintarAlertaAndamento(p, prontas, pct);
 
     /* a visibilidade da seçao Resultados ja foi resolvida por atualizarResultados(p)
@@ -2321,10 +3647,64 @@
   var NAO_COMECOU_MS = 40 * 1000;
   var SEM_AVANCO_MS  = 8 * 60 * 1000;
 
+  /* O QUE JÁ ESTÁ ESCRITO NO ALERTA.
+     Mora fora da função porque o andamento a chama de 2 em 2 segundos, e é
+     entre duas chamadas que a comparação vale. */
+  var alertaEscrito = "";
+
+  /* O QUE O /api/tarefa DISSE POR ÚLTIMO.
+     O alerta de andamento é desenhado a partir do /api/progresso, que não
+     sabe se há um processo executando — só sabe o que já foi gravado em
+     disco. Guardar aqui a última resposta do outro lado é o que permite ao
+     alerta calar a boca enquanto a busca de fato roda. */
+  var ultimaTarefa = null;
+  function tarefaRodando() {
+    return !!(ultimaTarefa && ultimaTarefa.situacao === "rodando");
+  }
+
   function pintarAlertaAndamento(p, prontas, pct) {
     if (!and.alerta) return;
 
-    function calado() { and.alerta.hidden = true; and.alerta.innerHTML = ""; }
+    /* A ESTEIRA NÃO BUSCA. Ela roda sobre a fila que já está em dados/fila/ —
+       mandar rodá-la para um pedido novo reprocessa a busca anterior e publica
+       os produtos dela sob a palavra nova, calada. Quem monta a fila é o
+       buscar.js (palavra) ou o modo-foto.js (foto), e os dois terminam
+       chamando a esteira. O modo vem do servidor, que é quem lê o pedido.json.
+
+       MORA AQUI, no corpo da função, e não dentro do `if` que a usa: declarada
+       dentro de um bloco, ela só existe quando AQUELE bloco roda. O botão vive
+       em outro caminho desta mesma função, e o clique quebrava com
+       "idDaBusca is not defined" — sem nada na tela, que é o defeito exato que
+       a regra 8 existe para matar. */
+    function idDaBusca(prog) {
+      return prog && prog.modo === "foto" ? "buscar-foto" : "buscar";
+    }
+
+    /* REESCREVER SÓ QUANDO O TEXTO MUDA.
+       O andamento chama isto a cada 2 s, e antes cada volta refazia o
+       innerHTML inteiro. Com um <code> para copiar isso não custava nada; com
+       um BOTÃO custa tudo: o elemento morria e renascia embaixo do cursor,
+       levando junto o listener, o "Iniciando…" e o recado do vigia. Quem
+       clicava via a tela voltar ao estado anterior meio segundo depois.
+
+       Comparar o html GERADO com o último gerado resolve na raiz: enquanto a
+       situação é a mesma, o DOM fica de pé e o acompanhamento escreve nele em
+       paz; quando ela muda de verdade, o alerta muda junto. */
+    function escreverAlerta(html) {
+      and.alerta.hidden = false;
+      and.alerta.className = "andamento__alerta andamento__alerta--parado";
+      if (alertaEscrito === html) return false;
+      alertaEscrito = html;
+      and.alerta.innerHTML = html;
+      return true;
+    }
+
+    function calado() {
+      and.alerta.hidden = true;
+      if (alertaEscrito === "") return;
+      alertaEscrito = "";
+      and.alerta.innerHTML = "";
+    }
 
     if (p.fase === "concluido" || pct >= 100) return calado();
 
@@ -2340,63 +3720,87 @@
        que tinha acabado de falhar — foi o que aconteceu no teste de 11/08,
        com a esteira parando por falta da sessão da JoomPro. */
     if (prontas <= 1 && parado > NAO_COMECOU_MS && p.fase === "rodando") {
-      and.alerta.hidden = false;
-      and.alerta.className = "andamento__alerta andamento__alerta--parado";
-      /* A ESTEIRA NÃO BUSCA. Ela roda sobre a fila que já está em
-         dados/fila/ — mandar rodá-la para um pedido novo reprocessa a busca
-         anterior e publica os produtos dela sob a palavra nova, calada.
-         Quem monta a fila é o buscar.js (palavra) ou o modo-foto.js (foto),
-         e os dois terminam chamando a esteira. O modo vem do servidor, que
-         é quem lê o pedido.json. */
-      function comandoDaBusca(prog) {
-        return prog && prog.modo === "foto"
-          ? "node scripts/modo-foto.js"
-          : "node scripts/buscar.js";
-      }
-
-      and.alerta.innerHTML =
+      escreverAlerta(
         "<strong>A busca começou e parou no primeiro passo.</strong> " +
         "A esteira chegou a ser iniciada, mas nenhuma etapa foi concluída — " +
         "o motivo aparece no terminal em que ela rodou. A causa mais comum é " +
         "uma conexão que caiu no meio." +
         '<span class="andamento__alerta-sub">Confira as conexões antes de ' +
-        "tentar de novo: rodar o mesmo comando sem mudar nada dá no mesmo.</span>";
+        "tentar de novo: rodar o mesmo comando sem mudar nada dá no mesmo.</span>");
       return;
     }
+
+    /* NÃO ACUSE DE PARADA UMA BUSCA QUE ESTÁ RODANDO.
+       O aviso "o pedido foi registrado, mas a busca ainda não começou" saía
+       depois de 40 s sem avanço — e a PRIMEIRA etapa de uma busca real leva
+       mais que isso. Medido por um usuário novo em 27/08: 1 min 42 s entre o
+       clique e a etapa 1 de 11. Ele viu a caixa, clicou em "Iniciar a busca"
+       como ela mandava, e recebeu "já tem uma tarefa rodando" — três
+       mensagens contraditórias na mesma caixa, e ele sem saber se tinha
+       disparado duas buscas.
+
+       Quem sabe se há execução em curso é o /api/tarefa, e o painel já o
+       consulta. Enquanto ele disser "rodando", nenhum alarme de parada tem o
+       direito de aparecer. */
+    if (tarefaRodando()) { calado(); return; }
 
     /* prontas <= 1: só a etapa que o próprio servidor marca ao gravar o
        pedido. Ninguém tocou no arquivo depois dela. */
     if (prontas <= 1 && parado > NAO_COMECOU_MS) {
-      and.alerta.hidden = false;
-      and.alerta.className = "andamento__alerta andamento__alerta--parado";
-      /* Num clone sem `npm install`, a esteira estoura em MODULE_NOT_FOUND
-         antes do primeiro passo. Mandar a pessoa para um comando que quebra
-         gasta a confiança dela no aviso inteiro — e o próximo, que estaria
-         certo, ela não segue mais. O servidor diz se falta instalar. */
-      and.alerta.innerHTML =
+      /* REGRA 8: AQUI A TELA EXECUTA.
+         Este aviso era o exemplo mais caro do que a regra proíbe. O clique em
+         "Procurar produto" registrava o pedido e devolvia um comando para
+         copiar — então, para quem não abre terminal, o produto simplesmente
+         não produzia nada. Era o primeiro sintoma que o Lucas apontou.
+
+         A EXCEÇÃO CONTINUA, e é honesta: num clone sem `npm install` não há o
+         que clicar. O botão chamaria um script que estoura em
+         MODULE_NOT_FOUND no primeiro require, e um botão que quebra gasta
+         mais confiança que um comando que funciona. O servidor diz se falta
+         instalar; só nesse caso a tela ainda manda alguém ao terminal. */
+      if (p.precisaInstalar) {
+        escreverAlerta(
+          "<strong>O pedido foi registrado, mas falta instalar as dependências.</strong> " +
+          "Esta cópia do painel ainda não tem a pasta <code>node_modules</code> — " +
+          "sem ela a busca para no primeiro passo. Uma vez só, no terminal:" +
+          '<code class="conex__cmd">npm install</code>' +
+          '<span class="andamento__alerta-sub">Depois disso o botão de iniciar a ' +
+          "busca aparece aqui, e o terminal não faz mais falta.</span>");
+        return;
+      }
+
+      /* Só liga o clique quando o botão é NOVO. Reanexar a cada volta somaria
+         um listener por volta no mesmo elemento — e um clique dispararia a
+         tarefa uma vez para cada volta desde que o alerta apareceu. */
+      var nasceu = escreverAlerta(
         "<strong>O pedido foi registrado, mas a busca ainda não começou.</strong> " +
         "O painel guarda o pedido; quem sai atrás dos dados é a esteira, " +
-        "que roda à parte e precisa ser iniciada:" +
-        (p.precisaInstalar
-          ? '<code class="conex__cmd">npm install &amp;&amp; ' + comandoDaBusca(p) + '</code>' +
-            '<span class="andamento__alerta-sub">As dependências ainda não foram ' +
-            "instaladas nesta cópia — sem o <code>npm install</code> a busca para " +
-            "no primeiro passo.</span>"
-          : '<code class="conex__cmd">' + comandoDaBusca(p) + '</code>' +
-            '<span class="andamento__alerta-sub">Assim que ela subir, a barra anda ' +
-            "sozinha — não precisa pedir de novo.</span>");
+        "que roda à parte:" +
+        '<div class="tarefa__acao">' +
+          '<button type="button" class="btn btn--go" id="busca-ir">' +
+            esc(telaDaBusca(p).rotulo) +
+          "</button>" +
+          '<span class="tarefa__estado" id="busca-estado" role="status" aria-live="polite"></span>' +
+        "</div>" +
+        '<span class="andamento__alerta-sub">Ela leva vários minutos e a barra ' +
+        "anda sozinha — não precisa pedir de novo.</span>");
+
+      var irBusca = nasceu && document.getElementById("busca-ir");
+      if (irBusca) {
+        irBusca.addEventListener("click", function () {
+          pedirTarefa(idDaBusca(p), irBusca, telaDaBusca(p));
+        });
+      }
       return;
     }
 
     if (parado > SEM_AVANCO_MS) {
-      and.alerta.hidden = false;
-      and.alerta.className = "andamento__alerta andamento__alerta--parado";
-      and.alerta.innerHTML =
+      escreverAlerta(
         "<strong>A busca não avança há " + Math.round(parado / 60000) + " min.</strong> " +
         "Ela pode estar num passo demorado ou ter parado no meio — " +
         "o terminal onde a esteira roda diz qual dos dois." +
         '<span class="andamento__alerta-sub">O que já foi medido está guardado: ' +
-        "recomeçar não perde o trabalho feito até aqui.</span>";
+        "recomeçar não perde o trabalho feito até aqui.</span>");
       return;
     }
 
@@ -2404,14 +3808,48 @@
   }
 
   function buscarAndamento() {
-    fetch("/api/progresso", { cache: "no-store" })
+    /* As DUAS perguntas na mesma volta: o progresso diz o que foi gravado, e
+       a tarefa diz se alguém está executando agora. Sem a segunda, a tela
+       acusa de parada uma busca que está andando. */
+    fetch("/api/tarefa", { cache: "no-store" })
       .then(function (r) { return r.json(); })
-      .then(pintarAndamento)
+      .then(function (j) { ultimaTarefa = (j && j.estado) || null; })
+      .catch(function () { /* sem resposta: o alerta volta a decidir sozinho */ })
+      .then(function () {
+        return fetch("/api/progresso", { cache: "no-store" })
+          .then(function (r) { return r.json(); })
+          .then(pintarAndamento);
+      })
       .catch(function () { /* servidor fora do ar: silencioso */ });
   }
 
+  /* O RELÓGIO ACOMPANHA O QUE ESTÁ ACONTECENDO.
+     Era `setInterval(buscarAndamento, 2500)` sem condição de parada nenhuma:
+     com a busca concluída e o painel parado numa aba esquecida, ele seguia
+     batendo no servidor a cada 2,5 s para sempre. O Lucas viu isso como
+     requisição infinita no navegador, e ele estava certo.
+
+     Parar de vez seria pior: uma busca começada em OUTRA aba, ou pelo
+     terminal, deixaria esta tela mentindo para sempre. Então o intervalo
+     segue o estado — 2,5 s enquanto há busca andando, 20 s quando não há.
+     Vinte segundos é o atraso máximo para esta aba perceber que algo começou
+     em outro lugar, e é barato: três batidas por minuto em vez de vinte e
+     quatro. */
+  var RITMO_RODANDO = 2500;
+  var RITMO_PARADO = 20000;
+  var ritmoAtual = null;
+  var relogio = null;
+
+  function ajustarRitmo(rodando) {
+    var alvo = rodando ? RITMO_RODANDO : RITMO_PARADO;
+    if (ritmoAtual === alvo) return;
+    ritmoAtual = alvo;
+    if (relogio) clearInterval(relogio);
+    relogio = setInterval(buscarAndamento, alvo);
+  }
+
   buscarAndamento();
-  setInterval(buscarAndamento, 2500);
+  ajustarRitmo(true);   /* começa atento; a primeira resposta decide o ritmo */
 
   /* ─────────────  MEMÓRIA DE CUSTOS  ───────────── */
 
@@ -2426,8 +3864,44 @@
     comissao:    document.getElementById("custo-comissao"),
     peso:        document.getElementById("custo-peso"),
     margemMin:   document.getElementById("custo-margem-min"),
+    frete:       document.getElementById("custo-frete-categoria"),
+    fretePrevia: document.getElementById("custo-frete-previa"),
     salvar:      document.getElementById("custos-salvar"),
     msg:         document.getElementById("custos-msg")
+  };
+
+  /* QUANTO ESSA ESCOLHA CUSTA, EM REAIS, ANTES DE SALVAR.
+     A tabela de frete do ML tem 29 faixas de peso por 8 de preço — ninguém
+     decide olhando para isso. O que decide é ver o próprio bolso: três preços
+     típicos, com o peso e a categoria que estão na tela agora. É também o que
+     permite conferir contra o painel de vendedor do ML, que é onde o número
+     de verdade mora. */
+  function previaDoFrete() {
+    if (!cfgEl.fretePrevia || !window.CalculoML) return;
+    var cat = cfgEl.frete ? cfgEl.frete.value : "default";
+    var peso = cfgEl.peso && cfgEl.peso.value !== "" ? Number(cfgEl.peso.value) : null;
+    if (!isFinite(peso) || peso == null || peso <= 0) { cfgEl.fretePrevia.textContent = ""; return; }
+    var pontos = [40, 90, 130];
+    var partes = pontos.map(function (p) {
+      var f = window.CalculoML.calcularFrete(p, peso, cat);
+      return "R$ " + f.toFixed(2).replace(".", ",") + " num produto de R$ " + p;
+    });
+    cfgEl.fretePrevia.textContent = "Com " +
+      String(peso).replace(".", ",") + " kg, esta tabela cobra de você: " +
+      partes.join(" · ") + ". (Tabela de Envios do ML, março/2026.)";
+  }
+
+  /* O NOME QUE A PESSOA VÊ NA TELA, para a recusa poder apontar o campo.
+     Dizer "impostoPct fora da faixa" manda quem usa procurar um nome que
+     não existe em lugar nenhum da interface. */
+  var NOME_DO_CUSTO = {
+    impostoPct: "Impostos",
+    comissaoMlPct: "Comissão do Mercado Livre",
+    pesoPadraoKg: "Peso padrão do pacote",
+    margemLucroMinimaPct: "Margem de lucro mínima",
+    categoriaFrete: "Como o produto é enviado",
+    operacionalPct: "Custo operacional",
+    tacosPct: "Verba de anúncio (TACoS)"
   };
 
   function preencherCustos(cfg) {
@@ -2436,7 +3910,17 @@
     if (cfgEl.comissao) cfgEl.comissao.value = cfg.comissaoMlPct;
     if (cfgEl.peso) cfgEl.peso.value = cfg.pesoPadraoKg;
     if (cfgEl.margemMin) cfgEl.margemMin.value = cfg.margemLucroMinimaPct;
+    /* categoriaFrete não vinha para a tela porque a tela não tinha o campo —
+       o servidor já a aceitava e validava. Sem o `||`, uma memória gravada
+       antes de 27/08/2026 (que não tem a chave) deixaria o select em branco. */
+    if (cfgEl.frete) cfgEl.frete.value = cfg.categoriaFrete || "default";
+    previaDoFrete();
   }
+
+  /* A prévia responde enquanto a pessoa mexe, não depois de salvar: é a
+     pergunta "quanto muda se eu marcar Full?" sendo respondida na hora. */
+  if (cfgEl.frete) cfgEl.frete.addEventListener("change", previaDoFrete);
+  if (cfgEl.peso) cfgEl.peso.addEventListener("input", previaDoFrete);
 
   function avisoCustos(texto, tom) {
     if (!cfgEl.msg) return;
@@ -2491,6 +3975,9 @@
           por("comissaoMlPct", cfgEl.comissao);
           por("pesoPadraoKg", cfgEl.peso);
           por("margemLucroMinimaPct", cfgEl.margemMin);
+          /* string, não número: o servidor confere contra CalculoML.FRETES e
+             descarta o que não for categoria conhecida. */
+          if (cfgEl.frete && cfgEl.frete.value) corpo.categoriaFrete = cfgEl.frete.value;
           return corpo;
         })())
       })
@@ -2501,10 +3988,45 @@
       .then(function (cfg) {
         preencherCustos(cfg);
         paintResults();
+
+        /* "SALVO" SOBRE UM VALOR QUE NÃO ENTROU É A PIOR MENSAGEM POSSÍVEL.
+           O servidor sempre recusou número fora da faixa — e recusava calado,
+           devolvendo a memória inalterada. A tela lia isso como sucesso e
+           escrevia "Salvo e já refletem na memória nova.". Quem digitou −9999%
+           de imposto em 27/08/2026 leu exatamente isso e foi embora achando
+           que a conta dele agora tinha −9999%.
+
+           Agora a resposta traz `_recusados`, e a recusa é dita com o nome do
+           campo e o valor que veio — os dois, porque "um campo foi recusado"
+           manda a pessoa procurar qual. */
+        var fora = cfg._recusados || [];
+        if (fora.length) {
+          avisoCustos(
+            (fora.length === 1 ? "Não aceitei " : "Não aceitei ") +
+            fora.map(function (r) {
+              return NOME_DO_CUSTO[r.campo] || r.campo;
+            }).join(" nem ") +
+            ": " + fora.map(function (r) { return String(r.valor); }).join(" / ") +
+            " está fora da faixa. O resto foi salvo, e os campos voltaram para o que vale.",
+            "erro");
+          return;
+        }
         avisoCustos("Salvo e já refletem na memória nova.", "ok");
       })
       .catch(function (e) {
-        avisoCustos("Não salvou: " + e.message + ". O servidor está rodando? (node server.js)", "erro");
+        /* O CAMPO NÃO PODE FICAR COM O NÚMERO RECUSADO.
+           Um testador digitou −5 no imposto em 27/08/2026. O servidor recusou
+           (certo: o disco continuou em 20 e o card não mexeu) — mas o campo
+           seguiu exibindo −5, e sobreviveu à troca de aba. Numa aba chamada
+           "Memória de custos", mostrar um número que não está na conta é o
+           único defeito que ela não pode ter: a pessoa vai embora achando que
+           a margem dela foi calculada com −5% de imposto.
+
+           Vale para a queda do servidor pelo mesmo motivo: se não salvou, o
+           que está valendo é o de antes. */
+        preencherCustos(custosCfg || {});
+        avisoCustos("Não salvou: " + porqueFalhou(e) +
+          ". Os campos voltaram para o que está valendo.", "erro");
       })
       .then(function () { cfgEl.salvar.disabled = false; });
     });
@@ -2549,6 +4071,23 @@
       }
       el.hidden = !pertence;
     });
+
+    /* AS DUAS ABAS DE PREMISSA MOSTRAM O QUE ESTÁ VALENDO, SEMPRE.
+       Não basta desfazer no erro: quem digita um número e sai da aba SEM
+       salvar também deixa para trás um campo que mente. E o custo de repintar
+       é zero — os dois objetos já estão em memória, não há ida ao servidor.
+
+       O que a pessoa digitou e não salvou se perde de propósito: entre
+       preservar um rascunho e garantir que a tela nunca minta sobre a conta,
+       a segunda ganha. */
+    /* A aba Conexões passa a se remedir sozinha enquanto está aberta — e a
+       remedir NA HORA em que se entra nela, porque o dado pode ter mudado
+       desde a última vez que alguém olhou. */
+    acompanharConexoes(nome === "conexoes");
+    if (nome === "conexoes") medirConexoes();
+
+    if (nome === "memoria" && custosCfg) preencherCustos(custosCfg);
+    if (nome === "regras" && regrasCfg) preencherRegras(regrasCfg);
 
     /* Trocar de aba tem de levar VOCÊ ao conteúdo. O scroll era condicional
        (`if scrollY > 260`), então quem clicava a partir do topo — que é onde
@@ -2684,7 +4223,15 @@
 
     histEl.buscas.innerHTML = tabela(
       [{ titulo: "quando" }, { titulo: "o que buscou" }, { titulo: "modo" },
-       { titulo: "publicados", num: true }, { titulo: "ocultados", num: true },
+       /* "PUBLICADOS" ASSUSTOU QUEM VENDE, e com razão.
+          Uma vendedora leu "PUBLICADOS 40" e entendeu que o programa tinha
+          criado quarenta anúncios na conta dela do Mercado Livre. Aqui a
+          palavra sempre quis dizer "entrou no painel" — mas quem chega não
+          tem por que saber disso, e "publicar" no vocabulário de quem vende
+          significa uma coisa só, que é irreversível e custa dinheiro.
+          O IAnalytic NÃO publica nada em lugar nenhum; ele lê. Medido em
+          27/08/2026, no primeiro contato com a aba. */
+       { titulo: "viraram card", num: true }, { titulo: "ficaram de fora", num: true },
        { titulo: "" }],
       (d.buscas || []).map(function (b) {
         var oc = b.ocultados || {};
@@ -2770,7 +4317,23 @@
       }),
       (filtroPalavra || filtroVeredito)
         ? "Nenhuma palavra com esse filtro."
-        : "Nenhuma pesquisa de palavra na base. Rode: node scripts/salvar-pesquisa.js <arquivo.json>"
+        /* A ÚLTIMA RECEITA DE TERMINAL DO PAINEL — e a mais teimosa.
+           Dizia: "Rode: node scripts/salvar-pesquisa.js <arquivo.json>". Dois
+           testadores diferentes bateram nela em 27/08/2026, e um deles resumiu
+           o problema: "para mim, que não programo, é a mesma coisa que nenhuma
+           mensagem".
+
+           Aqui a regra 8 não se resolve com um botão, e é por isso que a frase
+           demorou a cair: NÃO HÁ tarefa para a pessoa disparar. A pesquisa de
+           palavra sai de uma conversa com o agente — a curadoria é humana de
+           propósito (numa busca por "pulseira" entram pulseiras de smartwatch),
+           e o script só registra o que já foi decidido.
+
+           Quando não há botão, a resposta também não é um comando: é dizer o
+           que a aba é e como ela se enche. Quem lê isso e quer a pesquisa sabe
+           o que pedir ao agente; quem só passou por aqui entende por que está
+           vazio. */
+        : "Esta aba guarda pesquisas de PALAVRA — quanto se vende de um termo, a que preço e com quanta concorrência. É demanda, não margem: quem responde \"vale a pena?\" é a busca, com o custo do fornecedor. Ela se enche quando você e o seu agente registram uma rodada de pesquisa; ainda não há nenhuma nesta máquina."
     );
 
     /* ── produtos (aba Histórico) ── */
@@ -2816,7 +4379,7 @@
       if (buscaAberta) {
         aviso.hidden = false;
         aviso.innerHTML = "os <strong>" + buscaAberta.produtos.length +
-          "</strong> " + (buscaAberta.produtos.length === 1 ? "produto publicado" : "produtos publicados") +
+          "</strong> " + (buscaAberta.produtos.length === 1 ? "produto no painel" : "produtos no painel") +
           " pela busca <strong>" + esc(buscaAberta.consulta) +
           "</strong> de " + esc(dataCurta(buscaAberta.quando)) +
           ' · <button class="linkbtn" id="hist-limpafiltro">ver todos</button>';
@@ -2902,6 +4465,29 @@
       var f = p.destaque || (p.fornecedoresLista || [])[0];
       return f && f.visaoMatch === false;
     });
+    /* A TABELA MOSTRAVA 30 DE 40, SEM DIZER.
+       O corte existe por um bom motivo — três meses de uso viram um JSON de
+       megabytes que trava a aba justo em quem mais usou o produto. Cortar
+       calado é que era o defeito: o cabeçalho dizia "40 produtos" e a tabela
+       trazia 30, sem paginação e sem uma palavra. Quem contou em 27/08/2026
+       viu que os 10 ausentes eram exatamente os de MENOR margem, o que torna
+       o corte defensável e a omissão indefensável — porque a pessoa acha que
+       está vendo tudo e conclui que o resto não existe.
+
+       Só aparece quando de fato cortou: dizer "mostrando 12 de 12" é ruído. */
+    (function () {
+      var teto = (d._teto || {}).melhores;
+      var total = (d._total || {}).melhores;
+      if (!buscaAberta && total != null && teto != null && total > teto && histEl.produtos) {
+        var nota = document.createElement("p");
+        nota.className = "hist__legenda";
+        nota.textContent = "Mostrando os " + teto + " de melhor contribuição, de " +
+          total + " produtos na base. Os " + (total - teto) +
+          " que faltam são os de contribuição mais baixa.";
+        histEl.produtos.appendChild(nota);
+      }
+    })();
+
     var temAsterisco = produtos.some(function (p) { return p.margemRecalculada; });
 
     if (temDifere || temAsterisco) {
@@ -2946,7 +4532,7 @@
           pintarHistorico(null);
           verSubAba("produtos");
         })
-        .catch(function (err) { avisoHistorico("não consegui abrir a busca: " + err.message, true); })
+        .catch(function (err) { avisoHistorico("não consegui abrir a busca: " + porqueFalhou(err), true); })
         .then(function () { abrir.disabled = false; });
       return;
     }
@@ -3005,7 +4591,7 @@
         })
         .catch(function (err) {
           btnEx.disabled = false;
-          avisoHistorico("não consegui excluir: " + err.message, true);
+          avisoHistorico("não consegui excluir: " + porqueFalhou(err), true);
         });
     }
   });
@@ -3034,7 +4620,7 @@
         body: JSON.stringify(Object.assign({ desfazer: true }, alvo))
       })
         .then(function () { el.hidden = true; el.innerHTML = ""; return recarregarHistorico(); })
-        .catch(function (err) { avisoHistorico("não consegui desfazer: " + err.message, true); });
+        .catch(function (err) { avisoHistorico("não consegui desfazer: " + porqueFalhou(err), true); });
     });
   }
 
@@ -3088,6 +4674,23 @@
       if (!alvo || !alvo.parentNode) return;
       var faixa = document.createElement("p");
       faixa.className = "conf__feitas";
+
+      /* DUAS FONTES NA MESMA TELA, APRESENTADAS COMO UMA SÓ.
+         Esta linha conta os arquivos de conferência em disco; a tabela logo
+         abaixo conta a BASE. São coisas diferentes e podem discordar — a base
+         pode ter sido limpa, ou vir de outra máquina, enquanto as conferências
+         ficam. Quem testou em 27/08/2026 leu, na mesma rolagem: "0 buscas ·
+         0 produtos", depois "60 produtos já tiveram os fornecedores conferidos
+         um a um", depois "Nenhum produto na base ainda" — e escreveu a frase
+         que resume o custo disso: "quando a tela mente uma vez, paro de
+         acreditar nas outras".
+
+         Nenhuma das três estava errada. O que faltava era dizer que elas falam
+         de arquivos diferentes, e isso só precisa ser dito quando de fato
+         divergem. */
+      var naBase = (histDados && histDados.resumo && histDados.resumo.produtosDistintos) || 0;
+      var descasadas = naBase === 0 && lista.length > 0;
+
       /* O botão dizia "MLB7079083936 · 8 de 35": um código de anúncio e dois
          números sem unidade. As exigências que a própria API já devolve
          dizem QUAL produto é ("par de brincos · argola retangular · cor
@@ -3095,8 +4698,11 @@
          candidatos serviram" diz o que os dois números eram. */
       faixa.innerHTML =
         (lista.length === 1
-          ? "<strong>1</strong> produto já teve os fornecedores conferidos um a um: "
-          : "<strong>" + lista.length + "</strong> produtos já tiveram os fornecedores conferidos um a um: ") +
+          ? "<strong>1</strong> produto já teve os fornecedores conferidos um a um"
+          : "<strong>" + lista.length + "</strong> produtos já tiveram os fornecedores conferidos um a um") +
+        (descasadas
+          ? ", em buscas que não estão mais no histórico desta máquina — as conferências ficam em disco mesmo depois que a base é limpa: "
+          : ": ") +
         lista.map(function (c) {
           var quem = (c.exigencias || []).length
             ? c.exigencias.join(" · ")
@@ -3116,6 +4722,18 @@
     var idConf = btnConf.dataset.id;
     var painel = document.getElementById("conf-painel");
     if (!painel) return;
+
+    /* O PAINEL DA CONFERÊNCIA MORA NO HISTÓRICO, e o clique agora também vem
+       da aba Buscar (da lista de cortados). Abrir sem trocar de aba encheria
+       um painel invisível — o dado chegaria e ninguém veria, que é o defeito
+       que este botão existe para corrigir. */
+    /* A aba do painel de conferência é a que o próprio elemento declara em
+       data-aba — perguntar a ele evita chumbar "historico" aqui e sair do ar
+       no dia em que a tela mudar de lugar. */
+    var abaDoPainel = (painel.closest("[data-aba]") || {}).dataset;
+    if (typeof irParaAba === "function" && abaDoPainel && abaDoPainel.aba) {
+      irParaAba(abaDoPainel.aba, true);
+    }
 
     btnConf.disabled = true;
     painel.hidden = false;
@@ -3145,10 +4763,48 @@
         painel.appendChild(topo);
 
         if (!c.conferencia) {
-          painel.appendChild(cell("hist__sub",
-            "Este produto ainda não passou pela conferência por ficha. " +
-            "Ela roda com a busca (aba Regras liga o refino) ou pelo comando " +
-            "node scripts/conferir-ficha.js " + idConf));
+          /* ERA UMA RECEITA DE TERMINAL, dentro da tela que mais precisa de
+             ação: a pessoa abriu a conferência justamente porque quer conferir,
+             e recebia um comando para copiar. Agora recebe o botão — e o aviso
+             de que ele custa IA e minutos, que é o que a regra 8 exige de todo
+             botão que gasta. */
+          var caixa = document.createElement("div");
+          caixa.className = "hist__sub";
+          caixa.appendChild(document.createTextNode(
+            "Este produto ainda não passou pela conferência de identidade. " +
+            "Ela roda junto com a busca quando o refino está ligado (aba Regras da busca) — " +
+            "ou agora, para os produtos desta busca: "));
+
+          var tf = catalogoTarefas["conferir-ficha"] || {};
+          var telaFicha = {
+            estado: "conf-ficha-estado",
+            classe: "tarefa__estado",
+            rotulo: tf.titulo || "Conferir a identidade dos fornecedores",
+            rodando: "Conferindo…",
+            denovo: "Conferir de novo"
+          };
+          var btF = document.createElement("button");
+          btF.type = "button";
+          btF.className = "btn btn--ghost";
+          btF.textContent = telaFicha.rotulo;
+          if (tf.precisa) btF.title = tf.precisa;
+          var estF = document.createElement("span");
+          estF.id = telaFicha.estado;
+          estF.className = telaFicha.classe;
+          btF.addEventListener("click", function () {
+            pedirTarefa("conferir-ficha", btF, telaFicha);
+          });
+          caixa.appendChild(btF);
+          caixa.appendChild(estF);
+
+          if (tf.precisa) {
+            var custo = document.createElement("p");
+            custo.className = "hist__sub";
+            custo.textContent = "O que ele faz: " + tf.precisa + ".";
+            caixa.appendChild(custo);
+          }
+
+          painel.appendChild(caixa);
           return;
         }
 
@@ -3183,10 +4839,52 @@
         }
 
         var exig = (c.conferencia.exigencias || []).slice(0, 3);
+
+        /* O PLACAR AFIRMAVA MAIS DO QUE A CONFERÊNCIA CONFERIU.
+           Dizia "0 de 77 candidatos cumprem as 3 exigências" — e 57 daquelas 77
+           linhas estavam EM BRANCO, sem veredito nenhum. Quem lê "0 de 77"
+           entende "olhei os 77 e nenhum serve"; o que aconteceu foi "olhei 20".
+           Medido em 27/08/2026 por quem contou linha por linha, e a conclusão
+           dele é a que importa: "o placar contamina os 20 bons — se branco vira
+           reprovado, não tenho como saber quais números dela valem".
+
+           A célula por exigência SEMPRE soube a diferença: "–" é não conferido,
+           "✗" é não cumpre. Era só o resumo que somava os dois no mesmo saco.
+
+           A dúvida entra pelo mesmo motivo. Um candidato com "?" numa exigência
+           está aprovado pela esteira, e isso é uma escolha defensável — mas
+           esconder que 12 dos 13 aprovados têm dúvida em alguma coluna faz o
+           placar valer mais do que ele suporta. */
+        var julgados = c.candidatos.filter(function (x) {
+          var v = x.veredito;
+          return !!v && ((v.falhou || []).length || (v.duvida || []).length || (v.cumpre || []).length);
+        });
+        var comDuvida = julgados.filter(function (x) {
+          return x.aprovado && ((x.veredito.duvida || []).length > 0);
+        }).length;
+
         var resumo = document.createElement("p");
         resumo.className = "conf__resumo";
-        resumo.textContent = c.conferencia.aprovados + " de " + c.candidatos.length +
-          " candidatos da busca cumprem as " + exig.length + " exigências" +
+        var frase;
+        if (!julgados.length) {
+          frase = "Nenhum dos " + c.candidatos.length + " candidatos foi conferido ainda" +
+            (exig.length ? " contra as " + exig.length + " exigências" : "");
+        } else if (julgados.length < c.candidatos.length) {
+          frase = julgados.length + " dos " + c.candidatos.length + " candidatos foram conferidos" +
+            (exig.length ? " contra as " + exig.length + " exigências" : "") + " — " +
+            (c.conferencia.aprovados === 0 ? "nenhum cumpre"
+              : c.conferencia.aprovados + " cumpre" + (c.conferencia.aprovados > 1 ? "m" : "")) +
+            ". Os outros " + (c.candidatos.length - julgados.length) + " ficaram sem veredito";
+        } else {
+          frase = c.conferencia.aprovados + " de " + c.candidatos.length +
+            " candidatos da busca cumprem as " + exig.length + " exigências";
+        }
+        if (comDuvida) {
+          frase += " · " + comDuvida + (comDuvida === 1
+            ? " deles passou com dúvida em alguma exigência"
+            : " deles passaram com dúvida em alguma exigência");
+        }
+        resumo.textContent = frase +
           (c.conferencia.quando ? " · " + dataCurta(c.conferencia.quando) : "") +
           (c.conferencia.modelo ? " · " + c.conferencia.modelo : "") +
           (c._fonte ? " · " + c._fonte : "");
@@ -3234,7 +4932,8 @@
 
           var head = document.createElement("span");
           head.className = "supp__head supp__head--forn";
-          head.appendChild(parDeFotosEl(c.fotoAlvo, cd.imagem, { vazioVisivel: true }));
+          head.appendChild(parDeFotosEl(c.fotoAlvo, cd.imagem,
+            { vazioVisivel: true, produtoId: c.id || idConf, fornecedorUrl: cd.url }));
           /* A URL vem PRONTA do servidor (nucleo/links.js). Montar host aqui
              quebraria a trava de CI que existe para o link de afiliado nunca
              escapar do núcleo — e um link montado à mão é um link sem a marca
@@ -3275,7 +4974,7 @@
       })
       .catch(function (err) {
         painel.innerHTML = '<p class="form__msg--erro">não consegui abrir a conferência: ' +
-          esc(err.message) + "</p>";
+          esc(porqueFalhou(err)) + "</p>";
         btnConf.disabled = false;
       });
   });
@@ -3286,7 +4985,7 @@
     .catch(function () {
       /* sem servidor o painel ainda abre pelo data.js; o histórico é que exige
          o disco, então ele avisa em vez de sumir sem explicação */
-      if (histEl.meta) histEl.meta.textContent = "histórico indisponível — o servidor está rodando? (node server.js)";
+      if (histEl.meta) histEl.meta.textContent = "histórico indisponível — " + porqueFalhou(null) + ".";
     });
 
   /* filtro por texto e por veredito na aba Pesquisa */
@@ -3316,6 +5015,36 @@
      Sem isso, "o painel está sem demanda" era um mistério que só o log de um
      script respondia. */
 
+  /* O comando do cartão é o do que está FALTANDO. Com a conexão principal de
+     pé e um lado secundário caído (a busca por foto da Joom Pulse), `c.comando`
+     vem nulo — e sem isto o cartão apontaria o problema sem dizer o que fazer. */
+  function cmdDoCartao(c) {
+    return c.comando || (c.foto && !c.foto.ligado ? c.foto.comando : null) || null;
+  }
+
+  /* REGRA 8: A CONEXÃO QUE TEM CONSERTO AUTOMÁTICO VIRA BOTÃO.
+     Mesma leitura de `cmdDoCartao`, um andar acima: o servidor manda um id da
+     lista fechada quando existe tarefa capaz de resolver, e manda comando só
+     quando NÃO existe. Os dois nunca vêm juntos, então quem tem `tarefa` não
+     desenha caixa de copiar — e quem tem `comando` diz por que não é botão.
+
+     Até 27/08/2026 estes dois lugares (a aba e o portão de pré-voo) eram os
+     últimos do painel que mandavam copiar `node scripts/…`. Eram também os
+     primeiros que alguém recém-instalado via: para entrar na JoomPro era
+     preciso descobrir o que é um terminal, achar a pasta e colar a linha. */
+  function tarefaDoCartao(c) {
+    return c.tarefa || (c.foto && !c.foto.ligado ? c.foto.tarefa : null) || null;
+  }
+
+  /* Por que ESTE cartão continua mandando ao terminal. O motivo muda com o
+     caso — a conta do ML termina no teclado, uma cópia sem `npm install` não
+     tem o que executar — e quem sabe qual é o servidor, não a tela. Sem esta
+     frase o cartão parece o que ninguém teve tempo de terminar. */
+  function porqueNaoBotao(c) {
+    return c.porqueNaoBotao ||
+      (c.foto && !c.foto.ligado ? c.foto.porqueNaoBotao : null) || "";
+  }
+
   function pintarConexoes(d) {
     var grade = document.getElementById("conex-grade");
     var meta = document.getElementById("conex-meta");
@@ -3329,17 +5058,52 @@
 
     grade.innerHTML = itens.map(function (i) {
       var c = d[i.chave] || {};
+      var idTarefa = tarefaDoCartao(c);
+      var info = catalogoTarefas[idTarefa] || {};
       return '<div class="conex__cartao conex__cartao--' + (c.ligado ? "on" : "off") + '">' +
         '<p class="conex__nome"><span class="conex__ponto" aria-hidden="true"></span>' + esc(i.nome) + "</p>" +
         '<p class="conex__oque">' + esc(i.oque) + "</p>" +
         '<p class="conex__detalhe">' + esc(c.detalhe || "—") + "</p>" +
         (c.via ? '<p class="conex__via">' + esc(c.via) + "</p>" : "") +
-        (c.comando
-          ? '<code class="conex__cmd">' + esc(c.comando) + "</code>" +
-            '<button type="button" class="conex__copiar" data-cmd="' + esc(c.comando) + '">copiar comando</button>'
+        /* Uma conexão pode servir a mais de uma coisa e estar de pé só para
+           uma delas — é o caso da Joom Pulse, cujo MCP dá demanda mas não faz
+           busca por imagem. Dizer só "ligado" ali é afirmar sobre um lado
+           tendo conferido o outro. */
+        (c.foto && !c.foto.ligado
+          ? '<p class="conex__parcial">' + esc(c.foto.detalhe) + "</p>"
           : "") +
+        (idTarefa
+          ? (info.precisa ? '<p class="conex__aviso">' + esc(info.precisa) + "</p>" : "") +
+            '<div class="tarefa__acao">' +
+              '<button type="button" class="btn btn--go conex__ir" ' +
+                'data-tarefa="' + esc(idTarefa) + '" data-chave="' + esc(i.chave) + '">' +
+                esc(info.titulo || "Conectar agora") +
+              "</button>" +
+              '<span class="tarefa__estado" id="conex-estado-' + esc(i.chave) + '" ' +
+                'role="status" aria-live="polite"></span>' +
+            "</div>"
+          : cmdDoCartao(c)
+            ? '<code class="conex__cmd">' + esc(cmdDoCartao(c)) + "</code>" +
+              '<button type="button" class="conex__copiar" data-cmd="' + esc(cmdDoCartao(c)) + '">copiar comando</button>' +
+              /* NÃO É BOTÃO QUE FALTOU. Sem esta linha, o cartão que continua
+                 mandando ao terminal parece o cartão esquecido — e a próxima
+                 pessoa "conserta" transformando num botão que ficaria rodando
+                 para sempre à espera de um teclado. */
+              (porqueNaoBotao(c)
+                ? '<p class="conex__manual">' + esc(porqueNaoBotao(c)) + "</p>" : "")
+            : "") +
         "</div>";
     }).join("");
+
+    /* O clique da conexão. Cada cartão carrega o id da tarefa no próprio
+       elemento, então esta ligação não precisa saber quais conexões existem —
+       ela funciona igual no dia em que entrar a quarta. */
+    Array.prototype.forEach.call(grade.querySelectorAll(".conex__ir"), function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-tarefa");
+        pedirTarefa(id, b, telaDaConexao("conex", b.getAttribute("data-chave"), id));
+      });
+    });
 
     /* Copiar em vez de selecionar à mão: o comando é a única coisa que a pessoa
        precisa levar daqui para o terminal.
@@ -3466,21 +5230,50 @@
     caixa.className = "prevoo prevoo--trava";
     var papeis = listaEmPortugues(caidas.map(function (k) { return PAPEL_CONEXAO[k]; }));
 
+    /* Com pelo menos uma conexão que o próprio painel liga, o texto de cima
+       deixa de mandar a pessoa ao terminal. Ele muda com o que está caído em
+       vez de descrever os dois casos de uma vez: "rode o comando (ou clique)"
+       é a frase que não ajuda ninguém. */
+    var temBotao = caidas.some(function (k) { return (d[k] || {}).tarefa; });
+    var soBotao = caidas.every(function (k) { return (d[k] || {}).tarefa; });
+
     caixa.innerHTML =
       '<p class="prevoo__titulo">' +
         (caidas.length > 1 ? "Faltam " : "Falta ") + esc(papeis) +
       "</p>" +
       '<p class="prevoo__lead">' +
-        "É disso que a busca tira número. Rode o comando " +
-        (caidas.length > 1 ? "de cada uma " : "") +
-        "e confira de novo — leva menos tempo do que descobrir no fim de uma busca." +
+        "É disso que a busca tira número. " +
+        (soBotao
+          ? "Ligue " + (caidas.length > 1 ? "cada uma " : "") + "aqui mesmo — " +
+            "leva menos tempo do que descobrir no fim de uma busca que faltava."
+          : temBotao
+            ? "Ligue aqui o que dá para ligar aqui; o resto está logo abaixo, " +
+              "com o motivo de não ser um botão."
+            : "Rode o comando " + (caidas.length > 1 ? "de cada uma " : "") +
+              "e confira de novo — leva menos tempo do que descobrir no fim de uma busca.") +
       "</p>" +
       '<ul class="prevoo__lista">' +
         caidas.map(function (k) {
           var c = d[k] || {};
+          var idTarefa = c.tarefa || null;
+          var info = catalogoTarefas[idTarefa] || {};
           return "<li><strong>" + esc(NOME_CONEXAO[k]) + "</strong> — " +
             esc(c.detalhe || "fora do ar") +
-            (c.comando ? '<code class="conex__cmd">' + esc(c.comando) + "</code>" : "") +
+            (idTarefa
+              ? (info.precisa ? '<p class="conex__aviso">' + esc(info.precisa) + "</p>" : "") +
+                '<div class="tarefa__acao">' +
+                  '<button type="button" class="btn btn--go prevoo__ir" ' +
+                    'data-tarefa="' + esc(idTarefa) + '" data-chave="' + esc(k) + '">' +
+                    esc(info.titulo || "Conectar agora") +
+                  "</button>" +
+                  '<span class="tarefa__estado" id="prevoo-estado-' + esc(k) + '" ' +
+                    'role="status" aria-live="polite"></span>' +
+                "</div>"
+              : c.comando
+                ? '<code class="conex__cmd">' + esc(c.comando) + "</code>" +
+                  (c.porqueNaoBotao
+                    ? '<p class="conex__manual">' + esc(c.porqueNaoBotao) + "</p>" : "")
+                : "") +
             "</li>";
         }).join("") +
       "</ul>" +
@@ -3494,6 +5287,17 @@
 
     var verBtn = document.getElementById("prevoo-ver");
     if (verBtn) verBtn.addEventListener("click", function () { irParaAba("conexoes"); });
+
+    /* O portão liga a conexão sem sair da aba de quem ia buscar. Quando a
+       última subir, `medirConexoes` chama esta função de novo, `caidas` fica
+       vazia e o `liberar()` abre o formulário — o botão fecha o próprio
+       portão. */
+    Array.prototype.forEach.call(caixa.querySelectorAll(".prevoo__ir"), function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-tarefa");
+        pedirTarefa(id, b, telaDaConexao("prevoo", b.getAttribute("data-chave"), id));
+      });
+    });
 
     /* Sem isto, reconectar exigia F5 — e quem acabou de rodar o comando no
        terminal não tem por que adivinhar que a tela não se atualiza sozinha. */
@@ -3509,6 +5313,33 @@
     }
   }
 
+  /* O CARTÃO DE CONEXÃO MENTIA ATÉ O F5.
+     Medido em teste controlado em 27/08/2026: com a aba Conexões aberta na
+     tela, a sessão foi arrancada do disco e o cartão continuou VERDE, dizendo
+     "extraída há 9 h", por mais de 40 segundos. Só o F5 contava a verdade.
+
+     O contraste é o que denuncia: a faixa de queda percebe em ~3 s e se limpa
+     sozinha; o cartão ao lado não faz nem uma coisa nem outra. Duas partes do
+     mesmo painel, dois pesos — e a que fica verde por engano é justamente a
+     que a pessoa consulta para saber se pode confiar no resto.
+
+     Remede só enquanto a aba está aberta. Fora dela ninguém está olhando, e
+     bater no servidor a cada quinze segundos por uma tela escondida é gastar
+     a bateria de quem deixou o painel aberto num canto. */
+  var CONEX_RITMO = 15000;
+  var conexRelogio = null;
+
+  function acompanharConexoes(ligar) {
+    if (conexRelogio) { clearInterval(conexRelogio); conexRelogio = null; }
+    if (!ligar) return;
+    conexRelogio = setInterval(function () {
+      /* sem contato com o programa não adianta perguntar: a faixa do topo já
+         está dizendo a coisa maior, e o erro daqui viraria ruído em cima dela */
+      if (falhasSeguidas >= SEM_CONTATO_APOS) return;
+      medirConexoes();
+    }, CONEX_RITMO);
+  }
+
   function medirConexoes(porPedido) {
     return fetch("/api/conexoes", { cache: "no-store" })
       .then(function (r) { return r.json(); })
@@ -3519,14 +5350,19 @@
       })
       .catch(function () {
         var meta = document.getElementById("conex-meta");
-        if (meta) meta.textContent = "não deu para verificar — o servidor está rodando? (node server.js)";
+        if (meta) meta.textContent = "não deu para verificar — " + porqueFalhou(null) + ".";
         /* Servidor fora do ar é problema de quem opera, não motivo para esconder
            o formulário de quem só quer buscar. */
         pintarPrevoo({}, true);
       });
   }
 
-  medirConexoes();
+  /* O catálogo ANTES da primeira pintura: é dele que sai o rótulo do botão e o
+     aviso de que uma janela vai abrir. Pintar antes desenharia "Conectar
+     agora" sem aviso nenhum, e a regra 8 é explícita — executar sozinho não é
+     executar às escondidas. Se o catálogo não vier, a pintura acontece do
+     mesmo jeito: uma conexão sem cartão é pior que um cartão sem rótulo bom. */
+  carregarCatalogoTarefas().then(function () { medirConexoes(); });
 
   var regEl = {
     form:          document.getElementById("regras-form"),
@@ -3540,8 +5376,29 @@
     msg:           document.getElementById("regras-msg")
   };
 
+  /* O último conjunto de regras que o servidor CONFIRMOU. É para onde os
+     campos voltam quando um valor é recusado — a aba tem de mostrar o que
+     está valendo, nunca o que foi tentado. */
+  var regrasCfg = null;
+
+  /* o nome que aparece na tela, para a recusa poder apontar o campo */
+  var NOME_DA_REGRA = {
+    minContribuicaoPct: "Contribuição mínima",
+    minVisitasDia: "Demanda mínima",
+    maxFornecedoresPorCard: "Fornecedores por card"
+  };
+
   function preencherRegras(r) {
     if (!r) return;
+    regrasCfg = r;
+    /* O GLOBAL ERA ESCRITO SÓ NA CARGA DA PÁGINA.
+       `window.JOOM_REGRAS` existe para o card saber quantos fornecedores
+       mostrar antes do "ver o restante" — e quem o escrevia era o fetch
+       inicial, não esta função. Resultado: salvar 5 na aba Regras deixava
+       os cards em 3 até alguém recarregar a página, com a tela dizendo 5.
+       Aqui ele é escrito nos dois caminhos, que é o que "uma fonte só"
+       queria dizer desde o começo. */
+    window.JOOM_REGRAS = r;
     if (regEl.contribuicao) regEl.contribuicao.value = r.minContribuicaoPct;
     if (regEl.visitas) regEl.visitas.value = r.minVisitasDia;
     if (regEl.fornecedores) regEl.fornecedores.value = r.maxFornecedoresPorCard;
@@ -3672,10 +5529,13 @@
          desenhado antes desta resposta chegar. Sem o global, o card cairia
          sempre no padrão 3 e a regra da tela não valeria para nada — que é
          exatamente o defeito que ela tinha até hoje, por outro motivo. */
-      window.JOOM_REGRAS = r;
       preencherRegras(r);
       /* agora o campo de visitas tem o valor em vigor: a prévia pode falar */
       preverDemanda();
+      /* e o corte em vigor pode ser comparado com a margem de cada card:
+         antes disto, o aviso de "abaixo do seu corte" dependia de o fetch
+         das regras vencer a corrida contra o primeiro desenho dos cards. */
+      paintResults();
     })
     .catch(function () { /* sem servidor: a aba mostra os padrões do HTML */ });
 
@@ -3687,14 +5547,31 @@
       fetch("/api/regras", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          minContribuicaoPct: Number(regEl.contribuicao.value),
-          minVisitasDia: Number(regEl.visitas.value),
-          maxFornecedoresPorCard: Number(regEl.fornecedores.value),
-          exigirVisaoAprovada: !!regEl.visao.checked,
-          refinoVisao: !!(regEl.visaoLigada && regEl.visaoLigada.checked),
-          modeloVisao: regEl.modelo ? regEl.modelo.value : undefined
-        })
+        body: JSON.stringify((function () {
+          /* CAMPO VAZIO NÃO É ZERO — e era o que ia daqui.
+             `Number("")` é 0, e 0 é um corte válido: esvaziar a Contribuição
+             mínima e salvar DESLIGAVA o corte de margem, calado. Quem testou
+             em 27/08/2026 salvou com um campo em branco, não recebeu nem erro
+             nem confirmação, e ao recarregar viu os valores antigos de volta —
+             sem nunca saber o que tinha acontecido.
+
+             Campo em branco agora simplesmente não viaja: o servidor mantém o
+             que já valia, e é isso que a pessoa esperava ao não digitar nada. */
+          var corpo = {
+            exigirVisaoAprovada: !!regEl.visao.checked,
+            refinoVisao: !!(regEl.visaoLigada && regEl.visaoLigada.checked),
+            modeloVisao: regEl.modelo ? regEl.modelo.value : undefined
+          };
+          function por(chave, el) {
+            if (!el || el.value === "") return;
+            var v = Number(el.value);
+            if (isFinite(v)) corpo[chave] = v;
+          }
+          por("minContribuicaoPct", regEl.contribuicao);
+          por("minVisitasDia", regEl.visitas);
+          por("maxFornecedoresPorCard", regEl.fornecedores);
+          return corpo;
+        })())
       })
       .then(function (r) {
         if (!r.ok) return r.json().then(function (j) { throw new Error(j.erro || r.status); });
@@ -3702,6 +5579,29 @@
       })
       .then(function (r) {
         preencherRegras(r);
+        /* O QUE A REGRA MANDA NA TELA JÁ VALE; o que ela manda no CORTE, não.
+           `maxFornecedoresPorCard` é desenho: cinco fornecedores em vez de
+           três aparecem agora. O corte por margem e por demanda é da
+           montagem, e é por isso que o botão abaixo existe. Repintar aqui
+           também é o que faz o aviso "abaixo do seu corte" surgir no instante
+           em que a pessoa aperta o corte — antes ele esperava um F5. */
+        paintResults();
+
+        /* A RECUSA VEM ANTES DO "SALVO", pelo mesmo motivo da memória de
+           custos: dizer "salvo" sobre um valor que o servidor descartou manda
+           a pessoa embora com uma premissa que ela não tem. */
+        var fora = r._recusados || [];
+        if (fora.length && regEl.msg) {
+          regEl.msg.className = "form__msg form__msg--erro";
+          regEl.msg.textContent = "Não aceitei " +
+            fora.map(function (x) { return NOME_DA_REGRA[x.campo] || x.campo; }).join(" nem ") +
+            ": " + fora.map(function (x) {
+              return String(x.valor) + " está fora de " + x.de + "–" + x.ate;
+            }).join(" · ") +
+            ". O resto foi salvo, e os campos voltaram para o que vale.";
+          return;
+        }
+
         if (regEl.msg && !(r._envAtiva && Object.keys(r._envAtiva).length)) {
           regEl.msg.className = "form__msg form__msg--ok";
           /* dizer QUANDO passa a valer evita a pergunta seguinte: os cards na
@@ -3714,19 +5614,45 @@
              sobre número que JÁ está medido. Não precisa: o montar-data.js
              remonta o painel a partir do que está em disco, em segundos.
 
-             O comando vai em <code> e o texto é fixo — nada aqui vem do
-             servidor, então não há como um valor virar marcação. */
-          regEl.msg.textContent = "Salvo. Os cards na tela continuam com a regra anterior. Para aplicar ao que já está medido, sem repetir a busca, rode ";
-          var cmd = document.createElement("code");
-          cmd.textContent = "node scripts/montar-data.js";
-          regEl.msg.appendChild(cmd);
-          regEl.msg.appendChild(document.createTextNode(" e recarregue a página."));
+             ATÉ 27/08/2026 ISSO ERA UM COMANDO PARA COPIAR — e era o último
+             lugar do painel que ainda pedia isso (regra 8: na tela, tarefa é
+             botão). Pior: um usuário novo copiou, rodou, e o montar-data.js
+             respondeu com stack trace — numa instalação nova não há o que
+             remontar. A tela dava uma receita que quebrava.
+
+             As duas metades foram consertadas juntas: aqui o botão, e no
+             montar-data.js a recusa em uma linha em vez da pilha de chamadas.
+             Quem está no painel de DEMONSTRAÇÃO não recebe nem o botão — ali
+             não existe busca em disco, e oferecer "aplicar aos cards" para
+             cards inventados é a mesma mentira em outra roupa. */
+          regEl.msg.textContent = "";
+          var demo = !window.JOOM_DATA || window.JOOM_DATA.pedido === "DEMONSTRACAO";
+          if (demo) {
+            regEl.msg.textContent = "Salvo. Vale na primeira busca que você rodar.";
+          } else {
+            var tela = telaDaRemontagem("regras");
+            regEl.msg.appendChild(document.createTextNode(
+              "Salvo. Os cards na tela ainda estão com a regra anterior. "));
+            var bt = document.createElement("button");
+            bt.type = "button";
+            bt.className = "btn btn--ghost";
+            bt.textContent = tela.rotulo;
+            var est = document.createElement("span");
+            est.id = tela.estado;
+            est.className = tela.classe;
+            bt.addEventListener("click", function () { pedirTarefa("remontar", bt, telaDaRemontagem("regras")); });
+            regEl.msg.appendChild(bt);
+            regEl.msg.appendChild(est);
+          }
         }
       })
       .catch(function (e) {
+        /* mesma regra da Memória de custos: recusou, o campo volta */
+        preencherRegras(regrasCfg);
         if (regEl.msg) {
           regEl.msg.className = "form__msg form__msg--erro";
-          regEl.msg.textContent = "Não salvou: " + e.message + ". O servidor está rodando? (node server.js)";
+          regEl.msg.textContent = "Não salvou: " + porqueFalhou(e) +
+            ". Os campos voltaram para o que está valendo.";
         }
       })
       .then(function () { regEl.salvar.disabled = false; });

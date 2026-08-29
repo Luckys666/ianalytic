@@ -142,8 +142,28 @@ function comAfiliado(hostPadrao, caminho, parceiro, tipo) {
 function pelaNossaBase(caminho, hostPadrao, tipo) {
   var base = (cfg().redirect || {}).base;
   if (!base) return null;
+  var semBarra = base.replace(/\/+$/, "");
+
+  /* JÁ É UM LINK NOSSO? Devolve como está.
+
+     Sem esta guarda, um link que já passou por aqui era embrulhado de novo —
+     `/r/joompro?u=<o nosso próprio /r/joompro?u=…>`. O servidor desembrulha UMA
+     camada, encontra no `u` um host que não é da Joom, recusa (com razão: é a
+     mesma validação que impede redirect aberto) e manda o cliente para a
+     vitrine. **Continuava creditando o parceiro**, e é por isso que não parecia
+     defeito: o cliente só chegava sem o produto que estava olhando.
+
+     Acontece quando a URL de entrada vem do histórico, onde o que ficou
+     gravado já é o link final — o `server.js` monta a aba de conferência a
+     partir do snapshot da base e chama o `joompro()` outra vez.
+
+     Medido em 26/08/2026: 17 dos 59 candidatos da aba de conferência saíam
+     assim, exatamente os que tinham snapshot; os outros 42 vinham de
+     `dados/resultados/`, que guarda caminho cru, e saíam certos. */
+  if (String(caminho).indexOf(semBarra + "/r/") === 0) return caminho;
+
   var alvo = /^https?:/i.test(caminho) ? caminho : hostPadrao + caminho;
-  return base.replace(/\/+$/, "") + "/r/" + tipo + "?u=" + encodeURIComponent(alvo);
+  return semBarra + "/r/" + tipo + "?u=" + encodeURIComponent(alvo);
 }
 
 /* Caminho ausente virava TEXTO: `HOST_JOOMPRO + undefined` produz
@@ -188,6 +208,26 @@ function hostApi(qual) {
   return qual === "joompulse" ? HOST_JOOMPULSE : HOST_JOOMPRO;
 }
 
+/* O CUBO DA JOOM PULSE TEM DUAS PORTAS.
+   O MCP (https://joompulse.com/mcp) exige um access token OAuth, e o único
+   lugar de onde este projeto tirava esse token — o cofre do Claude Code — não
+   promete guardá-lo: medido em 27/08/2026, ele grava `expiresAt: 0`, não tem
+   `refreshToken` e chega a ficar com o `accessToken` vazio, porque o Claude
+   Code mantém o token em memória. A busca parava três vezes por noite pedindo
+   "abra o Claude Code e use o MCP uma vez".
+
+   O dashboard consulta o MESMO cubo por esta rota, autenticado pela sessão do
+   navegador (scripts/sessao-pulse.json) — credencial que este projeto sabe
+   criar sozinho com `conectar-joompulse.js --login`, e que já está em disco
+   para a busca por imagem. Mesmo formato CubeJS, uma dependência a menos.
+
+   Devolve caminho RELATIVO: quem chama usa `hostApi("joompulse")` como
+   baseURL, que é o que mantém o host num lugar só. */
+function cuboDaSessao(query) {
+  return "/dashboard/cubejs-api/v1/load?query=" +
+    encodeURIComponent(JSON.stringify(query)) + "&queryType=multi";
+}
+
 /* Como está o rateio até agora — usado pelo painel e pelo relatório para
    mostrar que a divisão é uniforme, e por nós para conferir. */
 function resumoRateio() {
@@ -209,6 +249,7 @@ module.exports = {
   joompro: joompro,
   joompulse: joompulse,
   hostApi: hostApi,
+  cuboDaSessao: cuboDaSessao,
   proximoParceiro: proximoParceiro,
   resumoRateio: resumoRateio,
   degradado: degradado,

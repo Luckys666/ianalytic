@@ -159,6 +159,16 @@ async function umaPergunta(base) {
     return { semRedirect: resposta.status + (destino ? "" : " sem cabeçalho Location") };
   }
 
+  /* O TETO POR IP RESPONDE IGUAL A "NINGUÉM É CREDITADO" — e não é a mesma coisa.
+     Esta medição faz uma volta inteira do rodízio de uma vez, do mesmo IP: é
+     exatamente o padrão que o teto do servidor existe para conter. Barrado, o
+     /r/ devolve o alvo cru — o MESMO sintoma da PARCEIROS ausente. Sem
+     distinguir os dois, esta trava mandaria alguém mexer numa variável de
+     produção que está certa. O servidor diz qual é qual em X-Rodizio. */
+  if (String(resposta.headers.get("x-rodizio") || "").toLowerCase() === "teto") {
+    return { teto: true };
+  }
+
   /* O 302 que devolve o alvo cru: exatamente o estado medido em 11/08/2026. */
   var cru = destino === ALVO_DE_TESTE || destino === encodeURI(ALVO_DE_TESTE);
   return { cru: cru, destino: destino };
@@ -192,6 +202,13 @@ async function perguntarAoServidor(base, quantosParceiros) {
     }
     if (r.semRedirect) {
       erro = "o servidor respondeu " + r.semRedirect + " — o redirect de afiliado não está no ar.";
+      break;
+    }
+    if (r.teto) {
+      erro = "o teto por IP do servidor barrou esta medição (X-Rodizio: teto). " +
+        "A trava NÃO está afirmando que a distribuição credita, nem que ela deixou de creditar — " +
+        "ela mediu rápido demais do mesmo endereço. Espere a janela do teto passar e rode de novo, " +
+        "ou meça de outra rede.";
       break;
     }
     if (r.cru) crus++;

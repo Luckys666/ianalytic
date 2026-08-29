@@ -146,8 +146,18 @@ function mensagem() {
     path.relative(path.join(__dirname, ".."), ARQ);
 }
 
+/* Quem só quer SABER se há busca em andamento, sem tomar nada. É o que o vigia
+   pergunta antes de iniciar uma tarefa que roda a esteira — tomar a trava aqui
+   seria pior que não perguntar, porque quem toma é a esteira que ele está
+   prestes a iniciar, e ela esbarraria na trava do próprio vigia. */
+function ocupada() {
+  var l = ler();
+  return ativo(l, Date.now()) ? l : null;
+}
+
 module.exports = {
   tomar: tomar,
+  ocupada: ocupada,
   soltar: soltar,
   passarPara: passarPara,
   processoVivo: processoVivo,

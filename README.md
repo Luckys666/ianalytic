@@ -36,8 +36,45 @@ ficaram e por quê.
 Você precisa de [Node 18 ou mais novo](https://nodejs.org). O resto o
 instalador resolve.
 
-Baixe o `.zip` da [última release](../../releases/latest) e extraia. Dentro da
-pasta:
+### O caminho mais fácil: peça ao agente
+
+Se você tem o [Claude Code](https://claude.com/claude-code) instalado, não
+precisa saber nenhum comando deste README. Clone, abra e peça:
+
+```bash
+git clone https://github.com/Luckys666/ianalytic.git
+cd ianalytic
+claude
+```
+
+Dentro dele, em português:
+
+> instale e abra o painel
+
+Ele instala o que falta, sobe o painel, abre no navegador e liga as três
+conexões — duas delas vão pedir o seu login, porque as contas são suas. Depois
+é conversa: *"procure tesoura de poda"*, *"por que não veio nenhum card?"*.
+
+O manual que ele segue é o [CLAUDE.md](CLAUDE.md), e as instruções de cada
+tarefa estão em `agente/skills/`, instaladas na primeira vez. Se preferir
+comandos, eles continuam todos aqui embaixo — o agente roda exatamente os
+mesmos.
+
+### Sem o Claude Code: dois cliques
+
+Baixe o `.zip` da [última release](../../releases/latest) e extraia. Clique
+duas vezes em **`IAnalytic.cmd`** (Windows) ou **`IAnalytic.command`** (Mac e
+Linux). Na primeira vez ele instala o que falta, sobe o painel e abre o
+navegador sozinho; nas seguintes, só abre. Se o Node não estiver instalado, ele
+abre a página de download e explica o que fazer — é a única coisa que ninguém
+instala por você.
+
+No Mac a primeira abertura pode ser recusada porque o sistema não conhece quem
+assinou o arquivo: clique nele com o botão direito e escolha **Abrir**.
+
+### No terminal, se você prefere
+
+Dentro da pasta:
 
 ```bash
 npm install
@@ -59,16 +96,27 @@ Os únicos passos que ninguém faz por você são os logins, porque as contas s�
 suas:
 
 ```bash
-node scripts/conectar-joompro.js --login   # abre o navegador para você entrar
-node scripts/conectar-ml.js                # autoriza a sua conta do Mercado Livre
-node server.js                             # painel em http://localhost:8777
+node scripts/conectar-joompro.js --login     # abre o navegador para você entrar
+node scripts/conectar-joompulse.js --login   # a mesma janela, a conta da Joom Pulse
+node scripts/conectar-ml.js                  # autoriza a sua conta do Mercado Livre
+node abrir-painel.js                         # painel em http://localhost:8777
 ```
 
-Falta uma terceira conexão, e ela não tem comando: a Joom Pulse. Autorize o MCP
-`joompulse` uma vez no Claude Code desta máquina e a busca passa a usar essa
-autorização sozinha. A aba **Conexões** do painel mostra o estado das três a
-qualquer momento — e, enquanto alguma faltar, o formulário de busca nem
-aparece, para você não gastar minutos numa busca que voltaria pela metade.
+As duas contas Joom entram pela **mesma janela e no mesmo perfil**: você loga
+uma vez em cada e o projeto guarda as sessões. A da Joom Pulse responde por
+duas coisas — a demanda do mercado e a busca por foto —, e é por isso que ela
+ganhou comando próprio em 27/08/2026. Antes o pedido era autorizar o MCP
+`joompulse` no Claude Code, e isso saiu: o token daquele caminho não é durável
+nesta máquina, e a busca parava pedindo uma reautorização que não resolvia.
+
+Suba o painel pelo `abrir-painel.js` (ou pelo atalho de duplo clique
+`IAnalytic.cmd` / `IAnalytic.command`), e não pelo `server.js` direto: ele sobe
+junto o processo que EXECUTA as tarefas dos botões. Só o servidor no ar faz o
+clique ser gravado e nunca acontecer.
+
+A aba **Conexões** do painel mostra o estado das três a qualquer momento — e,
+enquanto alguma faltar, o formulário de busca nem aparece, para você não gastar
+minutos numa busca que voltaria pela metade.
 
 Prefere não digitar nada? Abra o Claude Code nesta pasta e peça para ele subir
 o painel. O passo a passo está em [docs/cliente/GUIA.md](docs/cliente/GUIA.md).

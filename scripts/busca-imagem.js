@@ -65,7 +65,7 @@ function log(m) {
 
 (async function () {
   if (!fs.existsSync(SESSAO)) {
-    console.error("sem scripts/sessao-pulse.json — rode: node scripts/extrair-sessao-pulse.js");
+    console.error("sem scripts/sessao-pulse.json — rode: node scripts/conectar-joompulse.js --login");
     process.exit(1);
   }
   var estado = JSON.parse(fs.readFileSync(SESSAO, "utf8").replace(/^﻿/, ""));

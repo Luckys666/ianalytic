@@ -66,8 +66,14 @@
    UMA vez é a sessão logada da JoomPulse (`scripts/sessao-pulse.json`), que o
    byImage usa porque o MCP não expõe busca por imagem — só `query_cubejs` e
    `read_resource`. Sem ela o script para no passo 1 e imprime o comando que a
-   cria (`node scripts/extrair-sessao-pulse.js`), em vez de seguir com zero
-   candidatos.
+   cria (`node scripts/conectar-joompulse.js --login`), em vez de seguir com
+   zero candidatos.
+
+   Até 26/08/2026 esse comando era o `extrair-sessao-pulse.js`, que só sabe ler
+   o perfil do MCP do Playwright — pasta que em máquina sem aquele MCP nunca
+   existiu. A busca por foto parava mandando rodar algo que não tinha como
+   funcionar ali. É o mesmo defeito que a JoomPro corrigiu em 11/08, e a
+   JoomPulse só corrigiu quando alguém clicou.
    ============================================================ */
 
 var fs = require("fs");
@@ -110,10 +116,25 @@ if (!(corte > 0)) {
 }
 
 /* O cubo devolve no máximo 100 linhas por consulta (limite do servidor, não do
-   cliente). O byImage devolve ~50 candidatos, então um lote de 40 productId
-   cabe com folga mesmo que algum produto de catálogo traga mais de um anúncio. */
+   cliente). O byImage devolve ~50 candidatos, e o lote precisa caber com folga
+   mesmo que algum produto de catálogo traga mais de um anúncio.
+
+   O LOTE ERA 40, E 40 NÃO PASSA. Medido em 28/08/2026, com um pedido de 39
+   productId: esta consulta — 12 dimensões (id, productId, productName,
+   productImage, merchantName e as sete merchantCategoryL) mais 5 medidas —
+   passa até 37 valores no filtro e leva 403 de 38 em diante. Determinístico:
+   38 e 39 falharam nas quatro tentativas, 36 e 37 passaram na primeira. Não é
+   a sessão (o `--testar` responde "sessão VÁLIDA" no mesmo minuto), não é o
+   cubo (uma consulta nua nele responde) e não é o `limit` de 100 (39 ids com
+   dimensão única devolvem 21 linhas sem reclamar): é a CARGA da consulta,
+   filtro × colunas. Foi assim que a busca da manilha morreu antes de publicar
+   qualquer coisa — 39 candidatos, um lote só, 403.
+
+   O corte de verdade é do servidor e não está documentado; 25 dá margem para
+   ele apertar um pouco sem derrubar a busca de novo. Mexer nas colunas de
+   `campos()` mexe neste teto — se acrescentar dimensão, refaça a medida. */
 var CUBO = "MlbProductsSortedByProductId";
-var LOTE = 40;
+var LOTE = 25;
 
 function lerJson(p) {
   return JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, ""));
@@ -222,8 +243,8 @@ function descobrir() {
       "  " + falhas.join("\n  "),
       "",
       "A busca por imagem usa a sessão logada da JoomPulse (o MCP não faz byImage).",
-      "Crie/renove a sessão:  node scripts/extrair-sessao-pulse.js",
-      "(feche o navegador do MCP antes — com ele aberto os cookies ficam em memória)"
+      "Crie/renove a sessão:  node scripts/conectar-joompulse.js --login",
+      "(ele abre o navegador no perfil do projeto e espera você entrar na conta)"
     ]);
   }
 

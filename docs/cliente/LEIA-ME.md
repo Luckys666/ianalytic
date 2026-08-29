@@ -12,19 +12,34 @@ demanda do Mercado Livre e o custo de importação.
 
 ## Quem roda a busca
 
-O painel **registra** o pedido — a palavra-chave ou as fotos que você enviou. Ele
-não sai atrás dos dados sozinho. Quem faz isso é a busca, que roda à parte: peça
-ao agente Claude nesta pasta, ou rode você mesmo.
+O painel **registra** o pedido — a palavra-chave ou as fotos que você enviou — e
+manda executá-lo no mesmo clique. Quem executa não é o servidor: essa fronteira
+é de propósito, porque um servidor HTTP que roda comandos é um servidor HTTP que
+roda comandos, mesmo escutando só em `127.0.0.1`.
+
+O trabalho é dividido em três:
+
+    o painel    pede uma tarefa de uma lista fechada
+    o servidor  grava o pedido, e não executa nada
+    o vigia     lê o pedido, executa e escreve o andamento
+
+O vigia é um processo à parte, e sobe junto quando o painel é aberto pelo atalho
+de duplo clique (`IAnalytic.cmd` / `IAnalytic.command`) ou pelo
+`node abrir-painel.js`. Subir só o `server.js` deixa o painel sem braço: o
+pedido é gravado e ninguém o pega.
 
 ```bash
-node server.js                              # o painel, em http://localhost:8777
+node abrir-painel.js                        # painel + vigia, em http://localhost:8777
+node server.js                              # só o painel — os botões pedem e ninguém executa
 node scripts/buscar.js "tesoura de poda"    # a busca inteira, a partir da palavra
 node scripts/buscar.js                      # a mesma coisa, usando o pedido do painel
 node scripts/modo-foto.js                   # a busca inteira, a partir da foto do pedido
 ```
 
-Se você clicar em Procurar produto e a barra de andamento não sair do lugar, o
-próprio painel explica: o pedido ficou guardado e a busca ainda não começou.
+Se você clicar em Procurar produto e a barra de andamento não sair do lugar por
+uns quarenta segundos, o próprio painel explica: o pedido ficou guardado e
+ninguém o pegou. O aviso vem com um botão que inicia a busca — é o plano B de
+quando não há vigia de pé, não o caminho normal.
 
 **Uma busca por vez, e o programa trava isso.** O pedido ativo, a fila e o
 `data.js` são de uma busca só. Começar outra enquanto uma roda é recusado, com o
@@ -46,14 +61,24 @@ Uma busca por palavra-chave faz, nesta ordem:
 
 1. **Pergunta pelo lado da venda.** Pela Joom Pulse, quais anúncios do Mercado
    Livre têm o termo no título — e monta a fila da busca. O filtro é literal:
-   cada palavra do termo precisa aparecer no nome do anúncio.
+   cada palavra do termo precisa aparecer no nome do anúncio. Quem responde é a
+   sessão do navegador — a mesma que a busca por foto usa. Em máquina que ainda
+   não fez esse login, o MCP `joompulse` do Claude Code serve de reserva.
 2. **Mede a demanda**, três coisas nesta ordem: a comissão real daquele anúncio
    (ela varia por categoria e por tipo de anúncio, não é um número fixo), as
    avaliações e as visitas.
 3. **Roda a esteira** — o nome que damos aos passos que trazem o custo e montam
-   o painel: sobe a foto de cada anúncio na JoomPro e traz os candidatos com o
+   o painel: sobe as fotos de cada anúncio na JoomPro e traz os candidatos com o
    preço real → monta a conta → escolhe os fornecedores de cada card → gera o
    `data.js`, que é o painel.
+
+São **até três fotos por produto**, e não uma. O índice visual da JoomPro
+devolve uma vizinhança diferente para cada foto do mesmo item — ângulo, fundo e
+recorte mudam quem aparece —, então uma foto só é uma amostra de um catálogo que
+tem mais. A primeira da lista é a principal e nunca muda: no modo foto é a sua,
+no modo palavra é a do anúncio alvo; as outras entram como reforço. Três, e não
+quatro, porque cada foto a mais é um upload por produto, e a JoomPro começa a
+recusar quando a busca satura. `JOOM_FOTOS_POR_PRODUTO` ajusta.
 
 A medição de demanda vem **antes** da esteira, nunca ao mesmo tempo. Quem escreve
 o painel é o último passo da esteira, e ele publica o que existir no momento em
@@ -108,11 +133,18 @@ Como vem de fábrica:
 
 | regra | como vem | o que faz |
 |---|---|---|
-| Contribuição mínima | 25% | abaixo disso o produto não vira card — e entra no contador de "sem margem", nunca some calado |
+| Contribuição mínima | 25% | abaixo disso o produto não vira card — vai para a lista de "sem margem", nunca some calado |
 | Demanda mínima | 5 visitas/dia | só é aplicada quando alguma visita foi medida; sem a conta do ML conectada o corte não roda e o painel diz isso |
 | Fornecedores por card | 3 | quantos aparecem de cara; o resto fica atrás de um clique |
 | Exigir visão aprovada | desligado | só entra fornecedor que a comparação de fotos confirmou — exige ter rodado com o refino ligado |
 | Refino de visão | desligado | a comparação de fotos descrita acima |
+
+Corte não é sumiço. Os produtos que ficaram abaixo da margem ou da demanda
+aparecem no painel atrás de um clique, com o quanto faltou em cada um — e isso
+vale também quando NENHUM passou e a tela diz "nenhum produto foi encontrado".
+É por ali que se vê se o corte é que está apertado demais para o nicho: um
+produto a 24% e um a -300% são decisões diferentes, e sem o número os dois têm
+a mesma aparência.
 
 As mudanças valem a partir da **próxima** vez que a esteira montar o painel: elas
 não remexem no que já está na tela.
@@ -127,6 +159,7 @@ o painel avisa na tela quando isso está acontecendo.
 | `JOOM_MIN_CONTRIBUICAO_PCT` | piso de margem de contribuição |
 | `JOOM_MIN_VISITAS_DIA` | piso de demanda, em visitas por dia |
 | `JOOM_TETO_FORNECEDORES` | quantos candidatos ficam guardados por produto (padrão 60) |
+| `JOOM_FOTOS_POR_PRODUTO` | quantas fotos do mesmo produto vão à JoomPro (padrão 3, teto 8) |
 | `JOOM_RELATORIO=1` | gera o relatório em HTML e PDF no fim da busca |
 | `JOOM_POOL=N` | quantas sessões anônimas sobem fotos na JoomPro ao mesmo tempo |
 | `JOOM_CHROME` | caminho do navegador, se ele não estiver onde procuramos |
@@ -151,9 +184,10 @@ dados/calculado/        a conta pronta
 dados/base/             o seu histórico, que vai acumulando busca após busca
 ```
 
-`scripts/sessao.json` guarda a sua sessão logada da JoomPro. É credencial:
-não mande para ninguém e não coloque no git — o `.gitignore` que vem no pacote
-já protege esses arquivos, e é por isso que ele acompanha a distribuição.
+`scripts/sessao.json` guarda a sua sessão logada da JoomPro, e
+`scripts/sessao-pulse.json` a da Joom Pulse. São credenciais: não mande para
+ninguém e não coloque no git — o `.gitignore` que vem no pacote já protege esses
+arquivos, e é por isso que ele acompanha a distribuição.
 
 O painel escuta só em `127.0.0.1`, de propósito. Trocar por `0.0.0.0` deixa
 qualquer um na mesma rede baixar esses arquivos pela porta 8777.
@@ -162,7 +196,12 @@ qualquer um na mesma rede baixar esses arquivos pela porta 8777.
 
 ## Tempo
 
-Medido no projeto: os cards aparecem em cerca de **40 segundos**. Com a
-comparação de fotos ligada, a busca completa leva cerca de **3,5 minutos** — o
-painel sobe antes, já com a peneira do título aplicada, e se remonta sozinho
-quando a comparação de fotos termina.
+A busca leva minutos, e quem manda no relógio é o passo que sobe fotos na
+JoomPro: são até três consultas por produto, e quantos produtos entram depende da
+palavra. Uma busca por foto costuma ter alvo único e termina bem antes de uma
+palavra ampla.
+
+O painel não espera o fim de tudo para aparecer: ele sobe assim que a esteira
+monta o resultado com a peneira do título aplicada, e se remonta sozinho quando
+a comparação de fotos termina. Ligada, ela acrescenta cerca de **3,5 minutos** e
+roda em segundo plano — os cards já estão na tela enquanto isso.

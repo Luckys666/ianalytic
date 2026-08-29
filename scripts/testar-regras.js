@@ -252,9 +252,31 @@ try {
     JSON.parse(fs.readFileSync(ARQ_G, "utf8"))._minVisitasDia, "a nota que explica");
 
   /* O aviso é metade do conserto: sem ele, a pessoa vê os cortes mudarem e não
-     tem como ligar isso ao git. */
+     tem como ligar isso ao git.
+
+     MAS O AVISO NÃO É O MESMO PARA TODO MUNDO. Dois usuários novos, testando
+     a release limpa em 27/08/2026, leram "se você tinha ajustes aí e eles
+     sumiram, foi o git" na PRIMEIRA execução — e os dois registraram o mesmo
+     susto, com as mesmas palavras: "eu acabei de instalar". Para quem nunca
+     teve ajuste, esse aviso inventa uma perda.
+
+     O que separa os dois é `dados/pedidos` em disco: quem já usou tem busca
+     guardada; quem extraiu o zip agora, não. */
   conferir("avisou alguma coisa", ditas.length > 0, true);
-  conferir("e o aviso diz que foi o git", ditas.join(" ").indexOf("git") >= 0, true);
+  conferir("na instalação NOVA, o aviso não fala de git",
+    ditas.join(" ").indexOf("git") >= 0, false);
+  conferir("e diz o que fazer com os cortes",
+    /aba Regras/i.test(ditas.join(" ")), true);
+
+  /* Agora o outro caso: quem ATUALIZOU uma cópia que já rodou busca. Para
+     essa pessoa a frase do git é verdadeira e necessária — foi ela que
+     realmente perdeu ajuste. */
+  try { fs.unlinkSync(ARQ_G); } catch (e) {}
+  fs.mkdirSync(path.join(path.dirname(path.dirname(ARQ_G)), "dados", "pedidos"), { recursive: true });
+  var ditasQuemAtualizou = [];
+  G.garantir(function (l) { ditasQuemAtualizou.push(l); });
+  conferir("quem já usou continua sendo avisado sobre o git",
+    ditasQuemAtualizou.join(" ").indexOf("git") >= 0, true);
 
   /* Segunda chamada: quem já tem arquivo não pode ter o ajuste sobrescrito. */
   fs.writeFileSync(ARQ_G, JSON.stringify({ minVisitasDia: 3 }), "utf8");

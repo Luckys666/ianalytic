@@ -22,6 +22,7 @@
 
 var fs = require("fs");
 var path = require("path");
+var FotosDaBusca = require("../nucleo/fotos-da-busca.js");
 
 var RAIZ = path.join(__dirname, "..");
 
@@ -139,7 +140,27 @@ grupos.forEach(function (g) {
     };
   });
 
-  jobs.push({ id: alvo.id, nome: alvo.nome, fotos: [alvo.imagem] });
+  /* AQUI QUASE SEMPRE SAI UMA FOTO SÓ, E NÃO É DESCUIDO.
+     Os anúncios são agrupados POR `productImage` (a regra 1.1, logo acima):
+     mesma imagem = mesmo produto. Logo, toda `a.imagem` deste grupo É a chave
+     do grupo — a segunda lista abaixo são N cópias da primeira, e o
+     `escolher()` deduplica para uma.
+
+     O cubo da Joom Pulse não oferece saída: ele expõe `productImage` (uma URL)
+     e `numImages` (quantas o anúncio tem, sem as URLs). Medido em 27/08/2026
+     contra o /meta do dashboard.
+
+     Então o item 6 do roteiro ("3 a 4 fotos por produto") vale de fato no modo
+     FOTO, onde as referências vêm de productIds diferentes e trazem imagens
+     distintas. Deixamos a chamada montada assim mesmo: no dia em que houver uma
+     segunda fonte — outras imagens do anúncio, pela API do ML — é aqui que ela
+     entra, e o resto do caminho já sabe consumir. */
+  jobs.push({
+    id: alvo.id,
+    nome: alvo.nome,
+    fotos: FotosDaBusca.escolher([alvo.imagem],
+      g.anuncios.map(function (a) { return a.imagem; }))
+  });
   g.anuncios.forEach(function (a) { ids.push(a.id); });
 });
 
@@ -166,6 +187,18 @@ gravar("dados/fila/meli.json", {
 
 gravar("dados/fila/referencias.json", refs);
 gravar("dados/fila/jobs.json", jobs);
+
+/* quantas fotos por produto de fato saíram — um painel montado com 1 foto e um
+   com 3 não são o mesmo painel, e quem depura precisa saber qual rodou */
+if (jobs.length) {
+  /* quantas fontes ESTE produto tinha para oferecer — é o que separa "o
+     anúncio só tem uma foto" de "não havia segunda fonte nesta busca" */
+  var fontes = new Set();
+  (jobs[0].fotos || []).forEach(function (f) { fontes.add(f); });
+  console.log("  jobs.json · " + FotosDaBusca.resumo(jobs[0].fotos, fontes.size) +
+    " · " + jobs.reduce(function (s, j) { return s + (j.fotos || []).length; }, 0) +
+    " busca(s) por imagem no total");
+}
 gravar("dados/fila/raw-ids.txt", ids.join("\n") + "\n");
 
 /* ARITMÉTICA: toda linha do MCP tem que ter destino.

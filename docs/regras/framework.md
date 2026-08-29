@@ -46,6 +46,83 @@ passar nesta régua:
    `git status --short` precisa estar limpo e a instalação do zero (abaixo) tem
    de completar.
 
+8. **Na tela, tarefa é BOTÃO — nunca um comando para copiar.** Quem usa o
+   painel não abre terminal, e não tem por que abrir. Toda ação que o painel
+   sabe explicar, ele tem de saber executar: o botão dispara, a tela mostra o
+   andamento e o resultado aparece ali mesmo.
+
+   Uma caixa com `node scripts/…` para a pessoa copiar é o trabalho entregue
+   pela metade — e é exatamente o que fazia o painel parecer travado quando
+   clicar em *Procurar produto* não produzia nada na tela.
+
+   **Isto não contradiz as regras 3 e 4.** No TERMINAL, erro e pré-requisito
+   continuam entregando a próxima linha de comando: quem lê ali já está num
+   terminal. Na TELA, a mesma coisa vira botão. O destinatário é outro.
+
+   Como se faz, sem derrubar a fronteira do servidor:
+
+   | quem | faz |
+   |---|---|
+   | painel | `POST /api/tarefa {id}` — um id da lista fechada |
+   | `server.js` | grava o pedido. **Não executa nada**, e isso não muda |
+   | `scripts/vigia.js` | lê o pedido, executa, escreve o andamento |
+   | painel | `GET /api/tarefa` — mostra andamento, erro e as últimas linhas |
+
+   A lista de tarefas mora em `nucleo/tarefas.js` e é **fechada**: o que chega
+   pela rede é um `id`, nunca um comando nem um argumento. Uma rota que
+   recebesse "o que rodar" seria execução remota de código na máquina de quem
+   usa o painel — mesmo escutando só em `127.0.0.1`.
+
+   E o botão precisa dizer o preço ANTES: a comparação de fotos gasta crédito
+   de IA e leva ~30-40 s por produto. Executar sozinho não é executar às
+   escondidas.
+
+   **Tarefa que mexe em estado global precisa saber recusar a segunda.** A
+   busca escreve na fila, no pedido ativo e no `data.js`: dois cliques
+   publicam produtos de uma busca com os custos de outra, sem erro nenhum na
+   tela. Por isso `usaAEsteira` na tabela de `nucleo/tarefas.js` — a rota e o
+   vigia consultam `nucleo/trava.js` antes de começar, e a recusa chega à tela
+   com o motivo e há quanto tempo ("já existe uma busca em andamento (esteira,
+   há 3 min)"). Botão que recusa em silêncio não é melhor que o comando que
+   não produzia nada.
+
+   **O que continua sendo comando na tela — e não é dívida:** tarefa que só
+   termina com alguém digitando no terminal, e instalação que ainda não
+   aconteceu. O `conectar-ml.js` para num `readline` pedindo as chaves do app e
+   o código da conta: pelo vigia ele ficaria "rodando" para sempre, esperando um
+   teclado que não existe. O `--simples` desvia do readline **enquanto** o
+   servidor de pareamento estiver configurado, e quando não está ele imprime de
+   volta o comando manual — um botão que às vezes devolve a pessoa ao terminal
+   gasta mais confiança que a linha que sempre funciona. E num clone sem
+   `node_modules` o botão chamaria um script que estoura no primeiro `require`.
+
+   Quem cobra as duas coisas é trava, não boa vontade: o
+   `scripts/testar-tarefas.js` lê o script de cada tarefa da lista fechada (e
+   tudo que ele alcança por `require` ou por spawn) e reprova se achar
+   `readline` ou `process.stdin` — provando o detector contra o próprio
+   `conectar-ml.js` a cada execução. E o `scripts/testar-comando-da-tela.js`
+   reprova o servidor que ofereça como TEXTO um comando que a lista fechada
+   sabe executar.
+
+   **O contrário também vale: o que não pode ser botão precisa DIZER que não
+   pode.** Um cartão que só manda ao terminal, calado, parece o cartão que
+   ninguém teve tempo de terminar — e a próxima mão o "conserta" com um botão
+   que trava esperando teclado. Por isso o servidor manda junto o motivo
+   (`porqueNaoBotao`), e a tela o mostra embaixo do comando.
+
+   **Cuidado com a tela que se repinta.** O painel redesenha o andamento de 2
+   em 2 segundos. Com um `<code>` para copiar isso não custava nada; com um
+   BOTÃO custa tudo — o elemento morre e renasce embaixo do cursor, levando
+   junto o listener, o rótulo "Iniciando…" e o recado do vigia, e quem clicou
+   vê a tela voltar ao estado anterior meio segundo depois. Reescreva só
+   quando o texto mudar de verdade.
+
+   E declare a função do botão no corpo da função, nunca dentro de um `if`:
+   declarada num bloco, ela só existe quando AQUELE bloco roda. Foi assim que
+   o primeiro botão da busca nasceu quebrado, com `idDaBusca is not defined` e
+   nada na tela — o defeito exato que esta regra existe para matar, dentro da
+   própria correção dela.
+
 ### Instalação do zero — o roteiro que precisa continuar valendo
 
 ```bash

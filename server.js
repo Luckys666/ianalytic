@@ -309,13 +309,32 @@ function lerCustos() {
 function gravarCustos(dados) {
   var atual = lerCustos();
 
+  /* O QUE FOI RECUSADO TEM DE VOLTAR NA RESPOSTA.
+     Este laço já descartava número fora da faixa — e descartava CALADO. A
+     resposta saía igual à de um salvamento bem-sucedido, e o painel escrevia
+     "Salvo e já refletem na memória nova." sobre um valor que nunca entrou.
+
+     Medido em 27/08/2026 por quem testou fora do caminho feliz: digitou
+     −9999% de imposto, leu "Salvo", e foi embora achando que a memória dele
+     estava com −9999%. Recusar é certo; recusar sem contar é a mentira.
+
+     `_recusados` sai com sublinhado como o `_nota`: é campo de conversa entre
+     servidor e tela, não premissa gravada — e o gravador abaixo copia só
+     `atual`, então ele não vaza para o disco. */
+  var recusados = [];
   ["operacionalPct", "impostoPct", "comissaoMlPct", "tacosPct",
    "pesoPadraoKg", "margemLucroMinimaPct"].forEach(function (k) {
+    if (dados[k] === undefined || dados[k] === null || dados[k] === "") return;
     var v = Number(dados[k]);
-    if (isFinite(v) && v >= 0 && v <= 1000) atual[k] = v;
+    if (isFinite(v) && v >= 0 && v <= 1000) { atual[k] = v; return; }
+    recusados.push({ campo: k, valor: dados[k] });
   });
-  if (typeof dados.categoriaFrete === "string" && CalculoML.FRETES[dados.categoriaFrete]) {
-    atual.categoriaFrete = dados.categoriaFrete;
+  if (dados.categoriaFrete !== undefined) {
+    if (typeof dados.categoriaFrete === "string" && CalculoML.FRETES[dados.categoriaFrete]) {
+      atual.categoriaFrete = dados.categoriaFrete;
+    } else {
+      recusados.push({ campo: "categoriaFrete", valor: dados.categoriaFrete });
+    }
   }
 
   /* A nota do arquivo é preservada se já existir. Ela é o único texto que
@@ -338,7 +357,12 @@ function gravarCustos(dados) {
 
   console.log("[custos] operacional " + atual.operacionalPct + "% · imposto " +
     atual.impostoPct + "% · comissão ML " + atual.comissaoMlPct + "%");
-  return atual;
+
+  /* a memória gravada + o que ficou de fora. Cópia rasa para não pendurar o
+     campo de conversa no objeto que outra chamada vai gravar. */
+  var resposta = Object.assign({}, atual);
+  if (recusados.length) resposta._recusados = recusados;
+  return resposta;
 }
 
 /* ── regras da busca ───────────────────────────────────────────────
@@ -389,9 +413,30 @@ function gravarRegras(dados) {
   var atual = lerRegras();
   delete atual._envAtiva;
 
-  ["minContribuicaoPct", "minVisitasDia", "maxFornecedoresPorCard"].forEach(function (k) {
+  /* A FAIXA É A MESMA QUE A TELA DECLARA — e o campo vazio não vale zero.
+     Duas coisas que este bloco fazia calado:
+
+     1. `Number("")` é 0, e 0 passava em `v >= 0`. Esvaziar a Contribuição
+        mínima e salvar DESLIGAVA o corte de margem, sem uma palavra. É o corte
+        que mais derruba busca, desligado por um campo em branco.
+
+     2. O `min`/`max` do HTML dizia 0–95, 0–10000 e 1–10; aqui a faixa era
+        0–10000 para os três. Uma API que aceita o que a própria tela recusa é
+        uma segunda regra, e é a segunda que vale para quem chama direto.
+
+     E, como na memória de custos, a recusa agora VOLTA na resposta: recusar é
+     certo, recusar em silêncio é que era a mentira. */
+  var FAIXA = {
+    minContribuicaoPct: [0, 95],
+    minVisitasDia: [0, 10000],
+    maxFornecedoresPorCard: [1, 10]
+  };
+  var recusados = [];
+  Object.keys(FAIXA).forEach(function (k) {
+    if (dados[k] === undefined || dados[k] === null || dados[k] === "") return;
     var v = Number(dados[k]);
-    if (isFinite(v) && v >= 0 && v <= 10000) atual[k] = v;
+    if (isFinite(v) && v >= FAIXA[k][0] && v <= FAIXA[k][1]) { atual[k] = v; return; }
+    recusados.push({ campo: k, valor: dados[k], de: FAIXA[k][0], ate: FAIXA[k][1] });
   });
   if (typeof dados.exigirVisaoAprovada === "boolean") atual.exigirVisaoAprovada = dados.exigirVisaoAprovada;
   if (typeof dados.refinoVisao === "boolean") atual.refinoVisao = dados.refinoVisao;
@@ -415,7 +460,10 @@ function gravarRegras(dados) {
 
   console.log("[regras] contribuição >= " + atual.minContribuicaoPct + "% · visitas/dia >= " +
     atual.minVisitasDia + " · " + atual.maxFornecedoresPorCard + " fornecedor(es) por card");
-  return lerRegras();
+
+  var resposta = lerRegras();
+  if (recusados.length) resposta._recusados = recusados;
+  return resposta;
 }
 
 /* peso do pacote por produto (kg) — o frete do ML muda por faixa de
@@ -429,6 +477,72 @@ function lerPesos() {
   } catch (e) {
     return {};
   }
+}
+
+/* ── QUEM CONFIRMA A IDENTIDADE PODE SER UMA PESSOA ──
+
+   A tela dizia "o que falta é alguém confirmar que o fornecedor é a mesma
+   peça" — e esse alguém só podia ser a IA. Quem testou em 28/08/2026 escreveu
+   a frase que faltava: "não existe botão para EU confirmar". Ele estava
+   olhando as duas fotos lado a lado, reconhecendo a peça, e não tinha como
+   dizer isso ao programa.
+
+   O veredito de uma pessoa vale mais que o do modelo, não menos: ela conhece o
+   produto. E é gratuito e instantâneo, onde a conferência custa IA e minutos.
+
+   Grava no MESMO campo que a esteira usa (`visaoMatch`), para o portão de
+   identidade e o card não precisarem saber quem decidiu. O `porPessoa` fica ao
+   lado para a tela poder dizer — e para uma conferência automática posterior
+   não apagar um julgamento humano sem que ninguém perceba. */
+function gravarIdentidade(dados) {
+  var id = String(dados.id || "");
+  if (!/^MLB[A-Za-z0-9-]+$/.test(id)) throw new Error("id de anúncio inválido");
+  var url = String(dados.url || "");
+  if (!url) throw new Error("sem o fornecedor a julgar");
+  if (typeof dados.mesma !== "boolean") throw new Error("veredito precisa ser sim ou não");
+
+  var arq = path.join(RAIZ, "dados", "resultados", id + ".json");
+  if (!fs.existsSync(arq)) throw new Error("esta busca não está mais em disco");
+
+  var res = JSON.parse(fs.readFileSync(arq, "utf8").replace(/^﻿/, ""));
+
+  /* A URL QUE O CARD MANDA NÃO É A QUE O ARQUIVO GUARDA.
+     No card ela vem embrulhada pelo nucleo/links.js — passa pelo /r/joompro e
+     carrega a marca de parceria. No resultado ela é crua ("/pt-br/products/…").
+     Comparar string com string não casava nunca, e o veredito era recusado com
+     "este fornecedor não está nesta busca" — em cima de um fornecedor que
+     estava.
+
+     O que identifica o produto nas duas formas é o id no fim do caminho. */
+  function idDoProduto(u) {
+    var m = String(u || "").match(/\/products\/([A-Za-z0-9]+)/);
+    if (m) return m[1];
+    try {
+      var dentro = decodeURIComponent(String(u || ""));
+      var m2 = dentro.match(/\/products\/([A-Za-z0-9]+)/);
+      return m2 ? m2[1] : null;
+    } catch (e) { return null; }
+  }
+
+  var alvo = idDoProduto(url);
+  var achou = null;
+  (res.candidatos || []).forEach(function (c) {
+    if (achou) return;
+    if (c.url === url || c.img === url) achou = c;
+    else if (alvo && idDoProduto(c.url) === alvo) achou = c;
+  });
+  if (!achou) throw new Error("este fornecedor não está nesta busca");
+
+  achou.visaoMatch = dados.mesma;
+  achou.conferencia = Object.assign({}, achou.conferencia || {}, {
+    porPessoa: true,
+    quando: new Date().toISOString(),
+    aprovado: dados.mesma
+  });
+
+  fs.writeFileSync(arq, JSON.stringify(res, null, 2), "utf8");
+  console.log("[identidade] " + id + " · " + (dados.mesma ? "confirmado" : "recusado") + " por uma pessoa");
+  return { ok: true, id: id, mesma: dados.mesma };
 }
 
 function gravarPeso(dados) {
@@ -492,6 +606,23 @@ function comRedeDeSeguranca(handler) {
 }
 
 http.createServer(comRedeDeSeguranca(function (req, res) {
+  /* QUEM ESTÁ ATENDENDO ESTA PORTA.
+     O abrir-painel.js precisa distinguir "o painel já está no ar" de "outro
+     programa pegou a 8777". Sem um sinal de identidade a única pergunta
+     possível é "alguém respondeu?", e a resposta é sim nos dois casos — foi
+     assim que em 26/08/2026 um servidor estático de outro projeto ficou com a
+     porta e o atalho desistiu de subir o painel, calado, mandando a pessoa
+     para uma página 404 que parecia o painel quebrado.
+
+     Um header custa nada e responde a pergunta certa. */
+  res.setHeader("X-IAnalytic", "painel");
+  /* QUAL painel, e não só que é um. Um usuário novo em 27/08 rodou o
+     `abrir-painel.js` na pasta dele e ouviu "o painel já estava no ar" —
+     era OUTRA instalação, de outra pasta, ocupando a porta. O atalho estava
+     certo em reconhecer um painel nosso e errado em concluir que era o dele.
+     A raiz vai no cabeçalho para quem pergunta poder comparar. */
+  try { res.setHeader("X-IAnalytic-Raiz", RAIZ); } catch (e) { /* header inválido: segue */ }
+
   /* Saída para a assinatura da JoomPulse.
      O link mora AQUI, não no front: quem monta URL Joom é o nucleo/links.js, que
      é Node e não roda no navegador. O painel só aponta para /ir/assinatura, então
@@ -535,6 +666,26 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
         if (fs.existsSync(estArq)) prog.fase = (JSON.parse(fs.readFileSync(estArq, "utf8")) || {}).fase || null;
       } catch (e2) { /* sem estado: legado */ }
 
+      /* DE QUE BUSCA É ESTA BARRA, E DE QUANDO.
+         O andamento sobrevive à busca: terminada, a barra fica em 100% com as
+         dez etapas em verde, para sempre. Quem abre o painel depois — outra
+         pessoa, outro dia — encontra um relatório pronto de algo que não pediu.
+
+         Duas pessoas bateram nisso no mesmo dia, por caminhos opostos: uma
+         herdou um "9%" de busca alheia e achou que era a dela; outra abriu uma
+         instalação sem ter clicado em nada e leu "100%" com dez tiques verdes
+         seguido de "Nenhum produto foi encontrado" — e entendeu que o programa
+         tinha tentado sozinho e falhado. "Esse é o pior primeiro contato
+         possível", ela escreveu, e tem razão: os dois sinais juntos dizem
+         "terminou com sucesso" e "fracassou" ao mesmo tempo.
+
+         O nome e a hora da busca já estavam no ULTIMO.json; só não chegavam ao
+         painel. Com os dois, a barra deixa de ser um estado do programa e vira
+         o registro de um evento — que é o que ela sempre foi. */
+      prog.consulta = ultimo.palavraChave || null;
+      prog.porFoto = !!(ultimo.fotos && ultimo.fotos.length) && !ultimo.palavraChave;
+      prog.recebidoEm = ultimo.recebidoEm || null;
+
       /* O painel manda rodar a esteira quando a busca não começa. Num clone
          recém-feito isso estoura em MODULE_NOT_FOUND antes do primeiro passo
          (coleta.js exige playwright-core no topo) — mandar alguém para um
@@ -558,8 +709,7 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
         var pedArq = path.join(RAIZ, ultimo.pasta, "pedido.json");
         var ped = fs.existsSync(pedArq)
           ? JSON.parse(fs.readFileSync(pedArq, "utf8")) : null;
-        prog.modo = (ped && ped.palavraChave) ? "palavra"
-          : (ped && ped.fotos && ped.fotos.length) ? "foto" : "palavra";
+        prog.modo = Pedido.modoDe(ped);
       } catch (e3) { prog.modo = "palavra"; }
 
       return responderJson(res, 200, prog);
@@ -578,11 +728,30 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
   if (req.method === "GET" && req.url.split("?")[0] === "/api/historico") {
     try {
       var banco = require("./nucleo/banco.js");
+
+      /* O TETO PRECISA SER DITO. As três listas são cortadas de propósito —
+         sem corte, três meses de uso viram um JSON de megabytes que trava a aba
+         justo em quem mais usou o produto. Mas cortar calado é outra coisa: o
+         cabeçalho do Histórico dizia "40 produtos" e a tabela trazia 30, sem
+         paginação e sem uma palavra. Quem contou em 27/08/2026 percebeu que os
+         10 que faltavam eram exatamente os de MENOR margem — ou seja, o corte
+         é defensável e a omissão não.
+
+         Os totais vão junto para a tela poder dizer "os 30 de melhor margem,
+         de 40". Contar é barato; carregar tudo é que não era. */
+      var TETO = { buscas: 40, palavras: 60, melhores: 30 };
+      var totais = {
+        buscas: banco.listarBuscas().length,
+        palavras: banco.listarPalavras().length,
+        melhores: banco.melhoresProdutos().length
+      };
       return responderJson(res, 200, {
         resumo: banco.resumo(),
-        buscas: banco.listarBuscas({ limite: 40 }),
-        palavras: banco.listarPalavras({ limite: 60 }),
-        melhores: banco.melhoresProdutos(30)
+        buscas: banco.listarBuscas({ limite: TETO.buscas }),
+        palavras: banco.listarPalavras({ limite: TETO.palavras }),
+        melhores: banco.melhoresProdutos(TETO.melhores),
+        _teto: TETO,
+        _total: totais
       });
     } catch (e) {
       console.error("[erro historico]", e.message);
@@ -598,7 +767,8 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
   /* status das conexões — Mercado Livre, JoomPulse e JoomPro.
      A pergunta "por que o painel está sem demanda?" quase sempre é uma conexão
      caída, e até agora a resposta só existia no log de um script. Aqui ela fica
-     na tela, com o comando que resolve cada caso.
+     na tela, com o botão que resolve cada caso — ou, quando não dá para ser
+     botão, com o comando e o motivo de não dar.
 
      Só olha ARQUIVO e VALIDADE: nenhuma chamada de rede. Um /api/status que
      bate em três serviços demoraria segundos e cairia junto com eles — logo
@@ -607,6 +777,52 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
     var os = require("os");
     var agora = Date.now();
 
+    /* ── REGRA 8: O QUE VIRA BOTÃO SAI DAQUI COMO `tarefa`, NÃO COMO TEXTO ──
+       Cada cartão responde duas coisas diferentes:
+
+         `tarefa`   um id da lista fechada de nucleo/tarefas.js. A tela
+                    desenha um BOTÃO, e o clique vira POST /api/tarefa {id}.
+         `comando`  o que a pessoa tem de rodar no terminal, porque aquilo
+                    NÃO tem como ser um botão.
+
+       Os dois nunca vêm juntos no mesmo cartão, e isso é a trava: enquanto
+       existir uma tarefa capaz de resolver o problema, o servidor não oferece
+       o texto ao lado — senão a próxima mão que passar aqui "conserta" a
+       inconsistência devolvendo a caixa de copiar, que é o defeito que a
+       regra 8 existe para matar. Quem cobra é o testar-comando-da-tela.js.
+
+       Sobra `comando` só para o Mercado Livre, e ele não é dívida: o
+       conectar-ml.js termina com alguém colando as chaves do app no terminal
+       (readline), e pelo vigia ficaria "rodando" para sempre. A tela diz isso
+       com todas as letras em vez de deixar parecer um botão que faltou —
+       `porqueNaoBotao` é essa frase, e ela sai daqui porque o motivo muda com
+       o caso, e a tela não tem como saber qual é. */
+
+    var PORQUE_ML = "Este é o passo que termina no terminal: ele pede que você " +
+      "cole ali as chaves da sua conta. Por isso não vira botão.";
+    var PORQUE_INSTALAR = "Esta cópia do painel ainda não tem a pasta node_modules — " +
+      "sem ela o botão chamaria um script que para no primeiro require. Uma vez só, " +
+      "no terminal, e depois o botão aparece aqui.";
+
+    /* NUM CLONE SEM `npm install` NÃO HÁ O QUE CLICAR, e a regra 8 já abria
+       essa exceção em voz alta: um botão que quebra gasta mais confiança que
+       um comando que funciona. O aviso da busca conferia isso desde 20/08
+       (`precisaInstalar`); as conexões, não — e elas são JUSTAMENTE a primeira
+       tela de quem acabou de clonar. Em 27/08 o clique em "Entrar na JoomPro"
+       numa cópia sem dependências devolveu um MODULE_NOT_FOUND com pilha do
+       Node dentro do cartão. */
+    var faltaInstalar = !fs.existsSync(path.join(RAIZ, "node_modules"));
+
+    function ajustarOferta(c) {
+      if (!c) return c;
+      if (c.tarefa && faltaInstalar) {
+        c.tarefa = null;
+        c.comando = "npm install";
+        c.porqueNaoBotao = PORQUE_INSTALAR;
+      }
+      return c;
+    }
+
     function idade(arquivo) {
       try { return agora - fs.statSync(arquivo).mtimeMs; } catch (e) { return null; }
     }
@@ -614,13 +830,16 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
     /* Mercado Livre: conta do cliente (dados/ml-conta.json) ou o token da
        integração MCP da máquina (~/.ml-mcp-tokens.json). O expires_at diz se
        ainda vale — token vencido é diferente de token ausente. */
-    var ml = { ligado: false, via: null, detalhe: "nenhuma conta conectada", comando: "node scripts/conectar-ml.js --simples" };
+    var ml = {
+      ligado: false, via: null, detalhe: "nenhuma conta conectada",
+      comando: "node scripts/conectar-ml.js --simples", tarefa: null
+    };
     try {
       var conta = JSON.parse(fs.readFileSync(path.join(RAIZ, "dados", "ml-conta.json"), "utf8"));
       ml = {
         ligado: true, via: "conta conectada no painel",
         detalhe: conta.nickname ? "conta " + conta.nickname : "conta conectada",
-        comando: null
+        comando: null, tarefa: null
       };
     } catch (e) {
       try {
@@ -631,39 +850,181 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
           detalhe: venceEm == null ? "sem validade declarada"
             : venceEm > 0 ? "renova em " + Math.round(venceEm / 60000) + " min"
             : "token vencido — renova sozinho na próxima chamada",
-          comando: null
+          comando: null, tarefa: null
         };
       } catch (e2) { /* fica no padrão: desligado */ }
     }
 
     /* JoomPulse: o MCP guarda o token no cofre do Claude Code. O script
        mercado-joompulse.js mantém um cache próprio ao lado. */
-    var pulseStatus = { ligado: false, via: null, detalhe: "não autorizado nesta máquina", comando: "abra o Claude Code e use o MCP joompulse uma vez" };
+    var pulseStatus = { ligado: false, via: null, detalhe: "não autorizado nesta máquina", comando: "abra o Claude Code e use o MCP joompulse uma vez", tarefa: null };
     try {
       var cred = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".claude", ".credentials.json"), "utf8"));
       var chave = Object.keys(cred.mcpOAuth || {}).filter(function (k) { return k.indexOf("joompulse") === 0; })[0];
       if (chave) {
         var e = cred.mcpOAuth[chave] || {};
         var resta = e.expiresAt ? e.expiresAt - agora : null;
+
+        /* O COFRE NÃO É A HISTÓRIA INTEIRA.
+           Quem consulta a Joom Pulse na esteira é o scripts/mercado-joompulse.js,
+           e ele tem cache próprio (~/.joompulse-script-token.json) e renova
+           sozinho pelo refresh token. Um cofre vencido, portanto, não quer dizer
+           que a busca vai falhar — quer dizer que a próxima chamada vai renovar.
+
+           Em 26/08/2026 este cartão disse as duas mentiras possíveis no mesmo
+           dia: de manhã afirmou "ligado" com o token morto (não havia
+           `expiresAt`, e o código tratava isso como válido), e à noite afirmou
+           "token expirado" com o script renovando sozinho e a esteira rodando.
+           Um cartão que erra nos dois sentidos não é consultado por ninguém. */
+        var cacheScript = null;
+        try {
+          cacheScript = JSON.parse(fs.readFileSync(
+            path.join(os.homedir(), ".joompulse-script-token.json"), "utf8"));
+        } catch (e4) { /* sem cache: só o cofre responde */ }
+        var restaCache = (cacheScript && cacheScript.expiresAt) ? cacheScript.expiresAt - agora : null;
+
+        /* o maior dos dois é o que de fato vale nesta máquina */
+        var melhor = Math.max(resta == null ? -Infinity : resta,
+                              restaCache == null ? -Infinity : restaCache);
+        var temFresco = melhor > 0;
+        /* sem token fresco ainda dá para renovar, desde que exista algum
+           refresh guardado — e é isso que o script tenta antes de desistir */
+        var podeRenovar = !!(e.refreshToken || (cacheScript && cacheScript.refreshToken));
+
         pulseStatus = {
-          ligado: resta == null || resta > 0,
+          ligado: temFresco || podeRenovar,
           via: "MCP autorizado no Claude Code",
-          detalhe: resta == null ? "sem validade declarada"
-            : resta > 0 ? "vale por mais " + Math.round(resta / 60000) + " min"
-            : "token expirado",
-          comando: (resta != null && resta <= 0) ? "use o MCP joompulse uma vez para renovar" : null
+          detalhe: temFresco
+            ? "vale por mais " + Math.round(melhor / 60000) + " min"
+            : podeRenovar
+              /* NÃO PROMETA A RENOVAÇÃO. Medido em 27/08: o cofre do Claude
+                 Code não guarda `refreshToken`, e o refresh que o script tem
+                 morre na primeira rotação. Um usuário novo leu "renova
+                 sozinha", rodou a busca, e foi justamente a Joom Pulse que a
+                 matou — com o cartão verde na tela. Dizer que vai TENTAR é o
+                 que se pode afirmar, e o conserto que sempre funciona é o
+                 login da sessão. */
+              ? "token vencido — a busca tenta renovar, e pode não conseguir"
+              : "token expirado e sem como renovar",
+          comando: (temFresco || podeRenovar) ? null
+            : "use o MCP joompulse uma vez para renovar",
+          tarefa: null
         };
       }
     } catch (e3) { /* sem cofre legível */ }
 
+    /* A JOOMPULSE RESPONDE POR DUAS COISAS, E O MCP SÓ FAZ UMA.
+       Demanda, preço e avaliações vêm do MCP (acima). A busca por FOTO usa o
+       índice visual em /dashboard/backend/search/byImage, que o MCP não expõe —
+       ele só tem query_cubejs e read_resource. Quem responde ali é a sessão
+       logada do navegador, em scripts/sessao-pulse.json.
+
+       Até 26/08/2026 este cartão dizia "ligado" olhando só o token do MCP. O
+       Lucas mandou uma busca por foto com as três conexões verdes na tela e ela
+       morreu no primeiro passo por falta da sessão — a tela conferia um lado e
+       afirmava sobre o outro. Agora o cartão diz de qual das duas está falando. */
+    /* A SESSÃO É A FONTE PRINCIPAL DESDE O PR #73, e este cartão levou um dia
+       para saber disso. Enquanto ele decidia `ligado` só pelo token do MCP,
+       uma máquina no estado que o #73 tornou o normal — sessão boa, nenhum
+       token do Claude Code, "uma credencial a menos para manter" — via a Joom
+       Pulse VERMELHA, com a instrução "abra o Claude Code e use o MCP uma
+       vez": exatamente o que aquele PR existiu para abolir, e a frase que
+       parou a busca três vezes numa noite. E a busca funcionaria.
+
+       Quem pergunta se há sessão é o `PulseCubo.temSessao()`, e não um
+       `existsSync` aqui: ele exige que o arquivo tenha cookies. Um
+       sessao-pulse.json truncado pela metade existe, e não serve para nada —
+       duas definições de "tem sessão" no mesmo repositório dariam cartão
+       verde para um arquivo que a busca recusa. */
+    var PulseCubo = require("./nucleo/pulse-cubo.js");
+    var temSessaoPulse = PulseCubo.temSessao();
+
+    if (temSessaoPulse) {
+      /* A sessão responde pelas DUAS coisas: o cubo (demanda, preço) e o
+         índice visual (busca por foto). Com ela de pé, o MCP é reserva e não
+         precisa aparecer como problema. */
+      /* ATÉ QUANDO ELA VALE — e não só que ela existe.
+         `temSessao()` responde "o arquivo está lá e tem cookie", e o cartão
+         tratava isso como "de pé". Auditoria de 27/08: 3 de 45 cookies desta
+         máquina já vencidos, cartão verde nas duas linhas e nenhum comando a
+         oferecer — a mesma trava verde que confere o lado errado que este
+         projeto já pagou duas vezes.
+
+         Note o que NÃO se afirma aqui: que a sessão vale. Quem pergunta ao
+         servidor é o `--testar`. Afirma-se o que o arquivo permite: quando o
+         primeiro cookie vence. É o mesmo critério do cartão da JoomPro logo
+         abaixo, que informa a idade em vez de garantir validade. */
+      var val = PulseCubo.validade();
+      var venceEm = val && val.proximoVenceEm ? val.proximoVenceEm - agora : null;
+      var jaVenceu = !!(val && val.vencidos > 0 && !val.proximoVenceEm);
+
+      pulseStatus = {
+        ligado: !jaVenceu,
+        via: "sessão do navegador (scripts/sessao-pulse.json)",
+        detalhe: jaVenceu
+          ? "a sessão do navegador venceu"
+          : venceEm != null && venceEm < 24 * 3600000
+            ? "sessão do navegador · o primeiro cookie vence em " +
+              Math.max(1, Math.round(venceEm / 3600000)) + " h"
+            : pulseStatus.ligado
+              ? "sessão do navegador · o MCP também está autorizado"
+              : "sessão do navegador — é ela que a busca usa",
+        /* TAREFA OU COMANDO, NUNCA OS DOIS — regra do PR #79, e a trava dele
+           pegou este código antes de eu perceber. Havendo tarefa capaz de
+           resolver, oferecer o texto ao lado é convidar a pessoa a abrir
+           terminal para algo que é um clique. */
+        comando: null,
+        tarefa: jaVenceu ? "conectar-joompulse" : null
+      };
+      pulseStatus.foto = jaVenceu
+        ? {
+            ligado: false,
+            detalhe: "busca por FOTO indisponível — a sessão do navegador venceu",
+            comando: null,
+            tarefa: "conectar-joompulse"
+          }
+        : { ligado: true, detalhe: "busca por foto: a mesma sessão responde" };
+    } else {
+      /* Sem sessão, o MCP ainda serve para o cubo — mas não para a busca por
+         foto, que o MCP não faz. O cartão continua marcando o que está de pé,
+         e o aviso do lado que falta traz o BOTÃO que resolve: o login da Joom
+         Pulse é o irmão do da JoomPro — abre a janela, espera, fecha sozinho.
+
+         O texto do MCP ("abra o Claude Code e use o MCP…") continua sendo
+         texto, e continua certo: aquilo não é um comando, é uma coisa a fazer
+         em outro programa. Só que ele nem chega à tela — desde o PR #73 quem
+         resolve os dois lados de uma vez é este login, e é ele que sobrescreve
+         o recado do MCP logo abaixo. */
+      pulseStatus.foto = {
+        ligado: false,
+        detalhe: "busca por FOTO indisponível — falta a sessão logada do navegador",
+        comando: null, tarefa: "conectar-joompulse"
+      };
+      if (!pulseStatus.ligado) {
+        /* Nem sessão nem MCP: o conserto que resolve as duas coisas de uma vez
+           é o login, não a reautenticação do MCP. */
+        pulseStatus.comando = null;
+        pulseStatus.tarefa = "conectar-joompulse";
+        pulseStatus.detalhe = "sem sessão do navegador e sem token do MCP";
+      }
+    }
+
     /* JoomPro: sessão extraída do navegador. Não há como saber se ela ainda
        está válida sem chamar a JoomPro, então o que se informa é a IDADE —
        sessão de duas semanas atrás quase certamente caiu. */
-    /* O comando aponta para o conectar-joompro.js, não mais para o
+    /* A tarefa aponta para o conectar-joompro.js, não mais para o
        extrair-sessao.js: aquele só sabe ler o perfil do MCP do Playwright, que
        em máquina sem aquele MCP nunca existiu — mandava a pessoa para um
-       comando que não tinha como funcionar ali. */
-    var pro = { ligado: false, via: null, detalhe: "sessão não extraída", comando: "node scripts/conectar-joompro.js --login" };
+       comando que não tinha como funcionar ali.
+
+       São DUAS tarefas porque são dois consertos diferentes, e a diferença é
+       visível para quem clica: sem sessão nenhuma o login abre uma janela e
+       espera a pessoa entrar; com sessão velha basta reler os cookies do
+       perfil, sem janela e sem digitar nada. */
+    var pro = {
+      ligado: false, via: null, detalhe: "sessão não extraída",
+      comando: null, tarefa: "conectar-joompro"
+    };
     var idadeSessao = idade(path.join(RAIZ, "scripts", "sessao.json"));
     if (idadeSessao != null) {
       var dias = idadeSessao / 86400000;
@@ -673,7 +1034,8 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
             ? Math.round(idadeSessao / 3600000) + " h"
             : diasEmTexto(Math.round(dias))) +
           (dias > 7 ? " — provavelmente caiu" : ""),
-        comando: dias > 7 ? "node scripts/conectar-joompro.js" : null
+        comando: null,
+        tarefa: dias > 7 ? "renovar-joompro" : null
       };
     }
 
@@ -686,6 +1048,11 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
         : ms < 86400000 ? Math.round(ms / 3600000) + " h atrás"
         : diasEmTexto(Math.round(ms / 86400000)) + " atrás";
     }
+
+    /* O motivo do ML é fixo; o de "falta instalar" sobrescreve tudo, porque
+       enquanto faltar dependência nenhum botão funciona. */
+    if (ml.comando) ml.porqueNaoBotao = PORQUE_ML;
+    [ml, pulseStatus, pulseStatus.foto, pro].forEach(ajustarOferta);
 
     return responderJson(res, 200, {
       mercadoLivre: ml,
@@ -744,6 +1111,22 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
   }
 
   /* peso por produto: GET devolve o mapa, POST {id, pesoKg} grava */
+  /* O veredito de uma pessoa sobre a identidade do fornecedor. Ver
+     `gravarIdentidade` para o porquê de existir. */
+  if (req.url.split("?")[0] === "/api/identidade" && req.method === "POST") {
+    var corpoId = [];
+    req.on("data", function (p) { corpoId.push(p); });
+    req.on("end", function () {
+      try {
+        responderJson(res, 200, gravarIdentidade(JSON.parse(Buffer.concat(corpoId).toString("utf8"))));
+      } catch (e) {
+        console.error("[erro identidade]", e.message);
+        responderJson(res, 400, { erro: e.message });
+      }
+    });
+    return;
+  }
+
   if (req.url.split("?")[0] === "/api/pesos") {
     if (req.method === "GET") {
       return responderJson(res, 200, lerPesos());
@@ -758,6 +1141,71 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
         } catch (e) {
           console.error("[erro pesos]", e.message);
           responderJson(res, 400, { erro: e.message });
+        }
+      });
+      return;
+    }
+  }
+
+  /* ── AS TAREFAS QUE O PAINEL PODE PEDIR ──
+     Regra 8 do framework: na tela, tarefa é botão, não um comando para copiar.
+     Mas este servidor NÃO executa nada, e essa fronteira não cai — um servidor
+     HTTP que roda comandos é um servidor HTTP que roda comandos, mesmo escutando
+     só em 127.0.0.1.
+
+     Então ele só GRAVA o pedido, e quem executa é o scripts/vigia.js, um
+     processo à parte. O que chega pela rede é um `id` da lista fechada de
+     nucleo/tarefas.js — nunca um comando, nunca um argumento. */
+  if (req.url.split("?")[0] === "/api/tarefa") {
+    var Tarefas = require("./nucleo/tarefas.js");
+
+    if (req.method === "GET") {
+      return responderJson(res, 200, {
+        catalogo: Tarefas.catalogo(),
+        pedido: Tarefas.pedidoAtual(),
+        estado: Tarefas.estadoAtual(),
+        /* HÁ QUEM EXECUTE? A tela precisa saber ANTES do clique.
+           Sem isto, o único jeito de descobrir que ninguém ia pegar o pedido
+           era esperar 40 segundos girando — e o pior caso, um vigia vivo com
+           o laço travado, nem esses 40 segundos revelavam. */
+        vigia: Tarefas.saudeDoVigia()
+      });
+    }
+
+    if (req.method === "POST") {
+      var corpo = "";
+      var grande = false;
+      req.on("data", function (p) {
+        corpo += p;
+        /* um id não passa de algumas dezenas de bytes; o resto é ataque ou bug */
+        if (corpo.length > 2048) { grande = true; req.destroy(); }
+      });
+      req.on("end", function () {
+        if (grande) return;
+        try {
+          var pedido = JSON.parse(corpo || "{}");
+          if (!Tarefas.existe(pedido.id)) {
+            return responderJson(res, 400, { erro: "tarefa desconhecida" });
+          }
+          var estado = Tarefas.estadoAtual();
+          if (estado && estado.situacao === "rodando") {
+            return responderJson(res, 409, {
+              erro: "já tem uma tarefa rodando: " + (estado.titulo || estado.id),
+              estado: estado
+            });
+          }
+          /* Uma busca por vez — a MESMA trava que a linha de comando respeita,
+             perguntada aqui só para o clique responder na hora em vez de a
+             pessoa esperar o vigia recusar. Ele confere de novo antes de
+             disparar; esta checagem é conforto, aquela é a garantia. */
+          if (Tarefas.usaAEsteira(pedido.id) && require("./nucleo/trava.js").ocupada()) {
+            return responderJson(res, 409, {
+              erro: require("./nucleo/trava.js").mensagem().split("\n")[0]
+            });
+          }
+          return responderJson(res, 200, { ok: true, pedido: Tarefas.pedir(pedido.id) });
+        } catch (e) {
+          return responderJson(res, 400, { erro: e.message });
         }
       });
       return;
@@ -797,11 +1245,32 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
               try {
                 var r = JSON.parse(fs.readFileSync(path.join(dirRes, n), "utf8").replace(/^﻿/, ""));
                 if (!r.conferenciaFicha) return;
+                /* QUANTOS FORAM DE FATO JULGADOS, e não só quantos existem.
+                   O botão dizia "0 dos 77 candidatos serviram" — a mesma
+                   afirmação que o painel de detalhe fazia e que já foi
+                   corrigida lá: dos 77, só 20 tinham veredito, e as 57 linhas
+                   em branco entravam na conta como reprovadas.
+
+                   Corrigir o detalhe e deixar o botão mentindo seria pior do
+                   que não corrigir nenhum dos dois: a pessoa clica por causa
+                   do número do botão. */
+                /* No arquivo de resultados o veredito mora em `conferencia`;
+                   `veredito` é o nome que ele ganha ao sair para o painel,
+                   umas linhas abaixo. Contei pelo nome de saída na primeira
+                   tentativa e o índice devolveu "0 conferidos" para um produto
+                   que tinha 20 — trocando uma afirmação errada por outra, que
+                   é exatamente o defeito que eu estava consertando. */
+                var julgados = (r.candidatos || []).filter(function (c) {
+                  var v = c.conferencia;
+                  return !!v && ((v.falhou || []).length || (v.duvida || []).length ||
+                    (v.cumpre || []).length);
+                }).length;
                 feitas.push({
                   id: n.replace(/\.json$/, ""),
                   quando: r.conferenciaFicha.quando,
                   exigencias: r.conferenciaFicha.exigencias || [],
                   aprovados: r.conferenciaFicha.aprovados || 0,
+                  julgados: julgados,
                   candidatos: (r.candidatos || []).length
                 });
               } catch (e) { /* resultado ilegível: não entra na lista */ }
@@ -1091,7 +1560,17 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
       try {
         var pedido = gravarPedido(JSON.parse(Buffer.concat(pedacos).toString("utf8")));
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ ok: true, pedido: pedido }));
+        /* QUAL TAREFA INICIA ESTE PEDIDO — respondida por quem sabe.
+           A tela precisa disso para disparar a busca no mesmo clique, e fazê-la
+           deduzir o modo do próprio formulário seria a terceira cópia da regra.
+           Continua sendo um id da lista fechada: o servidor diz QUAL, nunca
+           executa. */
+        res.end(JSON.stringify({
+          ok: true,
+          pedido: pedido,
+          modo: Pedido.modoDe(pedido),
+          tarefa: Pedido.modoDe(pedido) === "foto" ? "buscar-foto" : "buscar"
+        }));
       } catch (e) {
         console.error("[erro]", e.message);
         res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
@@ -1104,7 +1583,7 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
   servirArquivo(req, res);
 
 })).listen(PORTA, HOST, function () {
-  console.log("Joom Pulse em http://" + HOST + ":" + PORTA);
+  console.log("IAnalytic em http://" + HOST + ":" + PORTA);
   Regras.garantir(function (linha) { console.log(linha); });
   console.log("Pedidos gravados em " + path.relative(RAIZ, PASTA_PEDIDOS) + "/");
 });

@@ -61,6 +61,21 @@ function progressoInicial(id) {
   };
 }
 
+/* PALAVRA GANHA DA FOTO — e a regra mora aqui porque três lugares perguntam.
+   O /api/progresso decide o que a tela oferece, o POST /api/pedido decide qual
+   tarefa disparar, e o buscar.js parte do termo quando ele existe. Três cópias
+   de "quem tem palavra é palavra" divergem no dia em que alguém corrigir uma.
+
+   Um pedido com as duas coisas TEM termo, e o buscar.js sabe usar as fotos como
+   referência na busca da JoomPro — então o caminho da palavra não perde a foto,
+   enquanto o caminho da foto perderia o termo. */
+function modoDe(pedido) {
+  if (!pedido) return "palavra";
+  if (pedido.palavraChave) return "palavra";
+  if (pedido.fotos && pedido.fotos.length) return "foto";
+  return "palavra";
+}
+
 function ultimo() {
   try {
     return JSON.parse(fs.readFileSync(path.join(PASTA, "ULTIMO.json"), "utf8").replace(/^﻿/, ""));
@@ -191,5 +206,6 @@ module.exports = {
   paraTermo: paraTermo,
   ultimo: ultimo,
   progressoInicial: progressoInicial,
+  modoDe: modoDe,
   PASTA: PASTA
 };

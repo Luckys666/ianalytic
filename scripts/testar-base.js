@@ -50,6 +50,7 @@ var ACHADO = {
   venda: {
     preco: 199.99,
     visitas30d: 1234,
+    comissaoPct: 10.5,
     visitasTotal: 5678,
     demanda: {
       anuncios: 3,
@@ -102,6 +103,31 @@ try {
       "gravou " + JSON.stringify(gravado.avaliacoesTotal));
     conferir("avaliacoesMedia atravessa", gravado.avaliacoesMedia === d.avaliacoesMedia,
       "gravou " + JSON.stringify(gravado.avaliacoesMedia));
+
+    /* A COMISSÃO MEDIDA — o campo cuja falta fazia a tela mostrar DOIS
+       números para o mesmo produto. A base guardava a margem pronta
+       (calculada com a comissão real do anúncio) e não guardava a comissão;
+       quem refizesse a conta a partir da base caía no padrão da Memória de
+       custos e chegava a outro número. Seis pontos de diferença no caso
+       medido em 27/08/2026, com os decimais idênticos.
+
+       Fica ao lado das outras porque é da mesma família: o que a busca
+       MEDE, a base guarda. Perder qualquer um deles é perder a chance de
+       refazer a conta — e uma conta que não se refaz não se confere. */
+    conferir("comissaoPct medida atravessa", gravado.comissaoPct === 10.5,
+      "gravou " + JSON.stringify(gravado.comissaoPct));
+
+    /* e a prova de que ela BASTA: refazer a margem a partir da linha da
+       base tem de dar o mesmo número que a busca guardou. */
+    var CalculoML = require("../nucleo/calculo-ml.js");
+    var cfgRefeita = { impostoPct: 7, comissaoMlPct: gravado.comissaoPct,
+      tacosPct: 0, operacionalPct: 0, pesoPadraoKg: 0.3, categoriaFrete: "default" };
+    var refeita = CalculoML.avaliar(gravado.precoVenda, gravado.custoEfetivo, cfgRefeita).margemContribuicaoPct;
+    var comPadrao = CalculoML.avaliar(gravado.precoVenda, gravado.custoEfetivo,
+      Object.assign({}, cfgRefeita, { comissaoMlPct: 16.5 })).margemContribuicaoPct;
+    conferir("e com ela a margem se refaz igual à que a busca calculou",
+      Math.abs(refeita - comPadrao) > 0.01,
+      "a comissão medida não mudou nada — o caso não está sendo exercitado");
   }
 
   /* ---- a medição excluída não pode levar as anteriores junto ----

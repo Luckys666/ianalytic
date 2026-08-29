@@ -35,6 +35,7 @@
 
 var fs = require("fs");
 var path = require("path");
+var FotosDaBusca = require("../nucleo/fotos-da-busca.js");
 
 var RAIZ = path.join(__dirname, "..");
 
@@ -173,10 +174,16 @@ refs[alvo.id] = anuncios.map(function (a) {
 
 /* jobs.json com as FOTOS DO USUÁRIO (caminhos locais) — a coleta.js
    aceita foto local e grava resultados/<alvo.id>.json */
+/* AS FOTOS DO USUÁRIO PRIMEIRO — são o que ele pediu, e a primeira da lista é
+   a que o resto da esteira trata como principal. Depois vêm as dos anúncios
+   que casaram com ela: mesmo produto, outro ângulo, outra vizinhança no índice
+   visual da JoomPro. Antes ia só o que o usuário mandou, quase sempre uma. */
 var jobs = [{
   id: alvo.id,
   nome: alvo.nome,
-  fotos: fotos.map(function (f) { return path.relative(RAIZ, f).replace(/\\/g, "/"); })
+  fotos: FotosDaBusca.escolher(
+    fotos.map(function (f) { return path.relative(RAIZ, f).replace(/\\/g, "/"); }),
+    anuncios.map(function (a) { return a.imagem; }))
 }];
 
 function gravar(nome, obj) {
@@ -215,8 +222,8 @@ console.log(todos.length + " anúncio(s) casado(s) → 1 produto · " + anuncios
   " · alvo " + alvo.id + " (" + (alvo.vendasMes || 0) + "/mês)");
 console.log("  venda: menor R$ " + (produto.menorPreco != null ? produto.menorPreco.toFixed(2) : "—") +
   " · " + produto.vendasMes + "/mês somados · " + produto.irmaos + " irmão(s)");
-console.log("  jobs.json · coleta na JoomPro por " + jobs[0].fotos.length +
-  " foto(s) do usuário: " + jobs[0].fotos.join(", "));
+console.log("  jobs.json · " + FotosDaBusca.resumo(jobs[0].fotos) + ":");
+jobs[0].fotos.forEach(function (f) { console.log("      " + f); });
 /* Aqui morava um roteiro para o operador colar ("próximo: JOOM_POOL=30 node
    scripts/esteira.js  + visitas.js & avaliacoes.js em paralelo"). Não existe
    mais passo para colar: quem chama este script é o `modo-foto.js`, e ele
