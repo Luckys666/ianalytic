@@ -45,7 +45,9 @@ function conferir(rotulo, obtido, esperado) {
     (ok ? "" : "  → " + JSON.stringify(obtido) + ", esperado " + JSON.stringify(esperado)));
 }
 
-function pastaDe(p) { return path.join(__dirname, "..", p.pasta); }
+/* a pasta como o produto a resolve (nucleo/pedido.js) — juntar com a raiz
+   aqui quebrava com a raiz num disco e o Temp em outro (LUC-457) */
+function pastaDe(p) { return Pedido.pastaDe(p); }
 function lerJson(arq) { try { return JSON.parse(fs.readFileSync(arq, "utf8")); } catch (e) { return null; } }
 
 try {
@@ -123,6 +125,142 @@ try {
   conferir("e id diferente", outro.pedido.id !== primeiro.pedido.id, true);
   conferir("maiúsculas não criam pedido novo", Pedido.paraTermo("COLAR DE PRATA").novo, false);
   conferir("termo vazio não abre pedido", Pedido.paraTermo("   "), null);
+
+  /* O CAMPO `instrucoes` É UM REGISTRO, NÃO UM ROTEIRO (01/10/2026).
+     Ele levava ~90 linhas de instrução do tempo em que um agente fazia a busca
+     à mão — sem nenhum leitor, e com regras que o código não aplica ("com foto
+     e termo, a foto manda"; "filtro obrigatório de 120 dias e 20 vendas").
+     Estes casos impedem que volte: o texto nasce do pedido, cita o comando da
+     lista fechada e ignora o que o painel mandar. */
+  console.log("\no registro do pedido diz o que é verdade, e só isso");
+
+  var PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  var Tarefas = require("../nucleo/tarefas.js");
+  function scriptDa(tarefa) {
+    return path.relative(path.join(__dirname, ".."), Tarefas.comandoDe(tarefa)[0]).replace(/\\/g, "/");
+  }
+
+  var roteiroAntigo = "Buscar produto no fluxo Joom Pulse.\nMODO DA BUSCA — o que veio define o critério";
+  var pp = Pedido.criar({ palavraChave: "tesoura de poda", instrucoes: roteiroAntigo });
+  var gravado = lerJson(path.join(pastaDe(pp), "pedido.json")) || {};
+  conferir("instrucoes continua string", typeof gravado.instrucoes, "string");
+  conferir("o que o painel manda em instrucoes é ignorado",
+    String(gravado.instrucoes || "").indexOf("fluxo Joom Pulse") < 0, true);
+  conferir("o registro traz o termo", /Termo: tesoura de poda/.test(String(gravado.instrucoes || "")), true);
+  conferir("o modo é o do nucleo (palavra)", /Modo: palavra-chave/.test(String(gravado.instrucoes || "")), true);
+  conferir("e cita o comando da tarefa 'buscar' da lista fechada",
+    String(gravado.instrucoes || "").indexOf("node " + scriptDa("buscar")) >= 0, true);
+  conferir("e diz que não há passo manual", /Não há passo manual/.test(String(gravado.instrucoes || "")), true);
+
+  var pf = Pedido.criar({ fotos: [{ dados: PNG, nome: "x.png" }] });
+  conferir("só foto → o comando é o da tarefa 'buscar-foto'",
+    String(pf.instrucoes || "").indexOf("node " + scriptDa("buscar-foto")) >= 0, true);
+  conferir("e a tarefa do pedido é a mesma que o registro cita", typeof Pedido.tarefaDe === "function" ? Pedido.tarefaDe(pf) : "(o nucleo não diz)", "buscar-foto");
+
+  var pa = Pedido.criar({ palavraChave: "tesoura de poda", fotos: [{ dados: PNG, nome: "x.png" }] });
+  conferir("termo + foto → o registro não promete que a foto manda",
+    /foto manda/i.test(String(pa.instrucoes || "")), false);
+  conferir("e diz que a busca por palavra não usa a foto",
+    /não usa a foto/.test(String(pa.instrucoes || "")), true);
+
+  /* PEDIDOS EM OUTRO DISCO (LUC-457, 18/11/2026). Com a raiz no D: e
+     JOOM_PEDIDOS_DIR no C:, não há caminho relativo entre os dois e o pedido
+     guarda a pasta ABSOLUTA. Todo leitor fazia path.join(RAIZ, pedido.pasta)
+     e montava "D:\…\C:\…": a reabertura falhava em silêncio e uma busca
+     concluída era reaproveitada. Para o caso valer em qualquer máquina (e no
+     CI, que tem um disco só), a pasta absoluta é gravada no ULTIMO.json do
+     jeito que o criar() a grava entre discos. */
+  console.log("\npedido com a pasta em OUTRO DISCO (caminho absoluto no registro)");
+
+  var longe = Pedido.paraTermo("mochila termica");
+  var pastaLonge = path.join(Pedido.PASTA, longe.pedido.id);
+  var registro = lerJson(path.join(Pedido.PASTA, "ULTIMO.json"));
+  registro.pasta = path.resolve(pastaLonge).replace(/\\/g, "/");
+  fs.writeFileSync(path.join(Pedido.PASTA, "ULTIMO.json"), JSON.stringify(registro), "utf8");
+
+  var resolvida = null;
+  try { resolvida = Pedido.pastaDe(registro); } catch (e) { /* o caso abaixo acusa */ }
+  conferir("a pasta absoluta resolve para a pasta de verdade",
+    resolvida && path.resolve(resolvida) === path.resolve(pastaLonge), true);
+
+  var andadoLonge = Pedido.progressoInicial(longe.pedido.id);
+  andadoLonge.etapas.forEach(function (et, i) { if (i < 5) et.estado = "feito"; });
+  fs.writeFileSync(path.join(pastaLonge, "progresso.json"), JSON.stringify(andadoLonge), "utf8");
+  var deNovo = Pedido.paraTermo("mochila termica");
+  conferir("busca inacabada em outro disco → reaproveita", deNovo.novo, false);
+  conferir("e o progresso dela volta ao início (na pasta de verdade)",
+    ((lerJson(path.join(pastaLonge, "progresso.json")) || { etapas: [] }).etapas
+      .filter(function (et) { return et.estado === "feito"; }).length), 1);
+
+  fs.writeFileSync(path.join(pastaLonge, "estado.json"), JSON.stringify({ fase: "concluido" }), "utf8");
+  conferir("busca CONCLUÍDA em outro disco → pedido novo, não reaproveita a medição antiga",
+    Pedido.paraTermo("mochila termica").novo, true);
+
+  /* Quem MARCA o progresso também acha a pasta: o etapa.js montava
+     RAIZ/dados/pedidos/<id> e, com os pedidos em outro lugar, a barra do
+     painel ficava parada (ele não achava a pasta e não marcava nada). */
+  var marcado = Pedido.paraTermo("garrafa termica");
+  var pastaMarcada = Pedido.pastaDe(marcado.pedido);
+  try {
+    require("child_process").execFileSync(process.execPath,
+      [path.join(__dirname, "etapa.js"), "filtro", "marcado pela trava"],
+      { env: Object.assign({}, process.env, { JOOM_PEDIDOS_DIR: Pedido.PASTA }), stdio: "pipe" });
+  } catch (e) { /* não achou a pasta e saiu com erro: o caso abaixo acusa */ }
+  var etapaFiltro = ((lerJson(path.join(pastaMarcada, "progresso.json")) || { etapas: [] }).etapas
+    .filter(function (et) { return et.chave === "filtro"; })[0] || {});
+  conferir("o etapa.js marca o progresso na pasta do JOOM_PEDIDOS_DIR",
+    etapaFiltro.estado + " · " + etapaFiltro.detalhe, "feito · marcado pela trava");
+
+  /* O CUSTO DE IA DA BUSCA É O DO PEDIDO ATIVO. O conferir-ficha chama
+     CustoIA.buscaAtual(RAIZ) passando a raiz DESTE projeto; o custo-ia
+     tratava isso como "outra instalação", lia RAIZ/dados/pedidos/ULTIMO.json
+     e ignorava o JOOM_PEDIDOS_DIR — a IA paga na conferência ia para o
+     pedido errado (ou para "sem-busca") e sumia da tela. */
+  var CustoIA = require("../nucleo/custo-ia.js");
+  var ativo = Pedido.paraTermo("lanterna de cabeca").pedido;
+  var antesBusca = process.env.JOOM_BUSCA_ID;
+  delete process.env.JOOM_BUSCA_ID;
+  conferir("custo de IA com a raiz do projeto passada → pedido ativo do JOOM_PEDIDOS_DIR",
+    CustoIA.buscaAtual(path.join(__dirname, "..")), ativo.id);
+  conferir("e sem raiz → o mesmo pedido", CustoIA.buscaAtual(), ativo.id);
+  if (antesBusca !== undefined) process.env.JOOM_BUSCA_ID = antesBusca;
+
+  /* NINGUÉM MONTA A PASTA DE PEDIDOS À MÃO (LUC-457). etapa.js, esteira.js,
+     montar-data.js, custo-ia.js e outros juntavam RAIZ + "dados" + "pedidos"
+     por conta própria: ignoravam o JOOM_PEDIDOS_DIR e, com a pasta em outro
+     disco, gravavam o progresso onde o painel não lê. Quem diz onde mora o
+     pedido é o nucleo/pedido.js (PASTA, ultimo(), ultimoEm(), pastaDe()).
+     Fica de fora, com motivo: regras.js (só pergunta se ESTA instalação já
+     fez alguma busca, pela pasta que a instalação cria). A varredura pega
+     segmentos separados, a string "dados/pedidos" dentro de path.join,
+     concatenação e template literal, nos .js da raiz, do nucleo/ e do
+     scripts/ (fora as próprias travas). */
+  console.log("\na pasta de pedidos só é montada no nucleo/pedido.js");
+  var RAIZ_REPO = path.join(__dirname, "..");
+  var PODEM = { "nucleo/pedido.js": 1, "nucleo/regras.js": 1 };
+  var FORMAS = [
+    /["'`]dados["'`]\s*,\s*["'`]pedidos["'`]/,
+    /path\.(join|resolve)\([^)]*["'`]dados\/pedidos/,
+    /["'`]dados\/pedidos\/?["'`]\s*\+/,
+    /`[^`]*dados\/pedidos\/\$\{/
+  ];
+  function jsDe(pasta, prefixo) {
+    return fs.readdirSync(path.join(RAIZ_REPO, pasta)).filter(function (n) { return /\.js$/.test(n) && !/^testar-/.test(n); })
+      .map(function (n) { return prefixo + n; });
+  }
+  var montam = [];
+  jsDe(".", "").concat(jsDe("nucleo", "nucleo/"), jsDe("scripts", "scripts/")).forEach(function (rel) {
+    if (PODEM[rel]) return;
+    fs.readFileSync(path.join(RAIZ_REPO, rel), "utf8").split("\n").forEach(function (linha, i) {
+      if (FORMAS.some(function (f) { return f.test(linha); })) montam.push(rel + ":" + (i + 1));
+    });
+  });
+  conferir("ninguém fora do nucleo/pedido.js monta dados/pedidos" + (montam.length ? " (" + montam.join(", ") + ")" : ""), montam.length, 0);
+  /* a varredura reconhece cada forma (senão o "0" acima não prova nada) */
+  conferir("a varredura reconhece as quatro formas de montar o caminho", [
+    'path.join(RAIZ, "dados", "pedidos", id)', 'path.join(RAIZ, "dados/pedidos", id)',
+    'RAIZ + "/" + "dados/pedidos/" + id', 'const p = `${RAIZ}/dados/pedidos/${id}`'
+  ].every(function (l) { return FORMAS.some(function (f) { return f.test(l); }); }), true);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

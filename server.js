@@ -22,9 +22,15 @@ var http = require("http");
 var fs   = require("fs");
 var path = require("path");
 
-/* a porta padrão 8777 tem dono único por máquina (CLAUDE.md);
-   PORTA=8891 node server.js sobe uma instância de teste sem briga */
-var PORTA = Number(process.env.PORTA) || 8777;
+/* a porta padrão 8777 tem dono único por máquina (AGENTS.md);
+   PORTA=8891 node server.js sobe uma instância de teste sem briga.
+
+   PORTA=0 pede ao sistema uma porta livre, e a linha "IAnalytic em ..." diz
+   qual veio. É o caminho das travas: até 01/10/2026 cada uma subia o seu
+   servidor num número fixo, e com outra suíte já ouvindo ali a trava media o
+   servidor ALHEIO e passava verde. Antes desta linha o `|| 8777` engolia o
+   zero — PORTA=0 caía justamente na porta que tem dono. */
+var PORTA = String(process.env.PORTA || "").trim() === "0" ? 0 : (Number(process.env.PORTA) || 8777);
 
 /* SÓ a própria máquina, por padrão.
    Até 07/08/2026 o listen ia sem host, o que é bind em 0.0.0.0 — e como o
@@ -35,10 +41,15 @@ var PORTA = Number(process.env.PORTA) || 8777;
    é decisão consciente de quem roda, não um descuido do projeto. */
 var HOST = process.env.JOOM_HOST || "127.0.0.1";
 var RAIZ = __dirname;
+var sequenciaConferencias=0;
+var leituraConferencias={rodando:false,lidos:0,total:null,etapa:null};
+var Demanda = require("./nucleo/demanda.js");
+/* quem é esta pasta, para quem pergunta pela porta (ver X-IAnalytic-Pasta) */
+var IDENTIDADE_DA_PASTA = require("./nucleo/painel-na-porta.js").identidadeDaPasta(RAIZ);
 /* Mesma variável do nucleo/pedido.js, e por isso mesmo: com o pedido.js
    respeitando JOOM_PEDIDOS_DIR e o servidor não, um teste que isola os pedidos
    via nas duas metades uma pasta diferente — grava de mentira e lê de verdade. */
-var PASTA_PEDIDOS = process.env.JOOM_PEDIDOS_DIR || path.join(RAIZ, "dados", "pedidos");
+var PASTA_PEDIDOS = require("./nucleo/pedido.js").PASTA;
 var LIMITE_CORPO = 40 * 1024 * 1024;   // 40 MB, cabe várias fotos em base64
 var ARQ_MARCAS = path.join(RAIZ, "dados", "fila", "imagens-busca.json");
 var MAX_IMAGENS_BUSCA = 3;
@@ -63,6 +74,8 @@ var TIPOS = {
    terminal herdava o pedido anterior e a busca inteira era gravada sob a
    palavra-chave errada. */
 var Pedido = require("./nucleo/pedido.js");
+/* a sessão vale? o cartão de Conexões pergunta ao servidor, como o --testar */
+var SessaoMedida = require("./nucleo/sessao-medida.js");
 
 /* "1 dia" / "3 dias" — o "dia(s)" aparecia em toda linha de "quando foi
    medido", que é justamente a linha que a pessoa lê para decidir se confia
@@ -189,7 +202,7 @@ function servirArquivo(req, res) {
 
   /* Credencial não se serve por HTTP, nem para a própria máquina.
      O bind em 127.0.0.1 já resolve o caso do vizinho de Wi-Fi, mas ele é uma
-     linha que o próprio CLAUDE.md convida a mudar (JOOM_HOST=0.0.0.0, "demo na
+     linha que o próprio AGENTS.md convida a mudar (JOOM_HOST=0.0.0.0, "demo na
      rede local"). Quando alguém fizer isso, a sessão da JoomPro e as chaves do
      Mercado Livre não podem voltar a ser um GET. Duas defesas, não uma.
 
@@ -203,6 +216,21 @@ function servirArquivo(req, res) {
     res.end("Arquivo de credencial não é servido por HTTP.");
     return;
   }
+
+  var publicos = ["/index.html", "/styles.css", "/app.js", "/office3d.js", "/data.js",
+    "/nucleo/calculo-ml.js", "/nucleo/conta-do-produto.js", "/nucleo/demanda.js", "/nucleo/a-conferir.js",
+    "/dados/pre-analise/ultimo.json"];
+  var imagem = /^\/(assets|img)\/[A-Za-z0-9_./-]+\.(png|jpe?g|webp|gif|svg)$/i.test(alvo) || /^\/assets\/office3d\/[A-Za-z0-9_./-]+\.js$/.test(alvo) || /^\/dados\/pedidos\/[A-Za-z0-9_-]+\/foto-\d+\.(jpe?g|png|webp|gif)$/i.test(alvo);
+  if (alvo.split("/").some(function (p) { return p === ".." || p === "."; }) || (publicos.indexOf(alvo) < 0 && !imagem)) {
+    res.writeHead(404).end("Não encontrado");
+    return;
+  }
+  try {
+    var real = fs.realpathSync(caminho);
+    if (path.relative(RAIZ, real).startsWith("..")) {
+      res.writeHead(404).end("Não encontrado"); return;
+    }
+  } catch (e) { /* arquivo ausente: tratado abaixo */ }
 
   /* O PAINEL DO PRIMEIRO MINUTO.
      `data.js` é gerado pela busca e NÃO é versionado — o que ele carrega é
@@ -224,6 +252,13 @@ function servirArquivo(req, res) {
 
   fs.readFile(caminho, function (erro, conteudo) {
     if (erro) {
+      // A pré-análise é opcional: ausência é null, nunca uma medição zerada.
+      // Outros arquivos e falhas de leitura conservam o tratamento de erro.
+      if (alvo === "/dados/pre-analise/ultimo.json" && erro.code === "ENOENT") {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end("null");
+        return;
+      }
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("Não encontrado: " + alvo);
       return;
@@ -286,23 +321,31 @@ function responderJson(res, codigo, obj) {
 
 /* Percentuais que saem de toda venda (operacional, imposto, comissão
    ML…). O painel lê e edita via /api/custos; os scripts da esteira
-   leem o arquivo direto. A conta em si mora em calculo-ml.js. */
+   leem pelo nucleo/custos.js, o mesmo daqui. A conta em si mora em
+   calculo-ml.js. */
 var Links = require("./nucleo/links.js");
 var Regras = require("./nucleo/regras.js");
 var CalculoML = require("./nucleo/calculo-ml.js");
-var ARQ_CUSTOS = path.join(RAIZ, "config", "custos.json");
+var ContaDoProduto = require("./nucleo/conta-do-produto.js");
+var Custos = require("./nucleo/custos.js");
 
 function lerCustos() {
-  var gravado = {};
-  try {
-    gravado = JSON.parse(fs.readFileSync(ARQ_CUSTOS, "utf8").replace(/^﻿/, ""));
-  } catch (e) { /* sem arquivo: valem os padrões */ }
+  /* o padrão do pacote e, por cima, o arquivo de quem opera */
+  var gravado = Custos.lerCustos();
 
   /* campo faltando no arquivo não some da resposta — cai no padrão */
   var saida = {};
   Object.keys(CalculoML.PADRAO).forEach(function (k) {
     saida[k] = (gravado[k] !== undefined) ? gravado[k] : CalculoML.PADRAO[k];
   });
+  /* O LIMITE DO FRETE GRÁTIS não é parâmetro da conta — o calculo-ml.js
+     (zona travada) já tem a tabela inteira —, é o que a TELA usa para dizer
+     se o peso estimado decide a margem. Por isso ele não está no PADRAO, e
+     sem esta linha a lista acima o jogava fora duas vezes: na resposta (o
+     card nunca o via) e no disco, no primeiro "Salvar" da Memória de custos. */
+  if (typeof gravado.freteGratisAPartirDeRs === "number" && gravado.freteGratisAPartirDeRs > 0) {
+    saida.freteGratisAPartirDeRs = gravado.freteGratisAPartirDeRs;
+  }
   return saida;
 }
 
@@ -341,19 +384,17 @@ function gravarCustos(dados) {
      explica ao cliente por que operacional vem zerado (a margem do painel é de
      CONTRIBUIÇÃO) — e sobrescrever a cada salvamento apagava isso em silêncio,
      justamente de quem mexe nos custos com frequência. */
-  var notaAtual = null;
-  try {
-    notaAtual = JSON.parse(fs.readFileSync(ARQ_CUSTOS, "utf8").replace(/^﻿/, ""))._nota || null;
-  } catch (e) { /* sem arquivo ainda: entra a nota padrão abaixo */ }
+  var notaAtual = Custos.lerCustos()._nota || null;
 
-  fs.mkdirSync(path.dirname(ARQ_CUSTOS), { recursive: true });
-  fs.writeFileSync(ARQ_CUSTOS, JSON.stringify(Object.assign({
+  /* grava no arquivo de quem opera, nunca no custos.padrao.json — é isso que
+     faz o ajuste sobreviver à próxima atualização */
+  Custos.gravarCustos(Object.assign({
     _nota: notaAtual ||
           ("Memória de custos do Joom Pulse. Percentuais sobre o preço de venda, " +
            "usados pelo custo-teto (viabilidade), pelo ROI e pelo painel. " +
            "Edite aqui ou na seção 'Memória de custos' do painel. " +
            "A conta é a da Calculadora de Preços do Marketfacil (calculo-ml.js).")
-  }, atual), null, 2) + "\n", "utf8");
+  }, atual));
 
   console.log("[custos] operacional " + atual.operacionalPct + "% · imposto " +
     atual.impostoPct + "% · comissão ML " + atual.comissaoMlPct + "%");
@@ -377,41 +418,100 @@ function gravarCustos(dados) {
    no pacote dizia 5. O painel mostrava 10 como padrão de uma regra que valia 5. */
 var ARQ_REGRAS = Regras.ARQ;
 
-var MODELOS_VISAO = ["claude-fable-5", "claude-haiku-4-5-20251001", "claude-sonnet-5"];
+/* "claude-haiku-4-5-20251001" continua aceito: é o que a opção econômica
+   gravava até 14/11/2026, e um arquivo antigo com ele não pode virar recusa */
+var MODELOS_VISAO = ["claude-haiku-5-5", "claude-fable-5", "claude-sonnet-5", "claude-haiku-4-5-20251001"];
 
 /* as chaves que a aba Regras conhece — o valor de cada uma vem do padrão */
 var CHAVES_REGRAS = ["minContribuicaoPct", "minVisitasDia", "maxFornecedoresPorCard",
   "exigirVisaoAprovada", "refinoVisao", "modeloVisao"];
 
 function lerRegras() {
-  var gravado = {};
-  try { gravado = JSON.parse(fs.readFileSync(ARQ_REGRAS, "utf8").replace(/^﻿/, "")); }
-  catch (e) { /* sem arquivo: valem os padrões */ }
+  var gravado = Regras.ler();
 
   var saida = {};
   var padrao = Regras.padrao();
   CHAVES_REGRAS.forEach(function (k) {
-    saida[k] = (gravado[k] !== undefined) ? gravado[k] : padrao[k];
+    if (typeof padrao[k] === "number") {
+      var numero = Regras.comoNumero(gravado[k]);
+      if (gravado[k] !== undefined && numero === null) throw require("./nucleo/config.js").erroDeLeitura(ARQ_REGRAS, true);
+      saida[k] = numero !== null ? numero : Regras.comoNumero(padrao[k]);
+    } else if (typeof padrao[k] === "boolean") {
+      if (gravado[k] !== undefined && typeof gravado[k] !== "boolean") throw require("./nucleo/config.js").erroDeLeitura(ARQ_REGRAS, true);
+      saida[k] = typeof gravado[k] === "boolean" ? gravado[k] : padrao[k];
+    } else if (k === "modeloVisao") {
+      /* o modelo que a esteira usa pelo arquivo — o Fable que só foi copiado
+         do padrão antigo não conta (ver modeloVisaoGravado no nucleo/regras.js) */
+      saida[k] = Regras.modeloVisaoGravado();
+    } else saida[k] = (gravado[k] !== undefined) ? gravado[k] : padrao[k];
   });
 
   /* A variável de ambiente vence o arquivo no montar-data. Se o painel não
      contasse isso, o cliente mudaria o número na tela, veria salvar, e a
      esteira cortaria por outro valor — sem nada explicando. */
   saida._envAtiva = {};
-  if (process.env.JOOM_MIN_VISITAS_DIA != null) saida._envAtiva.minVisitasDia = Number(process.env.JOOM_MIN_VISITAS_DIA);
-  if (process.env.JOOM_MIN_CONTRIBUICAO_PCT != null) saida._envAtiva.minContribuicaoPct = Number(process.env.JOOM_MIN_CONTRIBUICAO_PCT);
+  /* Pelo MESMO leitor da esteira (Regras.comoNumero): variável vazia ou com
+     lixo não vale — lá o corte volta ao arquivo. `Number("")` é 0, e desde
+     12/11/2026 este número decide a cor da margem no card: com
+     `JOOM_MIN_CONTRIBUICAO_PCT=` vazia, o painel pintaria de verde qualquer
+     margem positiva enquanto a esteira cortava em 25%. */
+  var envVisitas = Regras.comoNumero(process.env.JOOM_MIN_VISITAS_DIA);
+  var envContribuicao = Regras.comoNumero(process.env.JOOM_MIN_CONTRIBUICAO_PCT);
+  if (envVisitas !== null) saida._envAtiva.minVisitasDia = envVisitas;
+  if (envContribuicao !== null) saida._envAtiva.minContribuicaoPct = envContribuicao;
+  /* O que a esteira vai fazer com a conferência por foto, pela MESMA pergunta
+     dela (Regras.querVisao: JOOM_SEM_VISAO, JOOM_VISAO, arquivo). Com
+     JOOM_VISAO=1 e a regra desligada no arquivo a busca confere e gasta, e o
+     aviso de custo ao lado de "Procurar produto" sumia (LUC-412). O campo
+     `refinoVisao` continua sendo o do arquivo: é o que a aba Regras edita. */
+  saida._visaoEfetiva = Regras.querVisao();
+  /* QUAL variável decide, quando uma decide — e não "o resultado difere do
+     arquivo": com a regra ligada no arquivo e JOOM_VISAO=1, desmarcar na aba
+     Regras não desliga nada, e a tela tem de saber disso (revisão r2 do #166) */
+  var semVisaoEnv = Regras.comoBool(process.env.JOOM_SEM_VISAO);
+  saida._visaoVariavel = semVisaoEnv ? "JOOM_SEM_VISAO"
+    : Regras.comoBool(process.env.JOOM_VISAO) !== null ? "JOOM_VISAO" : null;
   return saida;
 }
 
 
 function lerJsonOuVazio(caminho) {
-  try { return JSON.parse(fs.readFileSync(caminho, "utf8").replace(/^﻿/, "")); }
-  catch (e) { return {}; }
+  try {
+    var dados = JSON.parse(fs.readFileSync(caminho, "utf8").replace(/^﻿/, ""));
+    if (!dados || typeof dados !== "object" || Array.isArray(dados)) throw new Error("formato inválido");
+    return dados;
+  } catch (e) {
+    if (e.code === "ENOENT") return {};
+    var erro = new Error("Não foi possível ler as medições guardadas no painel.");
+    erro.code = "DADOS_ILEGIVEIS";
+    erro.arquivo = "dados/fila/" + path.basename(caminho);
+    erro.mensagemPainel = "Não foi possível ler " + erro.arquivo + ".";
+    erro.orientacao = "Aguarde a busca em andamento terminar. Se o aviso continuar, peça ao agente para conferir esse arquivo " +
+      "e recuperar a medição, preservando uma cópia. O painel não consegue confirmar as medições enquanto o arquivo estiver ilegível.";
+    throw erro;
+  }
+}
+
+/* Só causas locais conhecidas expõem detalhes seguros. Nunca a exceção bruta
+   de uma resposta externa, um caminho absoluto ou o conteúdo do arquivo. */
+function erroDeLeituraDaApi(e, mensagem) {
+  var codigo = e && (e.codigoPainel || e.code);
+  if (e && ["CONFIG_ILEGIVEL", "BASE_INCOMPLETA", "DADOS_ILEGIVEIS"].indexOf(codigo) >= 0 && e.arquivo && e.orientacao) {
+    return { erro: e.mensagemPainel, codigo: codigo, arquivo: e.arquivo, orientacao: e.orientacao };
+  }
+  return { erro: mensagem || "Não foi possível carregar os dados agora. Tente novamente." };
 }
 
 function gravarRegras(dados) {
   var atual = lerRegras();
   delete atual._envAtiva;
+  /* retrato do ambiente desta leitura, não regra: gravado no arquivo, ficaria
+     velho quando o painel abrisse sem a variável (revisão do #166) */
+  delete atual._visaoEfetiva;
+  delete atual._visaoVariavel;
+  /* a escolha do modelo feita antes continua valendo (o lerRegras só devolve
+     as chaves da tela) */
+  if (Regras.ler().modeloVisaoEscolhido === true) atual.modeloVisaoEscolhido = true;
 
   /* A FAIXA É A MESMA QUE A TELA DECLARA — e o campo vazio não vale zero.
      Duas coisas que este bloco fazia calado:
@@ -442,14 +542,19 @@ function gravarRegras(dados) {
   if (typeof dados.refinoVisao === "boolean") atual.refinoVisao = dados.refinoVisao;
   /* lista fechada: um modelo digitado errado só falharia no meio da esteira,
      depois de a busca já ter rodado */
-  if (MODELOS_VISAO.indexOf(dados.modeloVisao) >= 0) atual.modeloVisao = dados.modeloVisao;
+  /* a pessoa TROCOU o modelo na tela: fica gravado como escolha dela (é o
+     que faz o Fable valer de novo, ver modeloVisaoGravado no nucleo/regras.js) */
+  if (MODELOS_VISAO.indexOf(dados.modeloVisao) >= 0 && dados.modeloVisao !== Regras.modeloVisaoGravado()) {
+    atual.modeloVisao = dados.modeloVisao;
+    atual.modeloVisaoEscolhido = true;
+  }
 
   /* Na PRIMEIRA gravação não há regras.json — e antes as notas vinham só de
      lá, então o arquivo nascia sem uma linha de explicação. Quem abrisse
      config/regras.json via seis números sem contexto. O padrão versionado
      carrega as notas; elas entram como piso e o arquivo de quem opera manda. */
   var notas = {};
-  [Regras.padrao(), lerJsonOuVazio(ARQ_REGRAS)].forEach(function (fonte) {
+  [Regras.padrao(), Regras.ler()].forEach(function (fonte) {
     Object.keys(fonte).forEach(function (k) { if (k.charAt(0) === "_") notas[k] = fonte[k]; });
   });
 
@@ -468,15 +573,8 @@ function gravarRegras(dados) {
 
 /* peso do pacote por produto (kg) — o frete do ML muda por faixa de
    peso, então peso errado = frete errado = margem errada */
-var ARQ_PESOS = path.join(RAIZ, "config", "pesos.json");
-
 function lerPesos() {
-  try {
-    var j = JSON.parse(fs.readFileSync(ARQ_PESOS, "utf8").replace(/^﻿/, ""));
-    return (j && typeof j.pesos === "object" && j.pesos) || {};
-  } catch (e) {
-    return {};
-  }
+  return Custos.lerPesosInformados();
 }
 
 /* ── QUEM CONFIRMA A IDENTIDADE PODE SER UMA PESSOA ──
@@ -494,6 +592,17 @@ function lerPesos() {
    identidade e o card não precisarem saber quem decidiu. O `porPessoa` fica ao
    lado para a tela poder dizer — e para uma conferência automática posterior
    não apagar um julgamento humano sem que ninguém perceba. */
+function idDoProduto(u) {
+  var m = String(u || "").match(/\/products\/([A-Za-z0-9]+)/);
+  if (m) return m[1];
+  try {
+    var dentro = decodeURIComponent(String(u || ""));
+    var m2 = dentro.match(/\/products\/([A-Za-z0-9]+)/);
+    return m2 ? m2[1] : null;
+  } catch (e) { return null; }
+}
+
+
 function gravarIdentidade(dados) {
   var id = String(dados.id || "");
   if (!/^MLB[A-Za-z0-9-]+$/.test(id)) throw new Error("id de anúncio inválido");
@@ -514,15 +623,6 @@ function gravarIdentidade(dados) {
      estava.
 
      O que identifica o produto nas duas formas é o id no fim do caminho. */
-  function idDoProduto(u) {
-    var m = String(u || "").match(/\/products\/([A-Za-z0-9]+)/);
-    if (m) return m[1];
-    try {
-      var dentro = decodeURIComponent(String(u || ""));
-      var m2 = dentro.match(/\/products\/([A-Za-z0-9]+)/);
-      return m2 ? m2[1] : null;
-    } catch (e) { return null; }
-  }
 
   var alvo = idDoProduto(url);
   var achou = null;
@@ -553,26 +653,160 @@ function gravarPeso(dados) {
 
   /* preserva o arquivo inteiro (nota + fontes), não só o mapa —
      a fonte "manual" é o que protege o ajuste humano da colheita
-     automática do pesos-joompro.js */
-  var arq = { pesos: {}, _fontes: {} };
-  try { arq = JSON.parse(fs.readFileSync(ARQ_PESOS, "utf8").replace(/^﻿/, "")); }
-  catch (e) { /* primeiro uso */ }
-  arq.pesos = arq.pesos || {};
-  arq._fontes = arq._fontes || {};
+     automática legada, que deixou de escrever pesos */
+  var arq = Custos.arquivoPesos();
 
   arq.pesos[id] = kg;
   arq._fontes[id] = "manual (painel)";
   if (!arq._nota) {
     arq._nota = "Peso do PACOTE por produto (kg), nas faixas da tabela de frete do ML. " +
-      "Colhido por scripts/pesos-joompro.js ou ajustado no seletor do card; " +
-      "fonte em _fontes, valor manual nunca é sobrescrito pelo script.";
+      "Peso do pacote escolhido no seletor do card; sem entrada manual, a conta usa o declarado válido ou o padrão. " +
+      "A origem manual fica registrada e tem prioridade na conta.";
   }
 
-  fs.mkdirSync(path.dirname(ARQ_PESOS), { recursive: true });
-  fs.writeFileSync(ARQ_PESOS, JSON.stringify(arq, null, 2), "utf8");
+  Custos.gravarPesos(arq);
 
   console.log("[peso] " + id + " → " + kg + " kg (manual)");
   return arq.pesos;
+}
+
+/* O REGISTRO QUE O CARD MOSTRA para um produto — é dele que a tela de
+   conferência tira a venda, a comissão, o nome e a foto do anúncio.
+
+   Até 01/10/2026 a conferência lia isso do dados/fila/meli.json, o arquivo de
+   entrada da busca de AGORA, enquanto o card lia o data.js (busca atual) ou a
+   linha da base (Histórico). Dois caminhos para o mesmo número: coincidiam na
+   busca atual, porque o data.js é montado do meli.json, e no Histórico não
+   havia venda nenhuma — a margem de todos os candidatos saía "—" sem uma
+   palavra, com o preço guardado na base a um arquivo de distância.
+
+   A ordem segue a da própria conferência:
+     · veio do SNAPSHOT do banco → a linha da base do MESMO `quando` (o banco
+       grava as duas juntas, a partir do achado que virou card);
+     · veio do arquivo de trabalho (busca em andamento) → a entrada do data.js,
+       em qualquer das listas (publicados e cortados), que é o card da busca.
+   Sem registro, devolve o motivo — "sem venda" precisa chegar à tela como
+   explicação, não como um traço que se lê como margem ruim. */
+function lerDataJsDoPainel() {
+  try {
+    var caixa = {};
+    new Function("window", fs.readFileSync(path.join(RAIZ, "data.js"), "utf8"))(caixa);
+    return caixa.JOOM_DATA || null;
+  } catch (e) { return null; }
+}
+
+/* A CONFERÊNCIA DE IDENTIDADE, TRABALHANDO OU PARADA — o que a tela precisa
+   saber quando o pedido segue "rodando" e todas as etapas já têm tique.
+
+   Na busca real de 01/10/2026 a conferência durou 47 min depois de o painel
+   inicial (29 cards do léxico) estar pronto. A tela mostrava 99%, "fechando o
+   painel — os cards estão sendo montados", um alarme de "a busca não avança…
+   recomeçar não perde o trabalho" e nenhum card; aos 12 min de página aberta
+   uma salvaguarda local virava a barra para 100%. Morta a conferência, a tela
+   ficava igual para sempre: o estado.json não sai de "rodando" se ninguém
+   chega ao --final. Ela não tinha como distinguir "trabalhando" de "morta".
+
+   Quem sabe é a trava (nucleo/trava.js): o dono da visão bate enquanto
+   trabalha. Daí três respostas, só quando a fase é "rodando":
+     · dono da visão vivo e batendo → "rodando", desde quando. Também quando
+       a esteira saiu sem conseguir passar a posse e a trava só vale pela
+       conferência anotada nela, com identidade conferida (o lock ainda leva
+       o nome da esteira, até a conferência assumir na batida seguinte);
+     · ninguém segura a trava e o painel DESTE pedido já foi montado →
+       "interrompida": a parte síncrona acabou e a conferência não está mais
+       rodando (morreu, ou nem chegou a subir);
+     · a esteira saiu e a trava só vale por uma anotação que não deu para
+       confirmar (ninguém vivo e conferido nela) → "sem-confirmar": nada
+       roda que se saiba, e a vez é liberada quando a busca seguinte
+       confirmar o fim, ou pelo prazo (LUC-511);
+     · a trava é da esteira, ou não há painel deste pedido → null: a parte
+       síncrona ainda roda, e vale o andamento de sempre. */
+function estadoDaConferencia(pedidoId) {
+  var dona = null, soConferencia = false, presa = false, vence = null;
+  try {
+    var Trava = require("./nucleo/trava.js");
+    dona = Trava.ocupada();
+    /* o rótulo diz quem TOMOU a trava; quem trabalha por trás dela é outra
+       pergunta, e só a trava sabe responder (LUC-511) */
+    soConferencia = !!dona && Trava.soAConferenciaTrabalha(dona);
+    presa = !!dona && !soConferencia && Trava.presaPelaDuvida(dona);
+    if (presa) vence = Trava.venceEm(dona);
+  } catch (e) { /* sem trava legível */ }
+  var painel = lerDataJsDoPainel();
+  var doPedido = !!(painel && pedidoId && painel.pedido === pedidoId);
+  var cards = doPedido ? (painel.achados || []).length : 0;
+  /* a dúvida vem antes do rótulo: uma conferência que assumiu a trava com a
+     sobra de outra e morreu deixa o rótulo "visão" num lock que nada mais
+     trabalha (revisão do b2cdc32) */
+  if (presa) return { situacao: "sem-confirmar", desde: dona.em || null, venceEm: vence, painelInicial: doPedido, cards: cards };
+  if (dona && (soConferencia || /vis[aã]o/i.test(String(dona.dono || "")))) {
+    return { situacao: "rodando", desde: dona.em || null, painelInicial: doPedido, cards: cards };
+  }
+  if (!dona && doPedido) return { situacao: "interrompida", painelInicial: true, cards: cards };
+  return null;
+}
+
+/* ONDE ESTÁ CADA CONFERÊNCIA EM DISCO — no histórico, na busca de agora, ou
+   em nenhuma das duas. A faixa do Histórico dizia "em buscas que não estão
+   mais no histórico" para TODAS ou para NENHUMA, conforme a base estivesse
+   vazia ou não. Na busca real de 01/10/2026 eram 79 conferências: 18 da busca
+   de agora, uma do histórico e 60 de buscas que saíram da base — e a frase
+   não servia para nenhuma das três contagens. */
+function ondeEstaCadaConferencia(feitas) {
+  var resumos = arguments[1] || {};
+  var naBase = {}, daBusca = {}, virouCard = {};
+  var baseConhecida = true;
+  try { require("./nucleo/banco.js").melhoresProdutos().forEach(function (p) { naBase[p.id] = true; }); }
+  catch (e) { baseConhecida = false; }
+  var painel = lerDataJsDoPainel();
+  if (painel) {
+    Object.keys(painel).forEach(function (k) {
+      if (!Array.isArray(painel[k])) return;
+      painel[k].forEach(function (a) {
+        if (!a || !a.id) return;
+        daBusca[a.id] = true;
+        if (k === "achados") virouCard[a.id] = true;
+      });
+    });
+  }
+  /* `viraramCard`: a base guarda só os produtos que viraram card. Um cortado
+     da busca de agora nunca estará nela — e isso não é "ainda não arquivado". */
+  return (feitas || []).map(function (c) {
+    var resumo = c;
+    try {
+      var snap = resumos[c.id];
+      var usarAtual = snap && (snap.conferencia === "pendente" || (painel && painel.pedido === snap.pedido));
+      if (snap && !usarAtual) {
+        resumo = Object.assign({}, c, { quando: snap.quando, candidatos: snap.candidatos, julgados: snap.julgados,
+          aprovados: snap.aprovados });
+      }
+    } catch (e) { /* o detalhe também tenta o resultado se a base não abre */ }
+    return Object.assign({}, resumo, { naBase: baseConhecida ? !!naBase[c.id] : null, daBuscaAtual: !!daBusca[c.id],
+      viraramCard: !!virouCard[c.id] });
+  });
+}
+
+function registroDoCard(id, snap) {
+  if (snap) {
+    var daMedicao = require("./nucleo/banco.js").historicoDoProduto(id).filter(function (p) {
+      return p.id === id && String(p.quando) === String(snap.quando);
+    });
+    if (daMedicao.length) return { registro: daMedicao[daMedicao.length - 1], fonte: "base" };
+    return { registro: null, fonte: "base",
+      motivo: "a medição de " + String(snap.quando).slice(0, 10) + " não tem a linha deste anúncio na base, " +
+        "e é nela que fica o preço de venda" };
+  }
+  var painel = lerDataJsDoPainel();
+  var achado = null;
+  if (painel) {
+    Object.keys(painel).forEach(function (k) {
+      if (achado || !Array.isArray(painel[k])) return;
+      painel[k].forEach(function (a) { if (!achado && a && a.id === id && a.venda) achado = a; });
+    });
+  }
+  if (achado) return { registro: achado, fonte: "painel" };
+  return { registro: null, fonte: "painel",
+    motivo: "este anúncio não está no painel desta busca — sem o card dele não há preço de venda para comparar" };
 }
 
 /* A ÚLTIMA REDE: nenhuma requisição derruba o painel.
@@ -620,8 +854,20 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
      `abrir-painel.js` na pasta dele e ouviu "o painel já estava no ar" —
      era OUTRA instalação, de outra pasta, ocupando a porta. O atalho estava
      certo em reconhecer um painel nosso e errado em concluir que era o dele.
-     A raiz vai no cabeçalho para quem pergunta poder comparar. */
-  try { res.setHeader("X-IAnalytic-Raiz", RAIZ); } catch (e) { /* header inválido: segue */ }
+     A identidade da pasta vai no cabeçalho para quem pergunta poder comparar.
+
+     Até 01/10/2026 ia o caminho cru (X-IAnalytic-Raiz). Com JOOM_HOST=0.0.0.0
+     ele contava a quem estivesse na rede o nome de usuário de quem roda — em
+     toda resposta, até num 404. Agora vai um hash curto do caminho canônico,
+     que responde "é a mesma pasta?" igual e não mostra nada. Quem calcula e
+     quem compara é o mesmo módulo (nucleo/painel-na-porta.js). */
+  res.setHeader("X-IAnalytic-Pasta", IDENTIDADE_DA_PASTA);
+  /* E QUAL PROCESSO. A identidade não distingue duas instâncias da mesma pasta — e
+     é exatamente isso que acontece quando duas suítes de travas rodam ao mesmo
+     tempo no mesmo worktree. Quem subiu o servidor sabe o pid do filho; com
+     este cabeçalho ele confere que quem respondeu é o filho dele, e não outro
+     server.js que ocupava a porta. */
+  res.setHeader("X-IAnalytic-Pid", String(process.pid));
 
   /* Saída para a assinatura da JoomPulse.
      O link mora AQUI, não no front: quem monta URL Joom é o nucleo/links.js, que
@@ -635,6 +881,11 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
     var destino = Links.joompulse("/", "painel");
     console.log("[assinatura] saída para a JoomPulse");
     res.writeHead(302, { "Location": destino, "Cache-Control": "no-store" });
+    return res.end();
+  }
+
+  if (req.method === "GET" && req.url.split("?")[0] === "/ir/conta-joompro") {
+    res.writeHead(302, { "Location": Links.joompro("/"), "Cache-Control": "no-store" });
     return res.end();
   }
 
@@ -654,7 +905,7 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
   if (req.method === "GET" && req.url.split("?")[0] === "/api/progresso") {
     try {
       var ultimo = JSON.parse(fs.readFileSync(path.join(PASTA_PEDIDOS, "ULTIMO.json"), "utf8"));
-      var arq = path.join(RAIZ, ultimo.pasta, "progresso.json");
+      var arq = path.join(Pedido.pastaDe(ultimo), "progresso.json");
       var prog = fs.existsSync(arq)
         ? JSON.parse(fs.readFileSync(arq, "utf8"))
         : progressoInicial(ultimo.id);
@@ -662,9 +913,12 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
          "concluido" | ausente (legado). O painel esconde os cards enquanto
          "rodando" e recarrega sozinho ao "concluido". */
       try {
-        var estArq = path.join(RAIZ, ultimo.pasta, "estado.json");
+        var estArq = path.join(Pedido.pastaDe(ultimo), "estado.json");
         if (fs.existsSync(estArq)) prog.fase = (JSON.parse(fs.readFileSync(estArq, "utf8")) || {}).fase || null;
       } catch (e2) { /* sem estado: legado */ }
+      /* com a fase em "rodando", a conferência está trabalhando ou parada? —
+         ver estadoDaConferencia */
+      if (prog.fase === "rodando") prog.conferencia = estadoDaConferencia(ultimo.id);
 
       /* DE QUE BUSCA É ESTA BARRA, E DE QUANDO.
          O andamento sobrevive à busca: terminada, a barra fica em 100% com as
@@ -706,7 +960,7 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
          foto: um pedido com as duas coisas tem termo, e o buscar.js parte do
          termo (as fotos entram como referência na busca da JoomPro). */
       try {
-        var pedArq = path.join(RAIZ, ultimo.pasta, "pedido.json");
+        var pedArq = path.join(Pedido.pastaDe(ultimo), "pedido.json");
         var ped = fs.existsSync(pedArq)
           ? JSON.parse(fs.readFileSync(pedArq, "utf8")) : null;
         prog.modo = Pedido.modoDe(ped);
@@ -740,27 +994,61 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
          Os totais vão junto para a tela poder dizer "os 30 de melhor margem,
          de 40". Contar é barato; carregar tudo é que não era. */
       var TETO = { buscas: 40, palavras: 60, melhores: 30 };
+      var todosMelhores = banco.melhoresProdutos();
       var totais = {
         buscas: banco.listarBuscas().length,
         palavras: banco.listarPalavras().length,
-        melhores: banco.melhoresProdutos().length
+        melhores: todosMelhores.length
       };
+
+      /* QUANTOS PRODUTOS CADA PALAVRA TEM NA BASE — contados aqui, sobre a
+         base inteira. A aba Pesquisa contava dentro dos 30 que a tela recebe:
+         medido em 01/10/2026, "berloque → 17 no histórico" para uma busca de
+         berloque com 39 produtos vivos. É um mapa palavra → contagem, poucas
+         chaves (uma por termo buscado), e não a lista: o teto continua. */
+      var porPalavra = {};
+      todosMelhores.forEach(function (p) {
+        var chave = String(p.palavra || "").toLowerCase();
+        if (chave) porPalavra[chave] = (porPalavra[chave] || 0) + 1;
+      });
+
+      /* A BUSCA ARQUIVADA PELO PAINEL INICIAL, COM A CONFERÊNCIA PENDENTE.
+         O montar-data grava a busca já no painel inicial (marca "pendente") e
+         o --final a substitui. Se ele não veio, a pendente fica — e a tela
+         precisa dizer se a conferência ainda está rodando ou se parou. Quem
+         sabe é a trava, pela mesma pergunta do /api/progresso: só o pedido
+         ATUAL pode estar rodando; pendente de outro pedido parou. */
+      var pedidoAtual = null;
+      try { pedidoAtual = JSON.parse(fs.readFileSync(path.join(PASTA_PEDIDOS, "ULTIMO.json"), "utf8").replace(/^﻿/, "")).id; }
+      catch (e) { /* sem pedido */ }
+      var confAtual = pedidoAtual ? estadoDaConferencia(pedidoAtual) : null;
+      var buscasDaTela = banco.listarBuscas({ limite: TETO.buscas }).map(function (b) {
+        if (b.conferencia !== "pendente") return b;
+        var rodando = b.pedido === pedidoAtual && confAtual && confAtual.situacao === "rodando";
+        var fase = null, motivo = null;
+        try { var estadoPedido = JSON.parse(fs.readFileSync(path.join(PASTA_PEDIDOS, b.pedido, "estado.json"), "utf8").replace(/^\uFEFF/, ""));
+          fase = estadoPedido.fase; motivo = estadoPedido.motivo; }
+        catch (e) { /* estado desconhecido nao prova interrupcao */ }
+        var tarefa = require("./nucleo/tarefas.js").estadoAtual();
+        var retomada = b.pedido === pedidoAtual && tarefa && tarefa.id === "conferir-ficha" && tarefa.situacao === "rodando";
+        var donaAtual = b.pedido === pedidoAtual && require("./nucleo/trava.js").ocupada();
+        var situacao = fase === "concluido" ? (motivo === "sem conferência nova" ? "sem novos vereditos" : "encerrada sem atualizar o histórico") :
+          fase === "rodando" ? (rodando || donaAtual ? "em andamento" : retomada ? "com retomada solicitada" : "interrompida") : "com estado desconhecido";
+        return Object.assign({}, b, { conferenciaSituacao: situacao });
+      });
+
       return responderJson(res, 200, {
         resumo: banco.resumo(),
-        buscas: banco.listarBuscas({ limite: TETO.buscas }),
+        buscas: buscasDaTela,
         palavras: banco.listarPalavras({ limite: TETO.palavras }),
-        melhores: banco.melhoresProdutos(TETO.melhores),
+        melhores: todosMelhores.slice(0, TETO.melhores),
         _teto: TETO,
-        _total: totais
+        _total: totais,
+        _porPalavra: porPalavra
       });
     } catch (e) {
       console.error("[erro historico]", e.message);
-      /* base ainda não existe é o estado NORMAL de quem acabou de instalar —
-         devolver 500 aqui faria o painel gritar por algo que não é erro. */
-      return responderJson(res, 200, {
-        vazio: true, motivo: e.message,
-        resumo: null, buscas: [], palavras: [], melhores: []
-      });
+      return responderJson(res, 503, erroDeLeituraDaApi(e, "Não foi possível ler o histórico agora. Recarregue para tentar de novo."));
     }
   }
 
@@ -791,22 +1079,15 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
        inconsistência devolvendo a caixa de copiar, que é o defeito que a
        regra 8 existe para matar. Quem cobra é o testar-comando-da-tela.js.
 
-       Sobra `comando` só para o Mercado Livre, e ele não é dívida: o
-       conectar-ml.js termina com alguém colando as chaves do app no terminal
-       (readline), e pelo vigia ficaria "rodando" para sempre. A tela diz isso
-       com todas as letras em vez de deixar parecer um botão que faltou —
-       `porqueNaoBotao` é essa frase, e ela sai daqui porque o motivo muda com
-       o caso, e a tela não tem como saber qual é. */
+       Na instalação incompleta, o comando continua como sinal de compatibilidade
+       da API. A tela o traduz para a orientação de concluir pelo atalho. */
 
-    var PORQUE_ML = "Este é o passo que termina no terminal: ele pede que você " +
-      "cole ali as chaves da sua conta. Por isso não vira botão.";
-    var PORQUE_INSTALAR = "Esta cópia do painel ainda não tem a pasta node_modules — " +
-      "sem ela o botão chamaria um script que para no primeiro require. Uma vez só, " +
-      "no terminal, e depois o botão aparece aqui.";
+    var PORQUE_INSTALAR = "Falta concluir a instalação antes de usar os botões. " +
+      "Feche a janela preta IAnalytic (ou o Terminal no Mac/Linux) e abra pelo atalho. " +
+      "Se abriu pelo agente, peça a ele para concluir a instalação e reiniciar o painel desta pasta.";
 
-    /* NUM CLONE SEM `npm install` NÃO HÁ O QUE CLICAR, e a regra 8 já abria
-       essa exceção em voz alta: um botão que quebra gasta mais confiança que
-       um comando que funciona. O aviso da busca conferia isso desde 20/08
+    /* NUM CLONE SEM `npm install` NÃO HÁ O QUE CLICAR: a instalação precisa
+       terminar antes que as tarefas possam rodar. O aviso da busca conferia isso desde 20/08
        (`precisaInstalar`); as conexões, não — e elas são JUSTAMENTE a primeira
        tela de quem acabou de clonar. Em 27/08 o clique em "Entrar na JoomPro"
        numa cópia sem dependências devolveu um MODULE_NOT_FOUND com pilha do
@@ -823,126 +1104,23 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
       return c;
     }
 
+    /* quando a medida foi feita, sem arredondar segundos para "1 min" */
+    function haQuantoTempo(ms) {
+      return ms < 60000 ? " há menos de 1 min" : " há " + Math.round(ms / 60000) + " min";
+    }
+
     function idade(arquivo) {
       try { return agora - fs.statSync(arquivo).mtimeMs; } catch (e) { return null; }
     }
 
-    /* Mercado Livre: conta do cliente (dados/ml-conta.json) ou o token da
-       integração MCP da máquina (~/.ml-mcp-tokens.json). O expires_at diz se
-       ainda vale — token vencido é diferente de token ausente. */
-    var ml = {
-      ligado: false, via: null, detalhe: "nenhuma conta conectada",
-      comando: "node scripts/conectar-ml.js --simples", tarefa: null
-    };
-    try {
-      var conta = JSON.parse(fs.readFileSync(path.join(RAIZ, "dados", "ml-conta.json"), "utf8"));
-      ml = {
-        ligado: true, via: "conta conectada no painel",
-        detalhe: conta.nickname ? "conta " + conta.nickname : "conta conectada",
-        comando: null, tarefa: null
-      };
-    } catch (e) {
-      try {
-        var tk = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".ml-mcp-tokens.json"), "utf8"));
-        var venceEm = tk.expires_at ? new Date(tk.expires_at).getTime() - agora : null;
-        ml = {
-          ligado: true, via: "token da máquina (~/.ml-mcp-tokens.json)",
-          detalhe: venceEm == null ? "sem validade declarada"
-            : venceEm > 0 ? "renova em " + Math.round(venceEm / 60000) + " min"
-            : "token vencido — renova sozinho na próxima chamada",
-          comando: null, tarefa: null
-        };
-      } catch (e2) { /* fica no padrão: desligado */ }
-    }
+    var pulseStatus = { ligado: false, via: null, detalhe: "não conectado no IAnalytic", comando: null, tarefa: "conectar-joompulse" };
 
-    /* JoomPulse: o MCP guarda o token no cofre do Claude Code. O script
-       mercado-joompulse.js mantém um cache próprio ao lado. */
-    var pulseStatus = { ligado: false, via: null, detalhe: "não autorizado nesta máquina", comando: "abra o Claude Code e use o MCP joompulse uma vez", tarefa: null };
-    try {
-      var cred = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".claude", ".credentials.json"), "utf8"));
-      var chave = Object.keys(cred.mcpOAuth || {}).filter(function (k) { return k.indexOf("joompulse") === 0; })[0];
-      if (chave) {
-        var e = cred.mcpOAuth[chave] || {};
-        var resta = e.expiresAt ? e.expiresAt - agora : null;
-
-        /* O COFRE NÃO É A HISTÓRIA INTEIRA.
-           Quem consulta a Joom Pulse na esteira é o scripts/mercado-joompulse.js,
-           e ele tem cache próprio (~/.joompulse-script-token.json) e renova
-           sozinho pelo refresh token. Um cofre vencido, portanto, não quer dizer
-           que a busca vai falhar — quer dizer que a próxima chamada vai renovar.
-
-           Em 26/08/2026 este cartão disse as duas mentiras possíveis no mesmo
-           dia: de manhã afirmou "ligado" com o token morto (não havia
-           `expiresAt`, e o código tratava isso como válido), e à noite afirmou
-           "token expirado" com o script renovando sozinho e a esteira rodando.
-           Um cartão que erra nos dois sentidos não é consultado por ninguém. */
-        var cacheScript = null;
-        try {
-          cacheScript = JSON.parse(fs.readFileSync(
-            path.join(os.homedir(), ".joompulse-script-token.json"), "utf8"));
-        } catch (e4) { /* sem cache: só o cofre responde */ }
-        var restaCache = (cacheScript && cacheScript.expiresAt) ? cacheScript.expiresAt - agora : null;
-
-        /* o maior dos dois é o que de fato vale nesta máquina */
-        var melhor = Math.max(resta == null ? -Infinity : resta,
-                              restaCache == null ? -Infinity : restaCache);
-        var temFresco = melhor > 0;
-        /* sem token fresco ainda dá para renovar, desde que exista algum
-           refresh guardado — e é isso que o script tenta antes de desistir */
-        var podeRenovar = !!(e.refreshToken || (cacheScript && cacheScript.refreshToken));
-
-        pulseStatus = {
-          ligado: temFresco || podeRenovar,
-          via: "MCP autorizado no Claude Code",
-          detalhe: temFresco
-            ? "vale por mais " + Math.round(melhor / 60000) + " min"
-            : podeRenovar
-              /* NÃO PROMETA A RENOVAÇÃO. Medido em 27/08: o cofre do Claude
-                 Code não guarda `refreshToken`, e o refresh que o script tem
-                 morre na primeira rotação. Um usuário novo leu "renova
-                 sozinha", rodou a busca, e foi justamente a Joom Pulse que a
-                 matou — com o cartão verde na tela. Dizer que vai TENTAR é o
-                 que se pode afirmar, e o conserto que sempre funciona é o
-                 login da sessão. */
-              ? "token vencido — a busca tenta renovar, e pode não conseguir"
-              : "token expirado e sem como renovar",
-          comando: (temFresco || podeRenovar) ? null
-            : "use o MCP joompulse uma vez para renovar",
-          tarefa: null
-        };
-      }
-    } catch (e3) { /* sem cofre legível */ }
-
-    /* A JOOMPULSE RESPONDE POR DUAS COISAS, E O MCP SÓ FAZ UMA.
-       Demanda, preço e avaliações vêm do MCP (acima). A busca por FOTO usa o
-       índice visual em /dashboard/backend/search/byImage, que o MCP não expõe —
-       ele só tem query_cubejs e read_resource. Quem responde ali é a sessão
-       logada do navegador, em scripts/sessao-pulse.json.
-
-       Até 26/08/2026 este cartão dizia "ligado" olhando só o token do MCP. O
-       Lucas mandou uma busca por foto com as três conexões verdes na tela e ela
-       morreu no primeiro passo por falta da sessão — a tela conferia um lado e
-       afirmava sobre o outro. Agora o cartão diz de qual das duas está falando. */
-    /* A SESSÃO É A FONTE PRINCIPAL DESDE O PR #73, e este cartão levou um dia
-       para saber disso. Enquanto ele decidia `ligado` só pelo token do MCP,
-       uma máquina no estado que o #73 tornou o normal — sessão boa, nenhum
-       token do Claude Code, "uma credencial a menos para manter" — via a Joom
-       Pulse VERMELHA, com a instrução "abra o Claude Code e use o MCP uma
-       vez": exatamente o que aquele PR existiu para abolir, e a frase que
-       parou a busca três vezes numa noite. E a busca funcionaria.
-
-       Quem pergunta se há sessão é o `PulseCubo.temSessao()`, e não um
-       `existsSync` aqui: ele exige que o arquivo tenha cookies. Um
-       sessao-pulse.json truncado pela metade existe, e não serve para nada —
-       duas definições de "tem sessão" no mesmo repositório dariam cartão
-       verde para um arquivo que a busca recusa. */
+    /* Cubo e busca por foto usam somente a sessão criada pelo IAnalytic. */
     var PulseCubo = require("./nucleo/pulse-cubo.js");
     var temSessaoPulse = PulseCubo.temSessao();
 
     if (temSessaoPulse) {
-      /* A sessão responde pelas DUAS coisas: o cubo (demanda, preço) e o
-         índice visual (busca por foto). Com ela de pé, o MCP é reserva e não
-         precisa aparecer como problema. */
+      /* A mesma sessão responde pelo cubo e pela busca por foto. */
       /* ATÉ QUANDO ELA VALE — e não só que ela existe.
          `temSessao()` responde "o arquivo está lá e tem cookie", e o cartão
          tratava isso como "de pé". Auditoria de 27/08: 3 de 45 cookies desta
@@ -950,68 +1128,78 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
          oferecer — a mesma trava verde que confere o lado errado que este
          projeto já pagou duas vezes.
 
-         Note o que NÃO se afirma aqui: que a sessão vale. Quem pergunta ao
-         servidor é o `--testar`. Afirma-se o que o arquivo permite: quando o
-         primeiro cookie vence. É o mesmo critério do cartão da JoomPro logo
-         abaixo, que informa a idade em vez de garantir validade. */
+         O arquivo responde quando o primeiro cookie vence. Se a sessão vale,
+         quem responde é o servidor — e, desde 01/10/2026, o cartão pergunta a
+         ele (logo abaixo), como o `--testar` sempre fez. */
       var val = PulseCubo.validade();
       var venceEm = val && val.proximoVenceEm ? val.proximoVenceEm - agora : null;
       var jaVenceu = !!(val && val.vencidos > 0 && !val.proximoVenceEm);
 
+      /* E A MESMA PERGUNTA DA JOOMPRO, FEITA AO SERVIDOR (01/10/2026).
+         O vencimento dos cookies diz quando a sessão MORRE pelo relógio; não
+         diz se o servidor ainda a aceita — sessão derrubada pelo outro lado
+         (logout, troca de senha) segue com cookie "válido" no arquivo.
+         Visitante ou 401 recusam; só anonymous=false confirma a conta.
+         Qualquer outra resposta permanece inconclusiva. */
+      var medidaPulse = jaVenceu ? null : (SessaoMedida.estado("joompulse") || { estado: "medindo" });
+      var recusouPulse = !!(medidaPulse && medidaPulse.estado === "recusada");
+      var haQuantoPulse = medidaPulse && medidaPulse.medidoEm
+        ? haQuantoTempo(agora - medidaPulse.medidoEm) : "";
+
+      var detalheBase = venceEm != null && venceEm < 24 * 3600000
+        ? "sessão do navegador · o primeiro cookie vence em " +
+          Math.max(1, Math.round(venceEm / 3600000)) + " h"
+        : "sessão do navegador — é ela que a busca usa";
+      var caiuPulse = jaVenceu || recusouPulse;
       pulseStatus = {
-        ligado: !jaVenceu,
-        via: "sessão do navegador (scripts/sessao-pulse.json)",
+        ligado: !caiuPulse,
+        via: "Entrada salva neste computador",
         detalhe: jaVenceu
           ? "a sessão do navegador venceu"
-          : venceEm != null && venceEm < 24 * 3600000
-            ? "sessão do navegador · o primeiro cookie vence em " +
-              Math.max(1, Math.round(venceEm / 3600000)) + " h"
-            : pulseStatus.ligado
-              ? "sessão do navegador · o MCP também está autorizado"
-              : "sessão do navegador — é ela que a busca usa",
+          : recusouPulse
+            ? "login não confirmado — entre na sua conta Joom Pulse"
+            : medidaPulse.estado === "aceita"
+              ? detalheBase + " · o servidor aceitou" + haQuantoPulse
+              : medidaPulse.estado === "sem-resposta"
+                ? "não foi possível confirmar a conexão — o painel confere de novo automaticamente"
+                : detalheBase + " · verificando com o servidor…",
         /* TAREFA OU COMANDO, NUNCA OS DOIS — regra do PR #79, e a trava dele
            pegou este código antes de eu perceber. Havendo tarefa capaz de
            resolver, oferecer o texto ao lado é convidar a pessoa a abrir
            terminal para algo que é um clique. */
         comando: null,
-        tarefa: jaVenceu ? "conectar-joompulse" : null
+        tarefa: caiuPulse ? "conectar-joompulse" : null
       };
-      pulseStatus.foto = jaVenceu
+      if (!caiuPulse && medidaPulse.estado !== "aceita") pulseStatus.incerto = true;
+      if (!caiuPulse && medidaPulse.estado === "medindo") pulseStatus.medindo = true;
+      pulseStatus.foto = caiuPulse
         ? {
             ligado: false,
-            detalhe: "busca por FOTO indisponível — a sessão do navegador venceu",
+            detalhe: jaVenceu
+              ? "busca por FOTO indisponível — a sessão do navegador venceu"
+              : "busca por FOTO indisponível — entre na sua conta Joom Pulse",
             comando: null,
             tarefa: "conectar-joompulse"
           }
-        : { ligado: true, detalhe: "busca por foto: a mesma sessão responde" };
+        : { ligado: true, detalhe: medidaPulse.estado === "aceita"
+            ? "busca por foto: login confirmado; o acesso será verificado ao pesquisar"
+            : "busca por foto: usa a mesma sessão" };
     } else {
-      /* Sem sessão, o MCP ainda serve para o cubo — mas não para a busca por
-         foto, que o MCP não faz. O cartão continua marcando o que está de pé,
-         e o aviso do lado que falta traz o BOTÃO que resolve: o login da Joom
-         Pulse é o irmão do da JoomPro — abre a janela, espera, fecha sozinho.
-
-         O texto do MCP ("abra o Claude Code e use o MCP…") continua sendo
-         texto, e continua certo: aquilo não é um comando, é uma coisa a fazer
-         em outro programa. Só que ele nem chega à tela — desde o PR #73 quem
-         resolve os dois lados de uma vez é este login, e é ele que sobrescreve
-         o recado do MCP logo abaixo. */
+      /* Sem login próprio, as duas modalidades precisam da conexão. */
       pulseStatus.foto = {
         ligado: false,
-        detalhe: "busca por FOTO indisponível — falta a sessão logada do navegador",
+        detalhe: "Para buscar por foto, entre na sua conta Joom Pulse",
         comando: null, tarefa: "conectar-joompulse"
       };
-      if (!pulseStatus.ligado) {
-        /* Nem sessão nem MCP: o conserto que resolve as duas coisas de uma vez
-           é o login, não a reautenticação do MCP. */
-        pulseStatus.comando = null;
-        pulseStatus.tarefa = "conectar-joompulse";
-        pulseStatus.detalhe = "sem sessão do navegador e sem token do MCP";
-      }
+      pulseStatus.comando = null;
+      pulseStatus.tarefa = "conectar-joompulse";
+      pulseStatus.detalhe = "Você ainda não entrou na sua conta Joom Pulse neste computador";
+
     }
 
-    /* JoomPro: sessão extraída do navegador. Não há como saber se ela ainda
-       está válida sem chamar a JoomPro, então o que se informa é a IDADE —
-       sessão de duas semanas atrás quase certamente caiu. */
+    /* JoomPro: sessão extraída do navegador. Este comentário dizia que "não há
+       como saber se ela ainda está válida sem chamar a JoomPro, então o que se
+       informa é a IDADE". Chamar custa uma requisição — ver o bloco abaixo. */
     /* A tarefa aponta para o conectar-joompro.js, não mais para o
        extrair-sessao.js: aquele só sabe ler o perfil do MCP do Playwright, que
        em máquina sem aquele MCP nunca existiu — mandava a pessoa para um
@@ -1021,22 +1209,47 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
        visível para quem clica: sem sessão nenhuma o login abre uma janela e
        espera a pessoa entrar; com sessão velha basta reler os cookies do
        perfil, sem janela e sem digitar nada. */
+    /* "não extraída" era o nome do script antigo (extrair-sessao.js), não
+       algo que quem usa reconheça; o botão abaixo diz "assim que a sessão é
+       gravada", e o cartão fala a mesma língua que ele. */
     var pro = {
-      ligado: false, via: null, detalhe: "sessão não extraída",
+      ligado: false, via: null, detalhe: "Você ainda não entrou na sua conta JoomPro neste computador",
       comando: null, tarefa: "conectar-joompro"
     };
-    var idadeSessao = idade(path.join(RAIZ, "scripts", "sessao.json"));
+    /* O CARTÃO DIZ O QUE FOI MEDIDO, NÃO O QUE A IDADE SUGERE.
+       Até 01/10/2026 este bloco dizia "provavelmente caiu" para toda sessão
+       com mais de 7 dias, e oferecia o botão de renovar. Na busca real daquele
+       dia a sessão tinha 39 dias e estava válida — a coleta rodou com ela, e o
+       `--testar` respondia "sessão VÁLIDA". Agora o servidor pergunta à
+       JoomPro, do mesmo jeito que o `--testar` (nucleo/sessao-medida.js):
+       visitante ou 401 recusam; anonymous=false confirma a conta.
+       Qualquer outra resposta permanece inconclusiva. A pergunta corre em segundo plano, com validade curta,
+       e esta rota nunca espera a rede. */
+    var arqSessaoPro = SessaoMedida.arquivoDa("joompro");
+    var idadeSessao = idade(arqSessaoPro);
     if (idadeSessao != null) {
       var dias = idadeSessao / 86400000;
-      pro = {
-        ligado: true, via: "scripts/sessao.json",
-        detalhe: "extraída há " + (dias < 1
-            ? Math.round(idadeSessao / 3600000) + " h"
-            : diasEmTexto(Math.round(dias))) +
-          (dias > 7 ? " — provavelmente caiu" : ""),
-        comando: null,
-        tarefa: dias > 7 ? "renovar-joompro" : null
-      };
+      var gravada = "gravada há " + (dias < 1
+        ? Math.max(1, Math.round(idadeSessao / 3600000)) + " h"
+        : diasEmTexto(Math.round(dias)));
+      var medidaPro = SessaoMedida.estado("joompro") || { estado: "medindo" };
+      var haQuanto = medidaPro.medidoEm
+        ? haQuantoTempo(agora - medidaPro.medidoEm) : "";
+      pro = { ligado: true, via: "Entrada salva neste computador", comando: null, tarefa: null };
+      if (medidaPro.estado === "aceita") {
+        pro.detalhe = "o servidor aceitou a sessão" + haQuanto + " · " + gravada;
+      } else if (medidaPro.estado === "recusada") {
+        pro.ligado = false;
+        pro.detalhe = medidaPro.status === 200 ? "a entrada salva é de visitante — clique em Entrar na JoomPro" : "login não confirmado — entre na sua conta JoomPro";
+        pro.tarefa = "conectar-joompro";
+      } else if (medidaPro.estado === "sem-resposta") {
+        pro.incerto = true;
+        pro.detalhe = "não foi possível confirmar a conexão — o painel confere de novo automaticamente";
+      } else {
+        pro.incerto = true;
+        pro.medindo = true;
+        pro.detalhe = "verificando com o servidor… · " + gravada;
+      }
     }
 
     /* Quando cada coisa foi medida pela última vez. Responde "esse número é de
@@ -1049,15 +1262,31 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
         : diasEmTexto(Math.round(ms / 86400000)) + " atrás";
     }
 
-    /* O motivo do ML é fixo; o de "falta instalar" sobrescreve tudo, porque
-       enquanto faltar dependência nenhum botão funciona. */
-    if (ml.comando) ml.porqueNaoBotao = PORQUE_ML;
-    [ml, pulseStatus, pulseStatus.foto, pro].forEach(ajustarOferta);
+    /* Sem dependências instaladas, oferecer o comando de instalação. */
+    [pulseStatus, pulseStatus.foto, pro].forEach(ajustarOferta);
 
+    // Autenticação e capacidade de métricas são informações independentes.
+    pulseStatus.obrigatoriaBusca = true;
+    pro.obrigatoriaBusca = true;
+    var painelDemanda, envVisitas, envAval;
+    try {
+      painelDemanda = lerJsonOuVazio(path.join(RAIZ, "dados", "fila", "meli.json"));
+      envVisitas = lerJsonOuVazio(path.join(RAIZ, "dados", "fila", "visitas.json"));
+      envAval = lerJsonOuVazio(path.join(RAIZ, "dados", "fila", "avaliacoes.json"));
+    } catch (e) { return responderJson(res, 503, erroDeLeituraDaApi(e)); }
+    var ctxDemanda = { pedido: painelDemanda.pedido, geradoEm: painelDemanda.geradoEm };
+    var idsDemanda = (painelDemanda.produtos || []).map(function (p) { return p.id; });
+    var metricasMl = { visitas: Demanda.resumir(idsDemanda.map(function (id) {
+      return Demanda.doEnvelope(envVisitas, id, "visitas30d", ctxDemanda);
+    })) };
+    pulseStatus.metricas = { avaliacoes: Demanda.resumir(idsDemanda.map(function (id) {
+      return Demanda.doEnvelope(envAval, id, "total", ctxDemanda);
+    })) };
     return responderJson(res, 200, {
-      mercadoLivre: ml,
+      mercadoLivre: { metricas: metricasMl },
       joomPulse: pulseStatus,
       joomPro: pro,
+      visao: { disponivel: require("./nucleo/visao.js").disponivel() },
       medicoes: {
         visitas: quando("dados/fila/visitas.json"),
         avaliacoes: quando("dados/fila/avaliacoes.json"),
@@ -1073,7 +1302,10 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
      parecer que baixar o corte de margem mudava a conta, e não muda — muda
      quem passa por ela. */
   if (req.url.split("?")[0] === "/api/regras") {
-    if (req.method === "GET") return responderJson(res, 200, lerRegras());
+    if (req.method === "GET") {
+      try { return responderJson(res, 200, lerRegras()); }
+      catch (e) { return responderJson(res, 503, erroDeLeituraDaApi(e)); }
+    }
     if (req.method === "POST") {
       var corpoRegras = [];
       req.on("data", function (p) { corpoRegras.push(p); });
@@ -1082,7 +1314,7 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
           responderJson(res, 200, gravarRegras(JSON.parse(Buffer.concat(corpoRegras).toString("utf8"))));
         } catch (e) {
           console.error("[erro regras]", e.message);
-          responderJson(res, 400, { erro: e.message });
+          responderJson(res, e.code === "CONFIG_ILEGIVEL" ? 503 : 400, e.code === "CONFIG_ILEGIVEL" ? erroDeLeituraDaApi(e) : { erro: e.message });
         }
       });
       return;
@@ -1092,7 +1324,8 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
   /* memória de custos: GET devolve, POST grava e devolve o que valeu */
   if (req.url.split("?")[0] === "/api/custos") {
     if (req.method === "GET") {
-      return responderJson(res, 200, lerCustos());
+      try { return responderJson(res, 200, lerCustos()); }
+      catch (e) { return responderJson(res, 503, erroDeLeituraDaApi(e)); }
     }
     if (req.method === "POST") {
       var corpoCustos = [];
@@ -1103,7 +1336,7 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
           responderJson(res, 200, gravarCustos(dados));
         } catch (e) {
           console.error("[erro custos]", e.message);
-          responderJson(res, 400, { erro: e.message });
+          responderJson(res, e.code === "CONFIG_ILEGIVEL" ? 503 : 400, e.code === "CONFIG_ILEGIVEL" ? erroDeLeituraDaApi(e) : { erro: e.message });
         }
       });
       return;
@@ -1129,7 +1362,8 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
 
   if (req.url.split("?")[0] === "/api/pesos") {
     if (req.method === "GET") {
-      return responderJson(res, 200, lerPesos());
+      try { return responderJson(res, 200, lerPesos()); }
+      catch (e) { return responderJson(res, 503, erroDeLeituraDaApi(e)); }
     }
     if (req.method === "POST") {
       var corpoPesos = [];
@@ -1140,7 +1374,7 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
           responderJson(res, 200, gravarPeso(dados));
         } catch (e) {
           console.error("[erro pesos]", e.message);
-          responderJson(res, 400, { erro: e.message });
+          responderJson(res, e.code === "CONFIG_ILEGIVEL" ? 503 : 400, e.code === "CONFIG_ILEGIVEL" ? erroDeLeituraDaApi(e) : { erro: e.message });
         }
       });
       return;
@@ -1149,9 +1383,8 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
 
   /* ── AS TAREFAS QUE O PAINEL PODE PEDIR ──
      Regra 8 do framework: na tela, tarefa é botão, não um comando para copiar.
-     Mas este servidor NÃO executa nada, e essa fronteira não cai — um servidor
-     HTTP que roda comandos é um servidor HTTP que roda comandos, mesmo escutando
-     só em 127.0.0.1.
+     O servidor inicia o vigia fixo. Esta rota recebe apenas um id da lista
+     fechada; nenhum comando ou argumento arbitrário vem do pedido HTTP.
 
      Então ele só GRAVA o pedido, e quem executa é o scripts/vigia.js, um
      processo à parte. O que chega pela rede é um `id` da lista fechada de
@@ -1163,7 +1396,7 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
       return responderJson(res, 200, {
         catalogo: Tarefas.catalogo(),
         pedido: Tarefas.pedidoAtual(),
-        estado: Tarefas.estadoAtual(),
+        estado: Tarefas.estadoParaPainel(Tarefas.estadoAtual()),
         /* HÁ QUEM EXECUTE? A tela precisa saber ANTES do clique.
            Sem isto, o único jeito de descobrir que ninguém ia pegar o pedido
            era esperar 40 segundos girando — e o pior caso, um vigia vivo com
@@ -1187,18 +1420,26 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
           if (!Tarefas.existe(pedido.id)) {
             return responderJson(res, 400, { erro: "tarefa desconhecida" });
           }
+          if (/^(conferir-ficha|refinar-visao)$/.test(pedido.id) && !require("./nucleo/visao.js").disponivel()) {
+            return responderJson(res, 409, { erro: "A conferência por foto precisa do Claude Code instalado e conectado neste computador. Os produtos continuam não conferidos." });
+          }
           var estado = Tarefas.estadoAtual();
           if (estado && estado.situacao === "rodando") {
             return responderJson(res, 409, {
               erro: "já tem uma tarefa rodando: " + (estado.titulo || estado.id),
-              estado: estado
+              estado: Tarefas.estadoParaPainel(estado)
             });
           }
           /* Uma busca por vez — a MESMA trava que a linha de comando respeita,
              perguntada aqui só para o clique responder na hora em vez de a
              pessoa esperar o vigia recusar. Ele confere de novo antes de
-             disparar; esta checagem é conforto, aquela é a garantia. */
-          if (Tarefas.usaAEsteira(pedido.id) && require("./nucleo/trava.js").ocupada()) {
+             disparar; esta checagem é conforto, aquela é a garantia.
+             As duas perguntam pelo caminho que CONFERE a identidade da
+             conferência anotada (LUC-511): se a trava só vale por um número
+             que hoje é de outro programa, o clique libera em vez de recusar
+             por até 45 min. O veredito fica guardado por 30 s na trava
+             (5 min quando a conferência demorou 5 s ou mais). */
+          if (Tarefas.usaAEsteira(pedido.id) && require("./nucleo/trava.js").ocupadaConferida()) {
             return responderJson(res, 409, {
               erro: require("./nucleo/trava.js").mensagem().split("\n")[0]
             });
@@ -1227,6 +1468,7 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
      esteira remontasse o painel inteiro — trabalho feito e invisível, e sem
      jeito de voltar a olhar depois. Esta rota lê a fonte: a ficha (o que o
      produto exige) e cada candidato com o veredito por exigência. */
+  if(req.method==="GET"&&req.url.split("?")[0]==="/api/conferencia-progresso")return responderJson(res,200,leituraConferencias);
   if (req.method === "GET" && req.url.split("?")[0] === "/api/conferencia") {
     try {
       var idConf = new URL(req.url, "http://x").searchParams.get("id");
@@ -1237,47 +1479,21 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
          margem some da tela levando junto a conferência dele, que é justamente
          onde se vê por que ele não deu certo. */
       if (!idConf) {
-        var dirRes = path.join(RAIZ, "dados", "resultados");
-        var feitas = [];
-        try {
-          fs.readdirSync(dirRes).filter(function (n) { return /\.json$/.test(n); })
-            .forEach(function (n) {
-              try {
-                var r = JSON.parse(fs.readFileSync(path.join(dirRes, n), "utf8").replace(/^﻿/, ""));
-                if (!r.conferenciaFicha) return;
-                /* QUANTOS FORAM DE FATO JULGADOS, e não só quantos existem.
-                   O botão dizia "0 dos 77 candidatos serviram" — a mesma
-                   afirmação que o painel de detalhe fazia e que já foi
-                   corrigida lá: dos 77, só 20 tinham veredito, e as 57 linhas
-                   em branco entravam na conta como reprovadas.
-
-                   Corrigir o detalhe e deixar o botão mentindo seria pior do
-                   que não corrigir nenhum dos dois: a pessoa clica por causa
-                   do número do botão. */
-                /* No arquivo de resultados o veredito mora em `conferencia`;
-                   `veredito` é o nome que ele ganha ao sair para o painel,
-                   umas linhas abaixo. Contei pelo nome de saída na primeira
-                   tentativa e o índice devolveu "0 conferidos" para um produto
-                   que tinha 20 — trocando uma afirmação errada por outra, que
-                   é exatamente o defeito que eu estava consertando. */
-                var julgados = (r.candidatos || []).filter(function (c) {
-                  var v = c.conferencia;
-                  return !!v && ((v.falhou || []).length || (v.duvida || []).length ||
-                    (v.cumpre || []).length);
-                }).length;
-                feitas.push({
-                  id: n.replace(/\.json$/, ""),
-                  quando: r.conferenciaFicha.quando,
-                  exigencias: r.conferenciaFicha.exigencias || [],
-                  aprovados: r.conferenciaFicha.aprovados || 0,
-                  julgados: julgados,
-                  candidatos: (r.candidatos || []).length
-                });
-              } catch (e) { /* resultado ilegível: não entra na lista */ }
-            });
-        } catch (e) { /* sem pasta resultados */ }
-        feitas.sort(function (a, b) { return String(b.quando).localeCompare(String(a.quando)); });
-        return responderJson(res, 200, { conferencias: feitas });
+        var numeroLeitura=++sequenciaConferencias;
+        leituraConferencias={rodando:true,lidos:0,total:null,etapa:"arquivos"};
+        function informarLeitura(etapa,lidos,total){if(numeroLeitura===sequenciaConferencias)leituraConferencias={rodando:true,etapa:etapa,lidos:lidos,total:total};}
+        /* O resumo de cada arquivo fica guardado enquanto o arquivo não muda:
+           a lista relia e parseava ~31 MB a cada carga da página, e nesse
+           tempo o servidor não atendia mais ninguém. As regras do resumo, e
+           por que ele nunca serve dado velho, estão no próprio módulo. */
+        require("./nucleo/lista-de-conferencias.js")
+          .listar(path.join(RAIZ, "dados", "resultados"),function(lidos,total){informarLeitura("arquivos",lidos,total);})
+          .then(async function (feitas) {
+            var resumos = await require("./nucleo/banco.js").resumosDosSnapshots(feitas.map(function(c){return c.id;}),function(lidos,total){informarLeitura("placares",lidos,total);});
+            if(numeroLeitura===sequenciaConferencias)leituraConferencias.rodando=false;
+            responderJson(res, 200, { conferencias: ondeEstaCadaConferencia(feitas,resumos) });
+          }).catch(function (e) { if(numeroLeitura===sequenciaConferencias)leituraConferencias.rodando=false;responderJson(res, 503, erroDeLeituraDaApi(e, "Não foi possível ler o histórico das conferências. Tente de novo.")); });
+        return;
       }
 
       if (!/^MLB[-0-9]+$/i.test(idConf)) {
@@ -1290,10 +1506,17 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
          produto ainda não foi arquivado — a busca que acabou de rodar, ou uma
          que não chegou a publicar. */
       var snap = null;
-      try { snap = require("./nucleo/banco.js").snapshotDoProduto(idConf); } catch (e) {}
+      try { snap = require("./nucleo/banco.js").snapshotDoProduto(idConf); }
+      catch (e) { return responderJson(res,503,erroDeLeituraDaApi(e,"Não foi possível ler a conferência guardada. Recarregue para tentar de novo.")); }
 
       var pRes = path.join(RAIZ, "dados", "resultados", idConf + ".json");
       var temArquivo = fs.existsSync(pRes);
+      /* O snapshot inicial não esconde os vereditos atuais do mesmo pedido.
+         Snapshots concluídos e buscas de outro pedido continuam imutáveis. */
+      if (snap && temArquivo) {
+        var painelDaConferencia = lerDataJsDoPainel();
+        if (snap.conferencia === "pendente" || (painelDaConferencia && painelDaConferencia.pedido === snap.pedido)) snap = null;
+      }
       if (!snap && !temArquivo) {
         return responderJson(res, 404, { erro: "sem conferência nem busca arquivada para " + idConf });
       }
@@ -1304,16 +1527,17 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
       /* o snapshot guarda `fornecedores` (todos); as observações antigas
          guardavam `fornecedoresLista` na própria linha */
       var fornSnap = (snap && (snap.fornecedores || snap.fornecedoresLista)) || [];
-      if (snap && (fornSnap.length || (snap.recusados || []).length)) {
+      if (snap) {
         var doBanco = fornSnap.map(function (f, i) {
           return { indice: i, img: f.imagem, url: f.url,
-            valorBanco: f.custoEfetivo != null ? f.custoEfetivo : f.valor,
+            valorBanco: ContaDoProduto.custoDoFornecedor(f), quantidadeBanco: ContaDoProduto.quantidadeDoFornecedor(f),
+            kitSuspeito: f.kitSuspeito || null, pesoDeclarado: f.pesoDeclarado || null, multiplicador: f.multiplicador,
             visaoMatch: f.visaoMatch, conferencia: f.conferencia, cortado: false };
         }).concat((snap.recusados || []).map(function (d, i) {
           /* índice deslocado para não colidir com o dos aprovados: aqui ele é
              só identidade de linha, não posição em resultados/ */
           return { indice: 1000 + i, img: d.imagem, url: d.url,
-            valorBanco: d.valor, visaoMatch: false, conferencia: d.conferencia, cortado: false };
+            valorBanco: ContaDoProduto.custoDoFornecedor(d), quantidadeBanco:ContaDoProduto.quantidadeDoFornecedor(d), kitSuspeito: d.kitSuspeito || null, pesoDeclarado: d.pesoDeclarado || null, multiplicador: d.multiplicador, visaoMatch: d.visaoMatch, conferencia: d.conferencia, cortado: false };
         }));
         resConf = {
           candidatos: doBanco,
@@ -1321,16 +1545,19 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
             quando: snap.quando,
             modelo: null,
             exigencias: snap.exigencias || [],
-            aprovados: doBanco.filter(function (c) { return c.visaoMatch === true; }).length,
-            reprovados: doBanco.filter(function (c) { return c.visaoMatch === false; }).length
+            aprovados: doBanco.filter(function(c){return require("./nucleo/estrutura-da-conferencia.js").aprovado(c)===true;}).length,
+            reprovados: doBanco.filter(function(c){return require("./nucleo/estrutura-da-conferencia.js").aprovado(c)===false;}).length
           },
           _fonte: "snapshot do histórico (" + String(snap.quando).slice(0, 10) + ")"
         };
       }
       if (!resConf) {
         if (!temArquivo) return responderJson(res, 404, { erro: "sem conferência para " + idConf });
-        resConf = JSON.parse(fs.readFileSync(pRes, "utf8").replace(/^﻿/, ""));
-        resConf._fonte = "busca em andamento (dados/resultados)";
+        try {
+          resConf = JSON.parse(fs.readFileSync(pRes, "utf8").replace(/^﻿/, ""));
+          require("./nucleo/estrutura-da-conferencia.js").validarResultado(resConf);
+        } catch(e) {return responderJson(res,503,{erro:"Não foi possível ler a conferência agora. Recarregue para tentar de novo."});}
+        resConf._fonte = "conferência mais recente disponível deste anúncio (pode ser de outra busca)";
       }
       var fichas = {};
       try {
@@ -1349,13 +1576,15 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
       } catch (e) { /* sem jobs.json */ }
 
       /* O LADO DA VENDA — sem ele a tabela não passa de uma lista de preços.
-         A pergunta é "tem margem?", e margem precisa de venda. */
-      var prodConf = null;
-      try {
-        var meliConf = JSON.parse(fs.readFileSync(
-          path.join(RAIZ, "dados", "fila", "meli.json"), "utf8").replace(/^﻿/, ""));
-        (meliConf.produtos || []).forEach(function (p) { if (p.id === idConf) prodConf = p; });
-      } catch (e) { /* sem meli.json */ }
+         A pergunta é "tem margem?", e margem precisa de venda. Ele vem do
+         MESMO registro que o card mostra (ver registroDoCard), e a leitura
+         dos campos é a do nucleo/conta-do-produto.js. */
+      var doCard = registroDoCard(idConf, snap);
+      var regConf = doCard.registro;
+      var vendaDoCard = ContaDoProduto.venda(regConf);
+      /* a foto do anúncio: a da busca de agora, a que o resultado guardou, ou
+         a que a base guardou junto da medição — no Histórico, só a última existe */
+      if (!fotoAlvo) fotoAlvo = resConf.fotoAlvo || (regConf && regConf.imagem) || null;
 
       /* CUSTO MEDIDO por candidato, quando o calcular.js já rodou. É o preço
          por VARIANTE, e é o único que vale a conta. */
@@ -1372,21 +1601,26 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
       /* A conta, com a MESMA fonte do painel: nucleo/calculo-ml.js, o peso
          deste produto e a comissão real do anúncio quando medida. */
       var CalcConf = require("./nucleo/calculo-ml.js");
-      var custosConf = {}, pesosConf = {}, comisConf = {};
-      try { custosConf = JSON.parse(fs.readFileSync(path.join(RAIZ, "config", "custos.json"), "utf8").replace(/^﻿/, "")); } catch (e) {}
-      try { pesosConf = (JSON.parse(fs.readFileSync(path.join(RAIZ, "config", "pesos.json"), "utf8").replace(/^﻿/, "")) || {}).pesos || {}; } catch (e) {}
-      try { comisConf = (JSON.parse(fs.readFileSync(path.join(RAIZ, "dados", "fila", "comissoes.json"), "utf8").replace(/^﻿/, "")) || {}).itens || {}; } catch (e) {}
+      var custosConf = Custos.lerCustos();
+      var pesosConf = Custos.lerPesosInformados();
 
-      var vendaConf = prodConf ? (prodConf.menorPreco || prodConf.precoAlvo || null) : null;
-      function margemConf(custo) {
-        if (custo == null || !vendaConf) return null;
-        var cfg = Object.assign({}, custosConf, {
-          pesoPadraoKg: pesosConf[idConf] || CalcConf.taxas(custosConf).pesoKg
-        });
-        if (comisConf[idConf] && typeof comisConf[idConf].pct === "number") {
-          cfg.comissaoMlPct = comisConf[idConf].pct;
+      var vendaConf = vendaDoCard.preco;
+      /* os parâmetros pelo mesmo nucleo/conta-do-produto.js do card e do
+         relatório: um caminho só para "medido, senão padrão" — e a comissão é a
+         do registro do card, não a do comissoes.json da busca de agora */
+      var cfgConf = ContaDoProduto.parametros(custosConf, ContaDoProduto.medidoDo(regConf, pesosConf[idConf])).cfg;
+      function margemConf(custo, fornecedor) {
+        if (ContaDoProduto.custoValido(custo) == null || !vendaConf) return null;
+        if(fornecedor){
+          /* Arquivo de trabalho ainda não passou pelas escolhas: a quantidade
+             do anúncio precisa da mesma proteção que o fornecedor do card. */
+          var kitConf=require("./scripts/kit-parser.js"),tituloConf=regConf&&regConf.nome;
+          var ambigua=typeof kitConf.quantidadeAmbigua==="function"&&kitConf.quantidadeAmbigua(tituloConf);
+          fornecedor=Object.assign({},fornecedor,{kitSuspeito:fornecedor.kitSuspeito||kitConf.unidadesPorVenda(tituloConf),
+            quantidade:Object.assign({},fornecedor.quantidade,{aConfirmar:!!(ambigua||(fornecedor.quantidade&&fornecedor.quantidade.aConfirmar))})});
         }
-        try { return CalcConf.avaliar(vendaConf, custo, cfg).margemContribuicaoPct; }
+        var cfgDoFornecedor = fornecedor ? ContaDoProduto.parametros(custosConf, ContaDoProduto.medidoDo(regConf, pesosConf[idConf], fornecedor)).cfg : cfgConf;
+        try { return CalcConf.avaliar(vendaConf, custo, cfgDoFornecedor).margemContribuicaoPct; }
         catch (e) { return null; }
       }
 
@@ -1396,13 +1630,19 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
         fotoAlvo: fotoAlvo,
         conferencia: resConf.conferenciaFicha || null,
         nota: resConf._nota || null,
+        _fonte: resConf._fonte || null,
         /* o produto que se vende: é contra isto que os 35 são medidos */
-        produto: prodConf ? {
-          nome: prodConf.nome || null,
-          palavra: prodConf.palavra || null,
-          categoria: prodConf.categoria || null,
-          venda: vendaConf
-        } : null,
+        produto: {
+          nome: regConf ? regConf.nome || null : null,
+          palavra: regConf ? regConf.palavra || null : null,
+          categoria: regConf ? regConf.categoria || null : null,
+          venda: vendaConf,
+          /* de onde a venda saiu — "base" (a medição arquivada) ou "painel"
+             (o card desta busca) — e, sem ela, por quê */
+          vendaDe: regConf ? doCard.fonte : null,
+          semVenda: vendaConf != null ? null
+            : (doCard.motivo || "a busca não mediu o preço de venda deste anúncio")
+        },
         candidatos: (resConf.candidatos || []).map(function (c, i) {
           var idx = c.indice != null ? c.indice : i;
           var medido = medidoPorIndice[idx];
@@ -1414,8 +1654,43 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
           /* ordem de confiança: o que o histórico arquivou (já é o custo
              efetivo do dia) → o medido agora pelo calcular.js → a vitrine, que
              é só o piso. */
-          var custo = c.valorBanco != null ? c.valorBanco
+          var temCustoArquivado=Object.prototype.hasOwnProperty.call(c,"valorBanco");
+          var custo = temCustoArquivado ? c.valorBanco
             : (medido != null ? medido : (c.precoVitrine != null ? c.precoVitrine : null));
+          /* o produto cortado pela opção, pela medida ou pela foto não tem
+             card, mas leva a lista dos que não serviram (montar-data.js,
+             resumoDoCortado): o custo de cada um é o da conta da busca, não
+             a mediana das opções (LUC-508) */
+          var fornecedoresDoCard = regConf && regConf.custo ? (regConf.custo.fornecedores || []).concat(regConf.custo.descartados || [])
+            : (regConf && Array.isArray(regConf.descartados) ? regConf.descartados : []);
+          var unidadesDoCard = regConf && regConf.custo ? regConf.custo.unidadesPorVenda : (regConf && regConf.unidadesPorVenda);
+          var chaveCandidato = idDoProduto(c.url);
+          var fornecedorDoCard = chaveCandidato ? fornecedoresDoCard.filter(function (f) { return idDoProduto(f.url) === chaveCandidato; })[0] : null;
+          var quantidade = c.quantidadeBanco || null;
+          if (fornecedorDoCard) {
+            custo = ContaDoProduto.custoDoFornecedor(fornecedorDoCard, unidadesDoCard);
+            quantidade = ContaDoProduto.quantidadeDoFornecedor(fornecedorDoCard);
+          } else if (!temCustoArquivado) {
+            var KitConf = require("./nucleo/kit.js");
+            var entregaConf = ContaDoProduto.custoDeEntrega(custo, KitConf.unidadesPorVenda(regConf && regConf.nome), null, KitConf.quantidadeAmbigua(regConf && regConf.nome));
+            custo = entregaConf.custo;
+            quantidade = entregaConf;
+          }
+          var fornecedorDaMargem=Object.assign({},fornecedorDoCard||c,{quantidade:quantidade||c.quantidade||null});
+          /* FORNECEDOR QUE A CONTA RECUSOU (LUC-508, revisão r2). O descartado
+             pela opção de compra (a leitura do nome disse que nenhuma opção é
+             o produto, ou não deu para decidir) ou pela medida (só tem outra
+             medida) carrega o preço da opção RECUSADA. Esse número não é o
+             custo do produto: mostrar margem sobre ele repetia, nesta tela, o
+             defeito de 11/11 (a esponja de R$ 18,33 com margem de escova). O
+             custo fica à vista, sem margem, e com o motivo. */
+          var vcDoCard = fornecedorDoCard && fornecedorDoCard.varianteConferida;
+          var mdDoCard = fornecedorDoCard && fornecedorDoCard.medida;
+          var recusadoPelaConta = !!((vcDoCard && (vcDoCard.status === "duvida" || vcDoCard.status === "nenhuma")) ||
+            (mdDoCard && (mdDoCard.status === "outra" || mdDoCard.status === "sem-preco")));
+          var foraDaConta = recusadoPelaConta
+            ? (fornecedorDoCard.motivo || (vcDoCard && vcDoCard.motivo) || (mdDoCard && mdDoCard.motivo) || "a conta da busca tirou este fornecedor")
+            : null;
           return {
             indice: idx,
             imagem: c.img || null,
@@ -1424,18 +1699,21 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
             url: c.url ? require("./nucleo/links.js").joompro(c.url, idConf) : null,
             precoVitrine: c.precoVitrine != null ? c.precoVitrine : null,
             custo: custo,
-            custoOrigem: c.valorBanco != null ? "arquivado"
+            custoOrigem: foraDaConta ? "de uma opção que saiu da conta — não confirmada como o custo do produto"
+              : fornecedorDoCard ? (regConf.custo ? "da venda no card" : "da conta da busca (produto fora do painel)") : temCustoArquivado ? "arquivado"
               : (medido != null ? "medido" : (c.precoVitrine != null ? "vitrine" : null)),
-            margemPct: margemConf(custo),
+            margemPct: foraDaConta ? null : margemConf(custo, fornecedorDaMargem),
+            foraDaConta: foraDaConta,
+            quantidadeAConfirmar: quantidade && quantidade.aConfirmar || null,
             cortado: !!c.cortado,
-            aprovado: c.visaoMatch === true,
+            aprovado: require("./nucleo/estrutura-da-conferencia.js").aprovado(c),
             veredito: c.conferencia || null
           };
         })
       });
     } catch (e) {
       console.error("[erro conferencia]", e.message);
-      return responderJson(res, 500, { erro: e.message });
+      return responderJson(res, 503, erroDeLeituraDaApi(e, "Não foi possível abrir a conferência agora. Tente novamente."));
     }
   }
 
@@ -1457,7 +1735,8 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
          mostra. Sem isto, rever uma busca antiga exibia UM fornecedor por
          produto, e a comparação — que é o ponto do painel — sumia. */
       lista = lista.map(function (p) {
-        try {
+          /* Ausência legítima retorna null; snapshot ilegível deve chegar ao
+             erro da rota, sem apresentar o destaque como detalhe completo. */
           var snap = Banco.snapshotDoProduto(p.id, p.quando);
           if (snap && (snap.fornecedores || []).length) {
             p.fornecedoresLista = snap.fornecedores;
@@ -1470,14 +1749,13 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
              fornecedor nenhum — e é justamente aí que a série explica por que
              ninguém quis importar. */
           if (snap && snap.demanda) p.demanda = snap.demanda;
-        } catch (e) { /* sem snapshot: segue com o destaque, que sempre existe */ }
         return p;
       });
 
       return responderJson(res, 200, { quando: qBusca, produtos: lista });
     } catch (e) {
       console.error("[erro base/busca]", e.message);
-      return responderJson(res, 500, { erro: e.message });
+      return responderJson(res, 503, erroDeLeituraDaApi(e, "Não foi possível ler os detalhes desta busca. Recarregue para tentar de novo."));
     }
   }
 
@@ -1500,9 +1778,12 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
           : banco.excluir(d.tipo, d.quando, d.id, d.motivo);
         console.log("[base] " + (d.desfazer ? "restaurado" : "excluído") + " " +
           d.tipo + " " + (d.id || d.quando));
-        return responderJson(res, 200, { ok: true, registro: reg, resumo: banco.resumo() });
+        var respostaEx = { ok: true, registro: reg, resumo: null };
+        try { respostaEx.resumo = banco.resumo(); }
+        catch (e) { respostaEx.aviso = erroDeLeituraDaApi(e, "A alteração foi salva, mas não foi possível atualizar o resumo do histórico."); }
+        return responderJson(res, 200, respostaEx);
       } catch (e) {
-        return responderJson(res, 400, { erro: e.message });
+        return responderJson(res, 400, erroDeLeituraDaApi(e, "Não foi possível salvar a alteração no histórico. Confira os dados e tente novamente."));
       }
     });
     return;
@@ -1569,7 +1850,7 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
           ok: true,
           pedido: pedido,
           modo: Pedido.modoDe(pedido),
-          tarefa: Pedido.modoDe(pedido) === "foto" ? "buscar-foto" : "buscar"
+          tarefa: Pedido.tarefaDe(pedido)
         }));
       } catch (e) {
         console.error("[erro]", e.message);
@@ -1583,7 +1864,43 @@ http.createServer(comRedeDeSeguranca(function (req, res) {
   servirArquivo(req, res);
 
 })).listen(PORTA, HOST, function () {
-  console.log("IAnalytic em http://" + HOST + ":" + PORTA);
+  /* a porta que o sistema DEU, não a pedida: com PORTA=0 são números
+     diferentes, e quem subiu este processo lê a porta desta linha */
+  console.log("IAnalytic em http://" + HOST + ":" + this.address().port);
+  iniciarVigia();
   Regras.garantir(function (linha) { console.log(linha); });
+  Custos.garantir(function (linha) { console.log(linha); });
+  /* os limiares do Pulse Index: ninguém grava neles pelo painel, mas o arquivo
+     de quem opera nasce aqui também — é ao subir o painel que o ajuste deixado
+     no padrão por um `git stash pop` volta para o arquivo certo */
+  require("./nucleo/config.js").par("pre-analise").garantir(function (linha) { console.log(linha); },
+    "[pre-analise]", "no arquivo — são os limiares e os pesos do Pulse Index");
   console.log("Pedidos gravados em " + path.relative(RAIZ, PASTA_PEDIDOS) + "/");
+});
+
+/* O servidor acompanha o executor da pasta; os lançadores abrem o servidor. */
+var vigiaDoServidor;
+var encerrandoServidor = false;
+function iniciarVigia() {
+  if (process.env.JOOM_SEM_VIGIA === "1") return;
+  if (require("./nucleo/tarefas.js").saudeDoVigia().dePe) {
+    /* Outro executor já atende esta pasta: acompanhe o posto sem criar processos. */
+    setTimeout(iniciarVigia, 5000);
+    return;
+  }
+  vigiaDoServidor = require("child_process").spawn(process.execPath,
+    [path.join(RAIZ, "scripts", "vigia.js")],
+    { cwd: RAIZ, stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true,
+      detached: process.platform === "win32" });
+  vigiaDoServidor.on("error", function (e) { console.error("Vigia: " + e.message); });
+  vigiaDoServidor.on("exit", function () {
+    if (!encerrandoServidor) setTimeout(iniciarVigia, 5000);
+  });
+}
+process.on("exit", function () {
+  encerrandoServidor = true;
+  if (vigiaDoServidor && vigiaDoServidor.connected) vigiaDoServidor.disconnect();
+});
+["SIGINT", "SIGTERM"].forEach(function (sinal) {
+  process.on(sinal, function () { process.exit(0); });
 });

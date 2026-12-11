@@ -42,6 +42,7 @@
 var { spawn } = require("child_process");
 var fs = require("fs");
 var path = require("path");
+var CustoIA = require("./custo-ia.js");
 
 /* O comando sai por variável para o teste poder apontá-lo para algo que não
    existe e conferir que a falha é reportada — e, de brinde, para quem tem o CLI
@@ -117,6 +118,11 @@ function resolverComando(nome) {
 
 var RESOLVIDO = resolverComando(CMD_PEDIDO);
 var CMD = RESOLVIDO.cmd;
+/* Caminho RELATIVO vira absoluto aqui, contra a pasta de quem chamou: a
+   chamada isolada roda em outra pasta de trabalho (ver chamarUmaVez), e
+   `bin/claude` deixaria de ser achado lá. Nome cru continua cru — quem o
+   procura é o PATH. */
+if (path.basename(CMD) !== CMD && !path.isAbsolute(CMD)) CMD = path.resolve(CMD);
 
 /* Com `shell: true`, o caminho vai para uma linha de comando do cmd.exe, e
    um caminho com espaço no nome da pasta do usuário quebra no primeiro
@@ -237,9 +243,305 @@ function pausar(ms) {
   return new Promise(function (r) { setTimeout(r, ms); });
 }
 
+/* TETO DE CHAMADAS SIMULTÂNEAS — medido em 02/09/2026
+
+   Ninguém contava quantas chamadas o projeto dispara ao mesmo tempo, porque a
+   conta é feita em dois lugares que não se conhecem: o conferir-candidatos.js
+   roda 6 PRODUTOS em paralelo e, dentro de cada um, dispara TODOS os lotes de
+   candidatos de uma vez. Com 49 candidatos em lotes de 8 são 7 lotes — 6 × 7 =
+   42 chamadas simultâneas ao CLI.
+
+   E 42 não é rápido, é desperdício. Medido nesta máquina, com o mesmo prompt
+   trivial, variando só quantas rodam juntas:
+
+       simultâneas   média por chamada   vazão
+                 1        17,5 s         0,057 chamadas/s
+                 4        40,8 s         0,09
+                 8        52,7 s         0,12
+                16        99,1 s         0,13   (a pior levou 127 s)
+
+   A vazão para de crescer perto de 8: de 8 para 16 ela sobe 8% e a latência
+   DOBRA. Ou seja, passar do teto não traz trabalho a mais — só empurra cada
+   chamada para perto do prazo de 5 min, e o que estoura o prazo é trabalho
+   jogado fora. É a explicação da rajada de "CONTROLE FALHOU" em 37 de 56
+   produtos que ficou registrada como "é a conta": a conta era o limite, mas
+   quem escolheu bater nele foi o nosso paralelismo.
+
+   O teto mora aqui, e não em quem chama, porque este é o único ponto por onde
+   TODA chamada passa. Contar em cada script daria o mesmo erro de novo: dois
+   lugares multiplicando um número que nenhum deles enxerga inteiro. */
+var MAX_SIMULTANEAS = (function () {
+  var n = require("./regras.js").comoNumero(process.env.JOOM_VISAO_MAX_SIMULTANEAS);
+  return (n !== null && n >= 1) ? n : 8;
+})();
+var emVoo = 0;
+var pico = 0;
+var esperando = [];
+
+/* TETO DE GASTO DA BUSCA (JOOM_TETO_IA_USD, opcional). Somado pelo registro
+   do corte 7: passou do teto, a chamada nem sai — e isso é falha avisada, não
+   "o modelo não achou nada". Sem a variável, não há teto.
+
+   COM TETO, UMA CHAMADA POR VEZ. O gasto de uma chamada só é conhecido quando
+   ela termina; com 8 no ar, as 8 passariam pela conferência com o gasto de
+   antes delas e estourariam juntas. Em série, o teto é ultrapassado por no
+   máximo UMA chamada — quem usa teto troca velocidade por previsibilidade. */
+/* null = sem teto (variável ausente ou vazia). Valor que veio e não é um
+   número >= 0 ("abc", "-1") NÃO é "sem teto": é teto que ninguém sabe qual é,
+   e a chamada não sai (revisão do PR #162, rodada 5). "1,50" vale 1.50. */
+function tetoDoGasto() {
+  var bruto = process.env.JOOM_TETO_IA_USD;
+  if (bruto === undefined || String(bruto).trim() === "") return null;
+  var n = require("./regras.js").comoNumero(String(bruto).trim().replace(",", "."));
+  return n !== null && n >= 0 ? n : { invalido: String(bruto).slice(0, 40) };
+}
+function tetoAtingido(etapa, modelo) {
+  var teto = tetoDoGasto();
+  if (teto === null) return null;
+  if (typeof teto === "object") {
+    return "JOOM_TETO_IA_USD=" + JSON.stringify(teto.invalido) + " não é um valor em dólares " +
+      "(use, por exemplo, 1.50): sem saber o teto, nenhuma chamada sai";
+  }
+  var gasto = CustoIA.somar(CustoIA.buscaAtual());
+  /* gasto DESCONHECIDO não prova que há saldo (revisão do PR #162, rodada 2):
+     chamada sem valor informado, registro ilegível ou que não pôde ser
+     gravado param o teto como se ele tivesse sido atingido */
+  /* teto zero: nem a primeira chamada sai (rodada 4) */
+  if (teto <= 0) return "o teto de gasto de IA desta busca é US$ 0: nenhuma chamada sai";
+  var desconhecido = CustoIA.falhasDeRegistro() > 0 ||
+    !!(gasto && (gasto.semValor || gasto.ilegiveis || gasto.perdidos || gasto.erroLeitura));
+  if (desconhecido || (gasto && gasto.usd >= teto)) {
+    return "o teto de gasto de IA desta busca (US$ " + teto + ") " +
+      (desconhecido ? "não pode ser garantido: há chamada cujo custo não é conhecido" : "foi atingido: US$ " + gasto.usd);
+  }
+  /* a PRÓXIMA chamada também tem de caber (rodada 2): ver CustoIA.estimar */
+  var ja = gasto ? gasto.usd : 0;
+  var prox = CustoIA.estimar(CustoIA.buscaAtual(), etapa, modelo);
+  if (ja + prox.usd > teto) {
+    return "o teto de gasto de IA desta busca (US$ " + teto + ") não comporta a próxima chamada: " +
+      "já foram US$ " + (Math.round(ja * 10000) / 10000) + " e ela deve custar ~US$ " +
+      (Math.round(prox.usd * 10000) / 10000) + " (" + prox.por + ")";
+  }
+  return null;
+}
+
+/* Segura a vez ANTES de gastar a vaga, e a devolve mesmo se a chamada estourar.
+   O prazo de cada chamada só começa a contar depois daqui, porque quem o arma é
+   o spawn lá dentro — esperar a vaga não consome o tempo de resposta. */
+async function comVaga(fazer) {
+  var maximo = tetoDoGasto() === null ? MAX_SIMULTANEAS : 1;
+  if (emVoo >= maximo) {
+    await new Promise(function (libera) { esperando.push(libera); });
+  }
+  emVoo++;
+  if (emVoo > pico) pico = emVoo;
+  try {
+    return await fazer();
+  } finally {
+    emVoo--;
+    var proximo = esperando.shift();
+    if (proximo) proximo();
+  }
+}
+
+/* ── A CHAMADA RODA ISOLADA DO AMBIENTE DE QUEM USA O PRODUTO ──
+   Medido em 01/10/2026, numa busca real ("disco de corte"): a conferência foi
+   parada aos 47 min com 53 de 672 candidatos julgados, e 46 de 78 chamadas
+   estouraram o prazo de 300 s. Não era limite da conta (0 erros de API em 131
+   transcripts): cada `claude -p` subia o Claude Code INTEIRO de quem roda — os
+   ganchos dele (SessionStart, PreToolUse a cada Read), os servidores MCP, os
+   plugins, o CLAUDE.md global e o do projeto, a lista de skills, 151 esquemas
+   de ferramenta. Num lote, as 9 leituras de foto foram pedidas aos 49 s e
+   respondidas aos 242 s, depois dos ganchos PreToolUse:Read da máquina.
+
+   A visão precisa de três coisas: o modelo, a ferramenta Read nas fotos e a
+   conta. O resto sai da chamada:
+     --tools Read                só a ferramenta Read existe (os esquemas das
+                                 outras 150 não vão no contexto)
+     --strict-mcp-config +       nenhum servidor MCP, nem os do usuário nem os
+       --mcp-config vazio        de plugin
+     --settings disableAllHooks  nenhum gancho, nem os de plugin
+     --disable-slash-commands    nenhuma skill listada
+     --no-session-persistence    as centenas de chamadas não viram sessões no
+                                 histórico de quem usa
+     CLAUDE_CODE_DISABLE_CLAUDE_MDS / _AUTO_MEMORY   nem CLAUDE.md nem memória
+     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC        sem telemetria e afins
+     cwd numa pasta neutra       o CLAUDE.md e o .claude/ do projeto não são
+                                 descobertos (as fotos vão por caminho absoluto)
+
+   O que NÃO entra, de propósito: `--bare` (lê só ANTHROPIC_API_KEY, e quem usa
+   assinatura entra por OAuth) e `--setting-sources` (pularia os settings do
+   usuário inteiros, inclusive o bloco `env`, onde há quem configure proxy ou
+   chave). A conta não mora em nenhum dos mecanismos acima.
+
+   Medido na mesma máquina, prompt trivial: 14 ganchos → 0, 44,6 mil tokens de
+   entrada → 4,9 mil, 24 s → 5 s por chamada.
+
+   DEGRADA, NÃO QUEBRA. Um Claude Code mais antigo que não conheça uma dessas
+   opções recusa a chamada inteira; aí a visão volta à chamada de antes, diz
+   isso UMA vez, e segue. JOOM_VISAO_ISOLADA=0 desliga o isolamento de
+   propósito (para comparar, ou se algo der errado nesta máquina). */
+var ISOLAR_PEDIDO = process.env.JOOM_VISAO_ISOLADA !== "0";
+var isolamentoRecusado = null;            /* o motivo, quando o CLI recusou */
+
+var AMBIENTE_ISOLADO = {
+  CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
+  CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+};
+
+/* Os dois arquivos de configuração e a pasta neutra moram no temp do sistema,
+   e são recriados a cada execução: nada fica para trás que mude o
+   comportamento de uma busca futura. Falhar aqui não derruba a visão — só
+   desliga o isolamento, com o motivo. */
+/* O PROMPT DE SISTEMA ENXUTO (rodada 2 dos cortes, 13/11/2026).
+   Medido no registro de custo do corte 7: no Fable, uma leitura de opção
+   custava ~US$ 0,14 a 0,25 e quase nada disso era raciocínio — eram ~6 a 8 mil
+   tokens de ESCRITA DE CACHE em toda chamada, o prompt de sistema padrão do
+   Claude Code (instruções de programação, definição de ferramentas, ambiente),
+   sem nenhuma leitura de cache entre uma chamada e outra. Para olhar uma foto
+   ou ler o nome de uma opção nada daquilo serve. Com o prompt de sistema
+   trocado por estas duas linhas, a parte fixa cai para ~0,8 mil tokens sem
+   ferramenta e ~1,9 mil com a leitura de arquivo.
+
+   O pedido de verdade (a ficha, as exigências, o formato da resposta) continua
+   todo no prompt de quem chama: aqui só se diz o papel e a ferramenta.
+
+   SÓ QUEM PEDE (`rotulo.enxuto`). Medido contra os vereditos gravados do
+   Fable: na ficha e na leitura de opção o acerto ficou igual; na FOTO dos
+   candidatos o Fable enxuto deixou em dúvida 14 de 25 aprovações e ficou
+   mais caro de comprovar (as imagens pesam mais que o prompt) — a foto segue
+   no prompt padrão. JOOM_VISAO_ENXUTA=0 desliga para todos (para comparar). */
+var SISTEMA_COM_LEITURA = "Você confere produtos para um lojista do Mercado Livre. " +
+  "Use a ferramenta Read para abrir cada arquivo de imagem citado no pedido antes de responder. " +
+  "Responda exatamente no formato pedido, sem texto a mais.";
+var SISTEMA_SO_TEXTO = "Você confere produtos para um lojista do Mercado Livre. " +
+  "Responda exatamente no formato pedido, sem texto a mais.";
+var ENXUTA = process.env.JOOM_VISAO_ENXUTA !== "0";
+
+var preparo = null;
+function prepararIsolamento() {
+  if (preparo) return preparo;
+  try {
+    var dir = path.join(require("os").tmpdir(), "ianalytic-visao");
+    var neutra = path.join(dir, "cwd");
+    fs.mkdirSync(neutra, { recursive: true });
+    var mcp = path.join(dir, "mcp-vazio.json");
+    var cfg = path.join(dir, "sem-ganchos.json");
+    fs.writeFileSync(mcp, JSON.stringify({ mcpServers: {} }));
+    fs.writeFileSync(cfg, JSON.stringify({ disableAllHooks: true }));
+    var spLeitura = path.join(dir, "sistema-com-leitura.txt");
+    var spTexto = path.join(dir, "sistema-so-texto.txt");
+    fs.writeFileSync(spLeitura, SISTEMA_COM_LEITURA, "utf8");
+    fs.writeFileSync(spTexto, SISTEMA_SO_TEXTO, "utf8");
+    preparo = { ok: true, cwd: neutra, mcp: mcp, cfg: cfg, spLeitura: spLeitura, spTexto: spTexto };
+  } catch (e) {
+    preparo = { ok: false, motivo: "não deu para preparar a pasta do isolamento: " + (e.code || e.message) };
+  }
+  return preparo;
+}
+
+/* Com `shell: true` no Windows a linha vai para o cmd.exe: caminho com espaço
+   (a pasta do usuário costuma ter) precisa de aspas. */
+function caminhoComoArgumento(c) {
+  return process.platform === "win32" && /\s/.test(c) ? '"' + c + '"' : c;
+}
+
+/* Os argumentos e as opções do spawn de UMA chamada. Exportado para a trava
+   conferir o isolamento sem precisar de um CLI de verdade. */
+/* ESFORÇO (rodada 2 dos cortes, 13/11/2026): `--effort low` corta o raciocínio
+   estendido, que era quase todo o custo de uma leitura de opção (2.347 tokens
+   de pensamento numa chamada de US$ 0,20). Só os níveis que o CLI conhece; o
+   resto é ignorado, nunca vai para a linha de comando. */
+var ESFORCOS = ["low", "medium", "high", "xhigh", "max"];
+function esforcoAceito(e) { return typeof e === "string" && ESFORCOS.indexOf(e) >= 0; }
+
+function montarChamada(modelo, isolar, extra) {
+  /* `--output-format json` (corte 7, 13/11/2026): a resposta vem num envelope
+     com `result`, `usage` e `total_cost_usd`. É o que deixa medir o custo de
+     cada chamada — ver nucleo/custo-ia.js. */
+  var base = ["-p", "--model", modelo, "--output-format", "json"];
+  if (extra && esforcoAceito(extra.esforco)) base.push("--effort", extra.esforco);
+  var prep = isolar ? prepararIsolamento() : null;
+  if (!prep || !prep.ok) {
+    return { args: base.concat(["--allowedTools", "Read"]), opcoes: {}, isolada: false };
+  }
+  /* só texto (a leitura de opção): nenhuma ferramenta, nem a de ler arquivo —
+     a definição dela também é cobrada em toda chamada */
+  var soTexto = !!(extra && extra.soTexto);
+  var ferramentas = soTexto
+    ? ["--tools", process.platform === "win32" ? '""' : ""]
+    : ["--tools", "Read", "--allowedTools", "Read"];
+  var sistema = ENXUTA && extra && extra.enxuto
+    ? ["--system-prompt-file", caminhoComoArgumento(soTexto ? prep.spTexto : prep.spLeitura)] : [];
+  return {
+    args: base.concat(ferramentas, sistema, [
+      "--strict-mcp-config", "--mcp-config", caminhoComoArgumento(prep.mcp),
+      "--settings", caminhoComoArgumento(prep.cfg),
+      "--disable-slash-commands", "--no-session-persistence"
+    ]),
+    opcoes: { cwd: prep.cwd, env: Object.assign({}, process.env, AMBIENTE_ISOLADO) },
+    isolada: true
+  };
+}
+
+function deveIsolar() {
+  return ISOLAR_PEDIDO && !isolamentoRecusado;
+}
+
+/* O CLI recusou uma OPÇÃO (versão que não a conhece): é isso que faz voltar à
+   chamada de antes. Falha de outro tipo (código 1 mudo sob contenção, conta)
+   não é motivo para largar o isolamento — ela aconteceria igual sem ele. */
+var RECUSA_DE_OPCAO = /unknown option|unrecognized option|invalid option|error: option|too many arguments|unexpected argument/i;
+
+function avisarSemIsolamento(motivo) {
+  console.error("aviso: a conferência das fotos vai rodar SEM isolamento (" + motivo + ").\n" +
+    "       Cada chamada carrega os ganchos, os MCPs e o CLAUDE.md desta máquina,\n" +
+    "       e fica bem mais lenta. Atualizar o Claude Code costuma resolver.");
+}
+
 /* Uma execução do CLI. Devolve { texto, motivo, estourou } em vez de avisar:
    quem decide se a falha é definitiva é o runClaude, depois das tentativas. */
-function chamarUmaVez(prompt, modelo) {
+function chamarUmaVez(prompt, modelo, extra) {
+  var isolar = deveIsolar();
+  if (isolar) {
+    var prep = prepararIsolamento();
+    if (!prep.ok && !isolamentoRecusado) {
+      isolamentoRecusado = prep.motivo;
+      avisarSemIsolamento(prep.motivo);
+    }
+  }
+  return chamarCom(prompt, modelo, isolar, extra).then(function (r) {
+    if (!r.recusouOpcao) return r;
+    if (!isolamentoRecusado) {
+      isolamentoRecusado = "o Claude Code desta máquina recusou uma opção: " + r.recusouOpcao;
+      avisarSemIsolamento(isolamentoRecusado);
+    }
+    return chamarCom(prompt, modelo, false, extra);
+  });
+}
+
+/* O ENVELOPE DO `--output-format json`. A resposta do modelo vem em `result`;
+   o custo em `total_cost_usd` e os tokens em `usage`. Saída que não é o
+   envelope (um CLI antigo, o CLI falso das travas) segue como texto puro, sem
+   custo — e o registro diz "sem valor", não zero. `is_error` é falha: o texto
+   dela é a mensagem de erro, não um veredito, e não pode ser lido como um. */
+function lerEnvelope(out) {
+  var t = String(out || "").trim();
+  var cru = { texto: out, uso: null, usd: null, erro: null };
+  if (t.charAt(0) !== "{") return cru;
+  var j;
+  try { j = JSON.parse(t); } catch (e) { return cru; }
+  if (!j || typeof j !== "object" || !("result" in j || j.type === "result")) return cru;
+  var usd = typeof j.total_cost_usd === "number" && isFinite(j.total_cost_usd) ? j.total_cost_usd : null;
+  if (j.is_error) {
+    return { texto: "", uso: j.usage || null, usd: usd,
+      erro: "o Claude respondeu com erro" + (j.result ? ": " + String(j.result).split("\n")[0].slice(0, 120) : "") };
+  }
+  return { texto: typeof j.result === "string" ? j.result : "", uso: j.usage || null, usd: usd, erro: null };
+}
+
+function chamarCom(prompt, modelo, isolar, extra) {
   return new Promise(function (resolve) {
     /* `--allowedTools Read` porque o prompt passa o CAMINHO da foto, e abrir
        arquivo é ferramenta. Sem isso o modelo responde que não conseguiu ler —
@@ -248,8 +550,9 @@ function chamarUmaVez(prompt, modelo) {
        O shell fica só no Windows, onde o CLI é um `.cmd` e o spawn não o
        executa sem ele. Com o modelo já validado acima, não há nada de fora
        chegando à linha de comando. */
-    var p = spawn(comoArgumento(CMD), ["-p", "--model", modelo, "--allowedTools", "Read"],
-      { shell: process.platform === "win32", windowsHide: true });
+    var chamada = montarChamada(modelo, isolar, extra);
+    var p = spawn(comoArgumento(CMD), chamada.args,
+      Object.assign({ shell: process.platform === "win32", windowsHide: true }, chamada.opcoes));
 
     var out = "";
     var erro = "";
@@ -289,11 +592,17 @@ function chamarUmaVez(prompt, modelo) {
       }
       /* Sem saída E com código de erro é falha, não resposta vazia. Era este
          par que virava "o modelo não achou nada". */
+      if (!out && codigo !== 0 && chamada.isolada && RECUSA_DE_OPCAO.test(erro)) {
+        return acabar({ texto: "", motivo: "opção recusada",
+          recusouOpcao: erro.trim().split("\n")[0].slice(0, 120) });
+      }
       if (!out && codigo !== 0) {
         return acabar({ texto: "", motivo: "`" + CMD + "` saiu com código " + codigo +
           (erro ? ": " + erro.trim().split("\n")[0].slice(0, 120) : "") });
       }
-      acabar({ texto: out, motivo: null });
+      var env = lerEnvelope(out);
+      if (env.erro) return acabar({ texto: "", motivo: env.erro, uso: env.uso, usd: env.usd });
+      acabar({ texto: env.texto, motivo: null, uso: env.uso, usd: env.usd });
     });
 
     /* O try/catch pega o erro síncrono; o ouvinte pega o EPIPE, que chega
@@ -306,7 +615,10 @@ function chamarUmaVez(prompt, modelo) {
   });
 }
 
-function runClaude(prompt, modelo) {
+/* `rotulo` = { etapa, produto, itens } — vai para o registro de custo
+   (nucleo/custo-ia.js). Opcional: quem não diz fica "sem-etapa". */
+function runClaude(prompt, modelo, rotulo) {
+  rotulo = rotulo || {};
   if (!modeloAceito(modelo)) {
     avisarUmaVez("nome de modelo inválido: " + JSON.stringify(modelo));
     return Promise.resolve("");
@@ -315,7 +627,26 @@ function runClaude(prompt, modelo) {
     var ultimo = null;
     for (var t = 0; t < TENTATIVAS; t++) {
       if (t > 0) { repetidas++; await pausar(PAUSA_ENTRE_MS); }
-      var r = await chamarUmaVez(prompt, modelo);
+      /* A vaga é por TENTATIVA, não pela chamada inteira: a pausa entre uma
+         tentativa e outra não pode segurar a fila de quem está pronto. */
+      var tentativa = t + 1;
+      var r = await comVaga(async function () {
+        /* o teto é conferido com a VAGA na mão, a cada tentativa — conferir na
+           entrada deixava passar quem esperava na fila (revisão do PR #162) */
+        var passou = tetoAtingido(rotulo.etapa, modelo);
+        if (passou) return { texto: "", motivo: passou, teto: true };
+        var inicio = Date.now();
+        var res = await chamarUmaVez(prompt, modelo, { esforco: rotulo.esforco, soTexto: rotulo.soTexto,
+          enxuto: rotulo.enxuto });
+        /* uma linha por TENTATIVA: a repetição silenciosa (TENTATIVAS=2) também
+           custa, e até 13/11 ninguém conseguia contá-la. Gravada AINDA COM A
+           VAGA: quem espera a vaga confere o teto com este gasto já somado. */
+        CustoIA.registrar({ etapa: rotulo.etapa, produto: rotulo.produto, itens: rotulo.itens,
+          tentativa: tentativa, modelo: modelo, esforco: rotulo.esforco || null, ok: !res.motivo, tokens: CustoIA.tokensDe(res.uso),
+          usd: res.usd, ms: Date.now() - inicio, motivo: res.motivo || null });
+        return res;
+      });
+      if (r.teto) { avisarUmaVez(r.motivo); return ""; }
       /* deu resposta, ou veio vazia com o processo saindo bem (o modelo
          olhou e não achou nada): os dois são resultado, não falha */
       if (!r.motivo) return r.texto;
@@ -354,8 +685,43 @@ function matar(p) {
   try { p.kill(); } catch (e) { /* já morreu */ }
 }
 
+/* QUEM UMA PESSOA JÁ JULGOU, A CONFERÊNCIA AUTOMÁTICA NÃO JULGA DE NOVO
+ *
+ * O painel deixa uma pessoa dizer "é a mesma peça" ou "não é" (server.js,
+ * gravarIdentidade), no mesmo campo que a visão usa, com `porPessoa: true` ao
+ * lado — e o comentário de lá promete que é "para uma conferência automática
+ * posterior não apagar um julgamento humano sem que ninguém perceba". Ninguém
+ * lia o campo: a conferência por ficha e o refino antigo mandavam o candidato
+ * ao modelo outra vez e sobrescreviam `visaoMatch` e `conferencia` — o botão
+ * "Enriquecer resultados" reconfere uma busca já feita e apagava, calado, o
+ * veredito da pessoa. Medido em 01/10/2026 com um CLI falso que aprova tudo
+ * (testar-reexecucao.js).
+ *
+ * As duas conferências perguntam aqui, para a regra não divergir entre elas. */
+function julgadoPorPessoa(c) {
+  return !!(c && c.conferencia && c.conferencia.porPessoa === true);
+}
+
+/* Detecta o executável sem iniciar IA, acessar conta ou ler credenciais. */
+function disponivel() {
+  var cmd = resolverComando(CMD_PEDIDO).cmd;
+  var dirs = /[\\/]/.test(cmd) || path.isAbsolute(cmd) ? [""] : String(process.env.PATH || "").split(path.delimiter);
+  var extensoes = process.platform === "win32" && !path.extname(cmd) ? [".exe", ".com", ".cmd", ".bat"] : [""];
+  return dirs.some(function (dir) { return extensoes.some(function (ext) {
+    var arquivo = path.resolve(dir.replace(/^"|"$/g, ""), cmd + ext);
+    try {
+      if (!fs.statSync(arquivo).isFile()) return false;
+      if (process.platform === "win32" && /\.exe$/i.test(arquivo) && !pareceExecutavelDoWindows(arquivo)) return false;
+      fs.accessSync(arquivo, process.platform === "win32" ? fs.constants.F_OK : fs.constants.X_OK);
+      return true;
+    } catch (_) { return false; }
+  }); });
+}
+
 module.exports = {
+  disponivel: disponivel,
   runClaude: runClaude,
+  julgadoPorPessoa: julgadoPorPessoa,
   TIMEOUT_MS: TIMEOUT_MS,
   CMD: CMD,
   CMD_PEDIDO: CMD_PEDIDO,
@@ -368,5 +734,15 @@ module.exports = {
   estouros: function () { return estouros; },
   repetidas: function () { return repetidas; },
   TENTATIVAS: TENTATIVAS,
-  falhas: function () { return falhas; }
+  falhas: function () { return falhas; },
+  MAX_SIMULTANEAS: MAX_SIMULTANEAS,
+  /* o pico de chamadas que chegaram a rodar juntas — é o que a trava mede, e
+     o que qualquer um pode imprimir para conferir o teto numa busca de verdade */
+  picoSimultaneas: function () { return pico; },
+  /* o isolamento da chamada (ver acima de chamarUmaVez) */
+  montarChamada: montarChamada,
+  AMBIENTE_ISOLADO: AMBIENTE_ISOLADO,
+  isolada: function () { return deveIsolar(); },
+  lerEnvelope: lerEnvelope,
+  isolamentoRecusado: function () { return isolamentoRecusado; }
 };

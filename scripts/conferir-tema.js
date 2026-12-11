@@ -29,6 +29,22 @@
    do léxico, no conferir-funcao.js). Só remove quem não é do assunto. Se
    NENHUMA palavra do termo for discriminante — busca genérica, tipo "colar" —
    ele não corta nada e diz isso. Melhor não cortar do que cortar no escuro.
+
+   SÓ A BUSCA DA FILA, E COM O TERMO DELA (01/10/2026)
+   O termo vinha do pedido atual (ULTIMO.json) e era aplicado a TODO arquivo
+   de dados/resultados/ quando ninguém passava ids — inclusive aos de buscas
+   anteriores, de outro termo. Medido rodando este script sem argumentos
+   depois da busca real "disco de corte": 100 produtos de outras buscas
+   (berloques de prata, pingente de ouro 18k, microtubo de irrigação) tiveram
+   2.252 candidatos cortados por "disco de corte" — e o corte do tema não se
+   desfaz sozinho. É a classe de "a esteira rodava em cima da fila ANTERIOR".
+   Agora o universo é a fila (dados/fila/meli.json) e o termo é o dela; id de
+   outra busca é recusado com o motivo, e `--todos` quer dizer todos os
+   produtos DESTA busca.
+
+   E O CORTE É REAFIRMADO, NÃO PULADO: quem já tem `temaOk === false` volta a
+   ter `cortado: true`. Antes ele era pulado, e um léxico reexecutado à mão
+   (que reescrevia `cortado`) o deixava descortado para sempre.
    ============================================================ */
 
 var fs = require("fs");
@@ -70,43 +86,84 @@ function bate(palavra, texto) {
   return false;
 }
 
-function termoDaBusca() {
+function lerObjeto(p) {
   try {
-    var u = JSON.parse(fs.readFileSync(
-      path.join(RAIZ, "dados", "pedidos", "ULTIMO.json"), "utf8").replace(/^﻿/, ""));
-    return (u.palavraChave || "").trim();
-  } catch (e) { return ""; }
+    var s = fs.readFileSync(p, "utf8");
+    if (s.charCodeAt(0) === 0xFEFF) s = s.slice(1);
+    return JSON.parse(s);
+  } catch (e) { return null; }
 }
 
+/* A FILA É A BUSCA: o meli.json diz que pedido a montou, com que termo, e
+   quais produtos são dela. Os resultados não guardam de que busca vieram —
+   a fila guarda. */
+var FILA = lerObjeto(path.join(RAIZ, "dados", "fila", "meli.json")) || {};
+var DA_FILA = {};
+(FILA.produtos || []).forEach(function (p) { if (p && p.id) DA_FILA[String(p.id).toUpperCase()] = true; });
+
+function termoDaBusca() {
+  if (FILA.palavraChave) return String(FILA.palavraChave).trim();
+  /* fila sem termo (busca por foto, ou fila de antes do campo): o pedido
+     atual só serve se for o MESMO pedido que montou a fila — um pedido novo
+     ainda não processado tem outro termo e outros produtos */
+  var u = require("../nucleo/pedido.js").ultimo() || {};
+  if (u.palavraChave && (!FILA.pedido || String(u.id) === String(FILA.pedido))) {
+    return String(u.palavraChave).trim();
+  }
+  return "";
+}
+
+var recusados = [];
 function alvos() {
-  if (ids.length) return ids.map(function (i) { return i.toUpperCase() + ".json"; });
-  if (!fs.existsSync(DIR)) return [];
-  return fs.readdirSync(DIR).filter(function (f) { return /^MLB.*\.json$/i.test(f); });
+  var lista = ids.length ? ids.map(function (i) { return i.toUpperCase(); }) : Object.keys(DA_FILA);
+  return lista.filter(function (id) {
+    if (DA_FILA[id]) return true;
+    recusados.push(id);
+    return false;
+  }).map(function (id) { return id + ".json"; });
 }
 
 var termo = termoDaBusca();
 if (!termo) {
-  console.error("sem palavra-chave no pedido atual — nada a conferir.");
+  console.error("a busca da fila não tem palavra-chave — nada a conferir.");
   console.error("(este passo só vale para busca por texto; por foto não há tema declarado)");
   process.exit(0);
 }
 
 var palavras = palavrasDo(termo);
-console.log("termo do pedido: \"" + termo + "\"  ·  palavras: " + palavras.join(", "));
+console.log("termo da busca da fila: \"" + termo + "\"  ·  palavras: " + palavras.join(", "));
 
 var arquivos = alvos();
-if (!arquivos.length) { console.error("nenhum resultado em dados/resultados/"); process.exit(0); }
+if (recusados.length) {
+  console.log("fora desta busca (não são da fila de \"" + termo + "\" — o termo delas é outro): " +
+    recusados.length + " · " + recusados.slice(0, 5).join(", ") + (recusados.length > 5 ? ", …" : ""));
+}
+if (!arquivos.length) { console.error("nenhum produto desta busca para conferir (dados/fila/meli.json)"); process.exit(0); }
 
-var totalCand = 0, totalCorte = 0, produtosTocados = 0, semDiscriminante = 0;
+var totalCand = 0, totalCorte = 0, produtosTocados = 0, semDiscriminante = 0, totalReafirmados = 0, totalJaFora = 0;
 
 arquivos.forEach(function (arq) {
   var p = path.join(DIR, arq);
-  var r;
-  try { r = JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, "")); }
-  catch (e) { return; }
+  var r = lerObjeto(p);
+  if (!r) return;
 
   var cands = r.candidatos || [];
   if (!cands.length) return;
+  totalCand += cands.length;
+
+  /* o corte de uma rodada anterior vale de novo, e não é pulado: um léxico
+     reexecutado à mão reescrevia `cortado`, e o candidato ficava descortado */
+  var reafirmados = 0;
+  cands.forEach(function (c) {
+    if (c.temaOk === false) totalJaFora++;
+    if (c.temaOk === false && (c.cortado !== true || c.funcao !== "lixo")) {
+      c.cortado = true;
+      c.funcao = "lixo";
+      reafirmados++;
+    }
+  });
+  totalReafirmados += reafirmados;
+  if (reafirmados && !SECO) fs.writeFileSync(p, JSON.stringify(r, null, 2), "utf8");
 
   /* frequência de cada palavra ENTRE OS CANDIDATOS deste produto — é o que
      separa categoria de tema, e muda de busca para busca */
@@ -120,7 +177,7 @@ arquivos.forEach(function (arq) {
 
   var corte = 0;
   cands.forEach(function (c, i) {
-    if (c.temaOk === false) return;                    /* já cortado numa rodada anterior */
+    if (c.temaOk === false) return;                    /* já cortado (e reafirmado acima) */
     var casa = discriminantes.some(function (w) { return bate(w, titulos[i]); });
     if (casa) { c.temaOk = true; return; }
     c.temaOk = false;
@@ -141,7 +198,6 @@ arquivos.forEach(function (arq) {
     corte++;
   });
 
-  totalCand += cands.length;
   totalCorte += corte;
   produtosTocados++;
 
@@ -162,6 +218,11 @@ console.log("produtos conferidos : " + produtosTocados +
   (semDiscriminante ? "  (" + semDiscriminante + " sem palavra discriminante — não cortei)" : ""));
 console.log("candidatos          : " + totalCand);
 console.log("fora por tema       : " + totalCorte +
-  (totalCand ? "  (" + (100 * totalCorte / totalCand).toFixed(1) + "%)" : ""));
-console.log("restam para a visão : " + (totalCand - totalCorte));
+  (totalCand ? "  (" + (100 * totalCorte / totalCand).toFixed(1) + "%)" : "") +
+  (totalJaFora ? "  + " + totalJaFora + " já cortados numa rodada anterior" : ""));
+if (totalReafirmados) {
+  console.log("reafirmados         : " + totalReafirmados +
+    "  (o corte tinha sido desfeito — um léxico reexecutado à mão regravava `cortado`)");
+}
+console.log("restam para a visão : " + (totalCand - totalCorte - totalJaFora));
 if (SECO) console.log("\n--seco: não gravei nada.");

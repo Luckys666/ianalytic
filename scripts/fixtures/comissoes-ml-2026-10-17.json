@@ -1,0 +1,975 @@
+{
+  "fonte": "https://vendedores.mercadolivre.com.br/landing/custos-de-venda/tarifas-de-venda/api/get_category_price",
+  "fonteDescontos": "https://www.mercadolivre.com.br/ajuda/51251",
+  "coletadoEm": "2026-10-17T04:16:00Z",
+  "categorias": [
+    {
+      "id": "MLB260685",
+      "folha": true,
+      "classico": 12,
+      "premium": 17,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 12,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 17,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Acessórios para Ferramentas > Discos e Rebolos",
+        "desconto_classico_pp": 1,
+        "desconto_premium_pp": 3
+      }
+    },
+    {
+      "id": "MLB418080",
+      "folha": true,
+      "classico": 12,
+      "premium": 17,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 12,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 17,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Ferramentas Manuais > Caixas de Meia Esquadria",
+        "desconto_classico_pp": 1,
+        "desconto_premium_pp": 3
+      }
+    },
+    {
+      "id": "MLB188790",
+      "folha": true,
+      "classico": 12,
+      "premium": 17,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 12,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 17,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Ferramentas Elétricas > Esmerilhadeiras Angulares",
+        "desconto_classico_pp": 1,
+        "desconto_premium_pp": 3
+      }
+    },
+    {
+      "id": "MLB263532",
+      "folha": false,
+      "classico": 12,
+      "premium": 17,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 12,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 17,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Level 2 Ferramentas > Ferramentas",
+        "desconto_classico_pp": 1,
+        "desconto_premium_pp": 3
+      }
+    },
+    {
+      "id": "MLB2528",
+      "folha": false,
+      "classico": 12,
+      "premium": 17,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 12,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 17,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Acessórios para Ferramentas > Acessórios para Ferramentas",
+        "desconto_classico_pp": 1,
+        "desconto_premium_pp": 3
+      }
+    },
+    {
+      "id": "MLB271410",
+      "folha": true,
+      "classico": 12,
+      "premium": 17,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 12,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 17,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Ferramentas para Jardim > Lâminas e Facas",
+        "desconto_classico_pp": 1,
+        "desconto_premium_pp": 3
+      }
+    },
+    {
+      "id": "MLB263729",
+      "folha": true,
+      "classico": 12,
+      "premium": 17,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 12,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 17,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Acessórios para Ferramentas > Kits para Micro Retíficas",
+        "desconto_classico_pp": 1,
+        "desconto_premium_pp": 3
+      }
+    },
+    {
+      "id": "MLB188063",
+      "folha": false,
+      "classico": 13,
+      "premium": 18,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 13,
+            "sale_fee_amount": 19.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 18,
+            "sale_fee_amount": 27,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 13,
+            "sale_fee_amount": 91,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 18,
+            "sale_fee_amount": 126,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 13,
+            "sale_fee_amount": 13,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 18,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 13,
+            "sale_fee_amount": 19.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 18,
+            "sale_fee_amount": 27,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 13,
+            "sale_fee_amount": 91,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 18,
+            "sale_fee_amount": 126,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Limpeza Automotiva > Limpeza Automotiva",
+        "desconto_classico_pp": 2,
+        "desconto_premium_pp": 4
+      }
+    },
+    {
+      "id": "MLB270609",
+      "folha": true,
+      "classico": 12,
+      "premium": 17,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 12,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 17,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Ferramentas Manuais > Cortadores de Piso",
+        "desconto_classico_pp": 1,
+        "desconto_premium_pp": 3
+      }
+    },
+    {
+      "id": "MLB2526",
+      "folha": false,
+      "classico": 12,
+      "premium": 17,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 12,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 17,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Ferramentas Elétricas > Ferramentas Elétricas",
+        "desconto_classico_pp": 1,
+        "desconto_premium_pp": 3
+      }
+    },
+    {
+      "id": "MLB455277",
+      "folha": false,
+      "classico": 12,
+      "premium": 17,
+      "testes": {
+        "150": {
+          "preco_enviado": 150,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700": {
+          "preco_enviado": 700,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "sem_preco": {
+          "preco_enviado": null,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 12,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 17,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "149.99": {
+          "preco_enviado": 149.99,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 18,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 25.5,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        },
+        "700.01": {
+          "preco_enviado": 700.01,
+          "classico": {
+            "percentage_fee": 12,
+            "sale_fee_amount": 84,
+            "fixed_fee": 0,
+            "discount_ids": []
+          },
+          "premium": {
+            "percentage_fee": 17,
+            "sale_fee_amount": 119,
+            "fixed_fee": 0,
+            "discount_ids": []
+          }
+        }
+      },
+      "desconto": {
+        "categoria": "Ferramentas Elétricas > Corte",
+        "desconto_classico_pp": 1,
+        "desconto_premium_pp": 3
+      }
+    }
+  ]
+}

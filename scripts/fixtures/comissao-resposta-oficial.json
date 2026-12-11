@@ -1,0 +1,84 @@
+{
+  "fonte": "https://vendedores.mercadolivre.com.br/landing/custos-de-venda/tarifas-de-venda/api/get_category_price",
+  "data": "2026-10-17",
+  "categoria": "MLB455277",
+  "resposta": [
+    {
+      "average_sale_fee_detail": [],
+      "currency_id": "BRL",
+      "free_relist": false,
+      "installments": {
+        "rule_ids": [],
+        "seller_installments_promise": 3
+      },
+      "listing_exposure": "highest",
+      "listing_fee_amount": 0,
+      "listing_fee_details": {
+        "discount_ids": [],
+        "fixed_fee": 0,
+        "gross_amount": 0,
+        "pricing_ids": []
+      },
+      "listing_pricing_id": null,
+      "listing_type_id": "gold_pro",
+      "listing_type_name": "Premium",
+      "requires_picture": true,
+      "sale_fee_amount": 17,
+      "sale_fee_details": {
+        "discount_ids": [],
+        "fixed_fee": 0,
+        "gross_amount": 17,
+        "percentage_fee": 17,
+        "pricing_ids": [
+          21006943217,
+          21006676158,
+          21000796338,
+          21000796342
+        ],
+        "split_fee_detail": {
+          "ml_fee": 10.19,
+          "mp_fee": 6.81
+        }
+      },
+      "sale_pricing_id": 21006943217,
+      "stop_time": "2046-10-12T00:00:00.000-04:00"
+    },
+    {
+      "average_sale_fee_detail": [],
+      "currency_id": "BRL",
+      "free_relist": false,
+      "installments": null,
+      "listing_exposure": "highest",
+      "listing_fee_amount": 0,
+      "listing_fee_details": {
+        "discount_ids": [],
+        "fixed_fee": 0,
+        "gross_amount": 0,
+        "pricing_ids": []
+      },
+      "listing_pricing_id": null,
+      "listing_type_id": "gold_special",
+      "listing_type_name": "Clássico",
+      "requires_picture": true,
+      "sale_fee_amount": 12,
+      "sale_fee_details": {
+        "discount_ids": [],
+        "fixed_fee": 0,
+        "gross_amount": 12,
+        "percentage_fee": 12,
+        "pricing_ids": [
+          21006943116,
+          21006676158,
+          21000796338,
+          21000796342
+        ],
+        "split_fee_detail": {
+          "ml_fee": 10.03,
+          "mp_fee": 1.97
+        }
+      },
+      "sale_pricing_id": 21006943116,
+      "stop_time": "2046-10-12T00:00:00.000-04:00"
+    }
+  ]
+}

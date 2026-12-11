@@ -6,7 +6,7 @@
    Para remover a etapa, apague:
        scripts/pre-analise.js
        docs/regras/pre-analise.md
-       config/pre-analise.json
+       config/pre-analise.padrao.json  (e o config/pre-analise.json, se já nasceu)
        pre-analise/            (saída)
 
    O que ela mede (regras por extenso: docs/regras/pre-analise.md):
@@ -32,7 +32,10 @@
 
 var fs = require("fs");
 var path = require("path");
-var meli = require("./meli-auth");
+var meli = require("../nucleo/ml-publico");
+var Demanda = require("../nucleo/demanda.js");
+var Visitas = require("./visitas.js");
+var contextoDemanda = {};
 
 var RAIZ = path.join(__dirname, "..");
 var SAIDA_DIR = path.join(RAIZ, "dados", "pre-analise");
@@ -42,9 +45,16 @@ function lerJson(p) {
   catch (e) { return null; }
 }
 
-var CFG = lerJson(path.join(RAIZ, "config", "pre-analise.json"));
-if (!CFG) {
-  console.error("config/pre-analise.json não encontrado — a etapa precisa dele (docs/regras/pre-analise.md).");
+/* Os limiares: o padrão do pacote (config/pre-analise.padrao.json) e, por
+   cima, o arquivo de quem opera (config/pre-analise.json), que nasce do padrão
+   na primeira vez e que nenhuma atualização sobrescreve. Quem monta o caminho
+   e junta os dois é o nucleo/config.js. */
+var LIMIARES = require("../nucleo/config.js").par("pre-analise");
+LIMIARES.garantir(function (l) { console.log(l); }, "[pre-analise]",
+  "no arquivo — são os limiares e os pesos do Pulse Index");
+var CFG = LIMIARES.ler();
+if (!Object.keys(CFG).length) {
+  console.error("config/pre-analise.padrao.json não encontrado — a etapa precisa dele (docs/regras/pre-analise.md).");
   process.exit(1);
 }
 
@@ -113,8 +123,18 @@ function ehCampoDeBusca(a) {
 
 /* ---------------- API ---------------- */
 
+var falhasPublicas = [];
 async function getJson(caminho) {
-  var res = await meli.chamar(caminho);
+  var dado = await consultarJson(caminho);
+  if (dado._erro) {
+    falhasPublicas.push({ rota: caminho, motivo: dado._erro });
+    console.warn("Consulta pública indisponível: " + caminho + " (" + dado._erro + "). Confira o resultado pendente no relatório; coleta alternativa em docs/regras/pre-analise.md §6.");
+  }
+  return dado;
+}
+async function consultarJson(caminho) {
+  var res;
+  try { res = await meli.chamar(caminho); } catch(e) { return {_erro:/timeout|abort/i.test(e.name + " " + e.message) ? "timeout" : "erro_rede"}; }
   if (!res.ok) return { _erro: res.status };
   try { return await res.json(); } catch (e) { return { _erro: "json" }; }
 }
@@ -176,6 +196,13 @@ function derivarVisitasDia(d, id, irmaosIds, visitas) {
 
 function medirDemanda(id, irmaosIds, visitas, avaliacoes) {
   var lim = CFG.demanda;
+  var idsMedicao = [id].concat(irmaosIds || []).filter(function(x,i,a) { return a.indexOf(x) === i; });
+  var vEstado = Demanda.agregar(idsMedicao.map(function(x) { return Demanda.doEnvelope(visitas,x,"visitas30d",contextoDemanda); }));
+  var aEstado = Demanda.doEnvelope(avaliacoes,id,"total",contextoDemanda);
+  var viValidos = {};
+  idsMedicao.forEach(function(x) { if (Demanda.doEnvelope(visitas,x,"visitas30d",contextoDemanda).valor !== null) viValidos[x] = visitas.itens[x]; });
+  visitas = Object.assign({},visitas,{itens:viValidos});
+  if (aEstado.valor === null) avaliacoes = {itens:{}};
   var d = { visitas30dAnuncio: null, visitas30dProduto: null, visitasDiaProduto: null,
             diasComDados: null, anunciosMedidos: 0, avaliacoesMes: null, nota: null,
             totalAvaliacoes: null, vendeTodoDia: false, score: null };
@@ -197,20 +224,25 @@ function medirDemanda(id, irmaosIds, visitas, avaliacoes) {
     d.nota = av.media != null ? av.media : null;
     d.totalAvaliacoes = av.total != null ? av.total : null;
     var meses = Object.keys(av.porMes || {}).sort().reverse().slice(0, 3);
-    if (meses.length) {
+    var serieAval = aEstado.componentes && aEstado.componentes.serie;
+    if (meses.length && (!serieAval || serieAval.estado === "medida")) {
       var soma = 0;
       meses.forEach(function (m) { soma += av.porMes[m]; });
       d.avaliacoesMes = Math.round((soma / meses.length) * 10) / 10;
     }
   }
 
+  d.visitasEstado = vEstado; d.avaliacoesEstado = aEstado;
+  d.aprovacao = Demanda.decidirCorte(vEstado,lim.visitasDiaVendeTodoDia * 30).aprovacao;
+  d.vendeTodoDia = d.aprovacao === "comprovada";
+  d.avaliacoesFonte = aEstado.fonte;
   if (d.visitasDiaProduto == null && d.avaliacoesMes == null) return d; /* sem medição = sem nota */
 
   var pts = 0;
   if (d.visitasDiaProduto != null) pts += Math.min(60, 60 * d.visitasDiaProduto / lim.visitasDiaVendeTodoDia);
   if (d.avaliacoesMes != null) pts += Math.min(25, 25 * d.avaliacoesMes / lim.avaliacoesMesAtivo);
   if (d.nota != null) pts += d.nota >= lim.notaBoa ? 15 : (d.nota >= lim.notaMinima ? 8 : 0);
-  d.score = Math.round(pts);
+  d.score = vEstado.estado === "medida" ? Math.round(pts) : null;
   return d;
 }
 
@@ -410,6 +442,7 @@ function mediana(nums) {
 /* ---------------- potencial ---------------- */
 
 function potencialDe(scores) {
+  if (scores.demanda == null) return null; /* oportunidade não comprova demanda */
   var pesos = CFG.pesosPotencial, soma = 0, base = 0;
   Object.keys(pesos).forEach(function (eixo) {
     if (scores[eixo] != null && pesos[eixo] > 0) { soma += scores[eixo] * pesos[eixo]; base += pesos[eixo]; }
@@ -476,7 +509,7 @@ function medirPulse(demanda, oportunidade, categoria, mercadoDetalhe, indice) {
   /* "anúncio com vida": a régua satura em P.visitasDiaNota100 (10/dia) —
      visitas aqui são contraprova das avaliações, não medida de escala */
   var visitas = null, visitasDet = "sem medição de visitas";
-  if (demanda && demanda.visitasDiaProduto != null) {
+  if (demanda && demanda.visitasDiaProduto != null && (!demanda.visitasEstado || demanda.visitasEstado.estado === "medida")) {
     visitas = clamp(100 * demanda.visitasDiaProduto / (P.visitasDiaNota100 || 10));
     visitasDet = demanda.visitasDiaProduto + " visitas/dia" +
       (demanda.diasComDados ? " nos " + demanda.diasComDados + " dias com dado" : "") +
@@ -570,7 +603,10 @@ function medirPulse(demanda, oportunidade, categoria, mercadoDetalhe, indice) {
   var indiceAneis = somaPeso > 0 ? Math.round(somaNota / somaPeso) : null;
 
   return {
-    indice: indiceAneis != null ? indiceAneis : indice,
+    indice: demanda && demanda.visitasEstado && demanda.visitasEstado.estado === "medida" ? (indiceAneis != null ? indiceAneis : indice) : null,
+    indiceParcial: indiceAneis != null ? indiceAneis : indice,
+    estadoDemanda: demanda && demanda.visitasEstado ? demanda.visitasEstado.estado : "ausente",
+    aprovacao: demanda && demanda.aprovacao || "pendente",
     /* quanto do peso total foi medido de verdade — 1 = todos os anéis */
     pesoMedido: Math.round(somaPeso * 100) / 100,
     metricas: metricas
@@ -616,7 +652,7 @@ function anel(rotulo, valor, sub, grande) {
 function gerarHtml(saida) {
   var cards = saida.anuncios.map(function (a) {
     if (a.erro) {
-      return "<article class='card erro'><h2>" + esc(a.id) + "</h2><p>erro na coleta: HTTP " + esc(a.erro) + "</p></article>";
+      return "<article class='card erro'><h2>" + esc(a.id) + "</h2><p>O Mercado Livre não informou os detalhes deste anúncio. A análise está pendente.</p></article>";
     }
     var selos = "";
     if (a.demanda.vendeTodoDia) selos += "<span class='selo bom'>vende todo dia</span>";
@@ -635,8 +671,7 @@ function gerarHtml(saida) {
       }).join("") + "</ul>";
     }).join("");
     if (a.qualidade.pendente) {
-      checklist += "<p class='legenda'>análise rápida só com MCP + API: ficha técnica e descrição ainda sem coleta " +
-        "via Chrome (regras §6) — o checklist acima cobre só o título.</p>";
+      checklist += "<p class='legenda'>Os detalhes deste anúncio ainda não estão completos; a nota de qualidade fica pendente. O checklist acima cobre só o título.</p>";
     }
 
     var chips = a.oportunidade.faltantes.map(function (f) {
@@ -814,6 +849,7 @@ function gerarHtml(saida) {
     ".spark{display:flex;align-items:flex-end;gap:3px;height:50px;margin-top:10px}" +
     ".spark-bar{flex:1;background:#4cc38a66;border-radius:2px 2px 0 0}" +
     "</style></head><body>" +
+    ((saida.falhasPublicas || []).length ? "<p role='alert'>O Mercado Livre não informou todos os detalhes desta análise. Confira os avisos de cada anúncio antes de decidir. Quando faltam descrição ou ficha, a nota de qualidade fica pendente.</p>" : "") +
     "<h1>Etapa 1 · Joom Pulse — análise de produto</h1>" +
     "<p class='sub'>" + esc(saida.palavraChave ? "busca: " + saida.palavraChave : "anúncios avulsos") +
     (saida.pedido ? " · pedido " + esc(saida.pedido) : "") + " · gerado em " + esc(saida.geradoEm) +
@@ -821,7 +857,7 @@ function gerarHtml(saida) {
     catSec + rxSec + tvSec + termo +
     cards +
     "<footer>Etapa modular — regras em docs/regras/pre-analise.md, limiares em config/pre-analise.json. " +
-    "Visitas e avaliações são medidas na API oficial; trends e autosuggest são o vocabulário do comprador. " +
+    "O Mercado Livre não informa mais visitas e avaliações. Avaliações da Joom Pulse mantêm sua fonte identificada. " +
     "Potencial = demanda + oportunidade (a qualidade do anúncio fica de fora de propósito: anúncio ruim de concorrente é oportunidade, não defeito).</footer>" +
     "</body></html>";
 }
@@ -923,16 +959,31 @@ async function main() {
        antigo quando a série diária está na fila desta máquina; id que não
        estiver lá segue com a média da janela de 30 dias já gravada */
     var filaVisitas = lerJson(path.join(RAIZ, "dados", "fila", "visitas.json"));
+    var filaRehtml = lerJson(path.join(RAIZ,"dados","fila","meli.json"));
+    contextoDemanda = {pedido:saidaVelha.pedido,geradoEm: filaRehtml && filaRehtml.pedido === saidaVelha.pedido ? filaRehtml.geradoEm : null};
+    var filaAvaliacoes = lerJson(path.join(RAIZ,"dados","fila","avaliacoes.json"));
     var filaReferencias = lerJson(path.join(RAIZ, "dados", "fila", "referencias.json")) || {};
     (saidaVelha.anuncios || []).forEach(function (a) {
       if (a.erro) return;
       if (a.demanda) {
-        derivarVisitasDia(a.demanda, a.id,
-          (filaReferencias[a.id] || []).map(function (x) { return x.id; }), filaVisitas);
+        var mesmaFila = saidaVelha.pedido && filaRehtml && filaRehtml.pedido === saidaVelha.pedido &&
+          filaVisitas && filaVisitas.pedido === saidaVelha.pedido;
+        var temMedicao = mesmaFila && ((filaVisitas.itens || {})[a.id] || (filaVisitas.estados || {})[a.id]);
+        if (saidaVelha.modo !== "mercado" && temMedicao) {
+          a.demanda = Object.assign({}, a.demanda, medirDemanda(a.id,(filaReferencias[a.id] || []).map(function(x) { return x.id; }),filaVisitas,filaAvaliacoes));
+          a.demanda.estimativa = classificarEstimativa(a.demanda.vendasMesEstimativa, a.demanda.visitas30dProduto);
+        }
+        a.scores.demanda = a.demanda.score;
+        a.scores.potencial = potencialDe(a.scores);
+        var ajusteCategoria = fatorCategoria(saidaVelha.categoria || null);
+        var ajusteConfianca = fatorConfianca(a.demanda.estimativa);
+        a.fatores = { categoria: ajusteCategoria, confianca: ajusteConfianca };
+        a.scores.potencialAjustado = a.scores.potencial == null ? null : Math.max(0, Math.min(100,
+          Math.round(a.scores.potencial * ajusteCategoria.fator * ajusteConfianca.fator)));
       }
       var ind = a.scores.potencialAjustado != null ? a.scores.potencialAjustado : a.scores.potencial;
       a.pulse = medirPulse(a.demanda, a.oportunidade, saidaVelha.categoria || null, a.mercadoDetalhe || null, ind);
-      a.veredito = vereditoDe(a.pulse.indice);
+      a.veredito = !a.demanda || a.demanda.aprovacao === "pendente" ? "demanda pendente" : vereditoDe(a.pulse.indice);
     });
     fs.writeFileSync(path.join(pastaSaida, "ultimo.json"), JSON.stringify(saidaVelha, null, 2));
     fs.writeFileSync(path.join(pastaSaida, "relatorio.html"), gerarHtml(saidaVelha));
@@ -942,21 +993,21 @@ async function main() {
     return;
   }
 
-  /* O Pulse Index vive de visitas da API oficial: sem conta do ML conectada não
-     há índice a calcular. Parar aqui, com o motivo, é melhor que estourar lá na
-     frente num 401 no meio do lote. O painel não depende disto — o app.js já
-     trata a ausência de pre-analise/ultimo.json e só não desenha o anel. */
-  if (!meli.disponivel()) {
-    console.log("conta do Mercado Livre não conectada — a pré-análise precisa dela.");
-    console.log("  Para ligar: node scripts/conectar-ml.js");
-    console.log("  Sem isso o painel roda igual, só sem o anel do Pulse Index.");
-    return;
-  }
-
+  // Credencial nao prova capacidade; metricas Pulse seguem com ML indisponivel.
   var meliFila = lerJson(path.join(RAIZ, "dados", "fila", "meli.json"));
+  contextoDemanda = {pedido:meliFila && meliFila.pedido,geradoEm:meliFila && meliFila.geradoEm};
   var visitas = lerJson(path.join(RAIZ, "dados", "fila", "visitas.json")) || { itens: {} };
   if (!visitas.itens) visitas.itens = {};
+  var vOriginal = visitas;
+  var vEstados = {};
+  Object.keys(Object.assign({},visitas.itens,visitas.estados || {})).forEach(function(id) { vEstados[id]=Demanda.doEnvelope(vOriginal,id,"visitas30d",contextoDemanda); });
+  visitas = Object.assign({},visitas,{pedido:contextoDemanda.pedido,geradoEm:new Date().toISOString(),estados:vEstados});
   var avaliacoes = lerJson(path.join(RAIZ, "dados", "fila", "avaliacoes.json"));
+  if (avaliacoes) {
+    var aOriginal=avaliacoes,aEstados={};
+    Object.keys(Object.assign({},avaliacoes.itens || {},avaliacoes.estados || {})).forEach(function(id) { aEstados[id]=Demanda.doEnvelope(aOriginal,id,"total",contextoDemanda); });
+    avaliacoes=Object.assign({},avaliacoes,{pedido:contextoDemanda.pedido,geradoEm:new Date().toISOString(),estados:aEstados});
+  }
   var referencias = lerJson(path.join(RAIZ, "dados", "fila", "referencias.json")) || {};
   var mercadoCedo = lerJson(path.join(pastaSaida, "mercado-joompulse.json"));
 
@@ -1004,7 +1055,7 @@ async function main() {
     (palavraChave ? " — busca: " + palavraChave : ""));
 
   /* Nesta máquina o /items de terceiros devolve 403 (app não certificado).
-     A coleta via Chrome logado grava pre-analise/anuncios-brutos.json com
+     A coleta via navegador sem autenticação grava pre-analise/anuncios-brutos.json com
      título, ficha, descrição e categoria — quando ele existe, é a fonte.
      Contrato do arquivo: docs/regras/pre-analise.md §6. */
   var brutos = lerJson(path.join(pastaSaida, "anuncios-brutos.json"));
@@ -1093,7 +1144,7 @@ async function main() {
     var item = await pegarItem(alvo.id, alvo);
     if (item._erro) {
       console.log("  " + alvo.id + " — sem acesso ao anúncio (HTTP " + item._erro +
-        "). Nesta máquina, colete via Chrome logado: docs/regras/pre-analise.md §6");
+        "). A consulta pública não retornou os detalhes; coleta alternativa: docs/regras/pre-analise.md §6");
       saida.anuncios.push({ id: alvo.id, erro: item._erro });
       continue;
     }
@@ -1103,7 +1154,7 @@ async function main() {
       desc = { plain_text: item._descricao, chars: item._descricaoChars };
     } else {
       desc = await getJson("/items/" + alvo.id + "/description");
-      if (desc._erro) desc = { plain_text: "" };
+      if (desc._erro) desc = { plain_text: "", pendente: true };
       desc.chars = (desc.plain_text || "").length;
     }
 
@@ -1121,6 +1172,7 @@ async function main() {
         listaTrends = Array.isArray(trendsCat) ? trendsCat.map(function (t) { return t.keyword; }) : [];
       }
       cacheCategoria[catId] = {
+        pendente: !!attrsCat._erro,
         atributos: Array.isArray(attrsCat) ? attrsCat : [],
         trends: listaTrends
       };
@@ -1170,7 +1222,7 @@ async function main() {
     var oportunidade = medirOportunidade(item, vocabulario);
 
     var qualidade = medirQualidade(item, desc, cat.atributos);
-    if (item._origem === "mcp") {
+    if (item._origem === "mcp" || desc.pendente || cat.pendente) {
       /* sem coleta via Chrome não dá para julgar ficha/descrição — pendente,
          não "ruim": só os checks de título ficam, e o score sai nulo */
       qualidade.checks = qualidade.checks.filter(function (c) { return c.grupo === "Título"; });
@@ -1179,33 +1231,24 @@ async function main() {
     }
 
     /* alvo fora da fila ainda não tem visita medida — mede agora (30d) */
-    if (!visitas.itens[alvo.id]) {
-      var rvAlvo = await meli.chamar("/items/" + alvo.id + "/visits/time_window?last=30&unit=day");
-      if (rvAlvo.ok) {
-        var cvAlvo = await rvAlvo.json();
-        /* a série diária fica junto: é ela que permite a média sobre o
-           período com dados em vez da janela cheia */
-        var v30Alvo = 0, porDiaAlvo = {};
-        (cvAlvo.results || []).forEach(function (d) {
-          v30Alvo += d.total || 0;
-          var dia = String(d.date || "").slice(0, 10);
-          if (dia && d.total) porDiaAlvo[dia] = (porDiaAlvo[dia] || 0) + d.total;
-        });
-        visitas.itens[alvo.id] = {
-          visitas30d: v30Alvo,
-          porDia: porDiaAlvo,
-          ate: cvAlvo.date_to ? String(cvAlvo.date_to).slice(0, 10) : null,
-          _medidoAgora: true
-        };
-      }
-      await meli.dormir(250);
+    var atual = Demanda.doEnvelope(visitas,alvo.id,"visitas30d",contextoDemanda);
+    if (atual.valor === null) {
+      var medidaAgora = await Visitas.coletar({pedido:contextoDemanda.pedido,produtos:[{id:alvo.id}]},{});
+      if (!visitas.estados) visitas.estados = {};
+      visitas.estados[alvo.id] = medidaAgora.estados[alvo.id];
+      if (medidaAgora.itens[alvo.id]) visitas.itens[alvo.id] = medidaAgora.itens[alvo.id];
+      else delete visitas.itens[alvo.id];
     }
     /* reviews do snapshot diário da Joom (contagem REAL da página) preenchem
        o que a fila não mediu — comum nos alvos do modo mercado */
     var revJoom = mercado && mercado.reviews && mercado.reviews.itens ? mercado.reviews.itens[alvo.id] : null;
-    if (revJoom && !(avaliacoes && avaliacoes.itens && avaliacoes.itens[alvo.id])) {
+    if (revJoom && Demanda.doEnvelope(avaliacoes,alvo.id,"total",contextoDemanda).valor === null) {
       if (!avaliacoes) avaliacoes = { itens: {} };
+      avaliacoes.pedido = contextoDemanda.pedido;
+      avaliacoes.geradoEm = new Date().toISOString();
       if (!avaliacoes.itens) avaliacoes.itens = {};
+      if (!avaliacoes.estados) avaliacoes.estados = {};
+      avaliacoes.estados[alvo.id] = Demanda.normalizar({valor:revJoom.totalAtual,fonte:"joom_pulse",pedido:mercado.pedido,quando:mercado.geradoEm || mercado.quando},contextoDemanda);
       avaliacoes.itens[alvo.id] = {
         media: null,
         total: revJoom.totalAtual != null ? revJoom.totalAtual : null,
@@ -1249,7 +1292,7 @@ async function main() {
       status: item.status,
       scores: scores,
       fatores: { categoria: fCat, confianca: fConf },
-      veredito: vereditoDe(pulse.indice),
+      veredito: demanda.aprovacao === "pendente" ? "demanda pendente" : vereditoDe(pulse.indice),
       pulse: pulse,
       demanda: demanda,
       qualidade: { score: qualidade.score, pendente: !!qualidade.pendente, completudeFicha: qualidade.completude, checks: qualidade.checks },
@@ -1276,22 +1319,17 @@ async function main() {
     for (var L = 0; L < lideres.length; L++) {
       var lid = lideres[L];
       var v30 = null;
-      var jaMedido = visitas && visitas.itens ? visitas.itens[lid.id] : null;
-      if (jaMedido && jaMedido.visitas30d != null) {
-        v30 = jaMedido.visitas30d;
-      } else {
-        var rv = await meli.chamar("/items/" + lid.id + "/visits/time_window?last=30&unit=day");
-        if (rv.ok) {
-          var cv = await rv.json();
-          v30 = 0;
-          (cv.results || []).forEach(function (d) { v30 += d.total || 0; });
-        }
-        await meli.dormir(250);
+      var jaMedido = Demanda.doEnvelope(visitas,lid.id,"visitas30d",contextoDemanda);
+      if (jaMedido.valor !== null) v30 = jaMedido.valor;
+      else {
+        var liderMedido = await Visitas.coletar({pedido:contextoDemanda.pedido,produtos:[{id:lid.id}]},{});
+        jaMedido = Demanda.doEnvelope(liderMedido,lid.id,"visitas30d",contextoDemanda);
+        v30 = jaMedido.valor;
       }
       var cls = classificarEstimativa(lid.vendasMes, v30);
       termometro.push({
         id: lid.id, nome: lid.nome, vendasMesEstimativa: lid.vendasMes, visitas30d: v30,
-        conversaoPct: cls ? cls.conversaoPct : null,
+        visitasEstado: jaMedido, conversaoPct: cls ? cls.conversaoPct : null,
         veredito: cls ? cls.veredito : "sem medição de visitas"
       });
       console.log("  " + lid.id + " — ~" + lid.vendasMes + "/mês vs " + (v30 == null ? "?" : v30) +
@@ -1300,6 +1338,7 @@ async function main() {
   }
   saida.termometroMercado = termometro;
 
+  saida.falhasPublicas = falhasPublicas;
   fs.mkdirSync(pastaSaida, { recursive: true });
   fs.writeFileSync(path.join(pastaSaida, "ultimo.json"), JSON.stringify(saida, null, 2));
   fs.writeFileSync(path.join(pastaSaida, "relatorio.html"), gerarHtml(saida));
@@ -1309,7 +1348,8 @@ async function main() {
   console.log("índice: pre-analise/index.html (no painel: /pre-analise/index.html)");
 }
 
-main().catch(function (e) {
+module.exports = {medirDemanda:medirDemanda,medirPulse:medirPulse,potencialDe:potencialDe,main:main};
+if (require.main === module) main().catch(function (e) {
   console.error("pré-análise falhou: " + (e && e.message ? e.message : e));
   process.exit(1);
 });

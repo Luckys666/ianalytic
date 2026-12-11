@@ -122,6 +122,37 @@ conferir(".command chama o abrir-painel.js", /node\s+abrir-painel\.js/.test(comm
 /* Sem shebang, o Mac não sabe com o que executar o .command. */
 conferir(".command começa com shebang", /^#!/.test(command || ""), true);
 
+/* ---- O "PRÓXIMO PASSO" QUE O INSTALADOR IMPRIME ----
+
+   É a primeira instrução que alguém recebe deste projeto, e ela é lida por
+   quem ainda não sabe nada para desconfiar dela. Medido num clone limpo do
+   GitHub em 03/09/2026, ela estava errada nas DUAS pontas:
+
+     · sem sessão da JoomPro, mandava `node instalar.js` — o comando que a
+       pessoa acabou de rodar. Rodar de novo repete a mesma mensagem: um laço
+       fechado no primeiro minuto de uso;
+     · com sessão, mandava `node server.js`, que sobe o painel SEM o vigia. Os
+       botões gravam o pedido e ninguém o executa. Foi o que custou a sessão de
+       28/08/2026, e ali quem tropeçou foi um agente com o projeto inteiro à
+       disposição para consultar.
+
+   A trava CHAMA a decisão nos dois estados, em vez de procurar a frase no
+   texto do arquivo. A primeira versão fazia por regex e passou verde com a
+   instrução errada de volta: um comentário no meio empurrou a frase para fora
+   da janela que a expressão olhava. Comportamento se testa executando. */
+var semSessao = Instalar.proximoPasso(false);
+var comSessao = Instalar.proximoPasso(true);
+
+conferir("sem sessão, o próximo passo NÃO é rodar o instalador de novo",
+  /instalar\.js/.test(semSessao), false);
+conferir("sem sessão, o próximo passo é o login da JoomPro",
+  /conectar-joompro\.js --login/.test(semSessao), true);
+
+conferir("com sessão, o próximo passo NÃO é o server.js (ele não sobe o vigia)",
+  /server\.js/.test(comSessao), false);
+conferir("com sessão, o próximo passo é o abrir-painel.js",
+  /abrir-painel\.js/.test(comSessao), true);
+
 /* Fim de linha aqui não é cosmético: CR no fim do shebang vira "bad
    interpreter" no Mac, e um bloco `if (` de várias linhas só com LF pode ser
    cortado pelo cmd.exe. Quem garante os dois é o .gitattributes, porque o
@@ -216,37 +247,8 @@ conferir("ninguém manda rodar um extrair-sessao (perfil do MCP)", becos.join(" 
    Entra aqui, e não num teste de rede, porque é a mesma família das outras
    travas deste arquivo: instrução que não resolve na máquina de quem lê. */
 var Pulse = require(path.join(RAIZ_PROJ, "scripts", "mercado-joompulse.js"));
-
-var filaMista = Pulse.refreshDisponiveis(
-  { refreshToken: "NOVO-do-cofre", expiresAt: 2000 },
-  { refreshToken: "VELHO-do-cache", expiresAt: 1000 });
-conferir("o refresh mais novo vem primeiro",
-  filaMista.map(function (x) { return x.token; }).join(","),
-  "NOVO-do-cofre,VELHO-do-cache");
-conferir("e o mais velho continua na fila, não é descartado",
-  filaMista.length, 2);
-
-/* invertido: o cache é que está novo — a ordem tem de virar junto */
-var filaInvertida = Pulse.refreshDisponiveis(
-  { refreshToken: "VELHO-do-cofre", expiresAt: 1000 },
-  { refreshToken: "NOVO-do-cache", expiresAt: 5000 });
-conferir("a ordem segue a idade, não a origem",
-  filaInvertida[0].token, "NOVO-do-cache");
-
-/* token repetido nos dois lugares: tentar duas vezes é gastar uma requisição
-   para receber a mesma recusa */
-conferir("token repetido entra uma vez só",
-  Pulse.refreshDisponiveis({ refreshToken: "IGUAL", expiresAt: 9 },
-                           { refreshToken: "IGUAL", expiresAt: 1 }).length, 1);
-
-conferir("sem refresh nenhum, a fila é vazia (e o script pede re-login)",
-  Pulse.refreshDisponiveis({}, null).length, 0);
-
-/* Um cofre sem expiresAt não pode empurrar o token para o fim da fila só por
-   isso: ausência de data é desconhecimento, não idade. Ele entra com 0 e a
-   fila continua tentando os dois. */
-conferir("cofre sem expiresAt ainda entra na fila",
-  Pulse.refreshDisponiveis({ refreshToken: "SEM-DATA" }, null).length, 1);
+conferir("sem sessão não importa login de outro programa",
+  Pulse.escolherFonte({ temSessao: false }), "sessao");
 
 if (erros) {
   console.error("\n" + erros + " de " + casos + " casos falharam.");

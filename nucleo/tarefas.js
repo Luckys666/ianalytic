@@ -6,8 +6,8 @@
    pessoa copiar. Quem usa o painel não abre terminal — e o painel que sabe
    explicar uma tarefa tem de saber executá-la.
 
-   Só que o `server.js` não executa nada, de propósito (ele grava o pedido e a
-   esteira roda à parte). Este módulo é o contrato entre os dois lados:
+   O `server.js` grava o pedido e inicia o vigia fixo. Só o vigia executa
+   os comandos desta lista. Este módulo é o contrato entre os dois lados:
 
        o painel  →  POST /api/tarefa {id}   →  server grava o PEDIDO
        o vigia   →  lê o pedido, executa, escreve o ESTADO
@@ -19,20 +19,10 @@
    usa o painel, mesmo escutando só em 127.0.0.1.
 
    O QUE NÃO ENTRA AQUI
-   Tarefa que só termina com alguém digitando no terminal. O `conectar-ml.js`
-   para num `readline` pedindo as chaves do app e o código da conta — pelo
-   vigia ele ficaria "rodando" para sempre, esperando um teclado que não
-   existe. O `--simples` desvia do readline enquanto o servidor de pareamento
-   estiver configurado, e quando não está ele imprime justamente o comando
-   manual: um botão que às vezes devolve a pessoa ao terminal gasta mais
-   confiança que a linha que sempre funciona. Para essas, a tela continua
-   dizendo o que fazer — e dizendo que aquilo termina no terminal, para não
-   parecer defeito.
-
-   Quem cobra isso é o `scripts/testar-tarefas.js`: ele lê o script de cada
-   tarefa desta tabela (e tudo que ele alcança por require ou por spawn) e
-   reprova se achar `readline` ou `process.stdin`. A trava se prova a cada
-   execução contra o próprio `conectar-ml.js`.
+   Tarefa que só termina com alguém digitando no terminal não entra no vigia:
+   ficaria rodando para sempre sem teclado. A trava testar-tarefas lê os scripts
+   alcançados por cada tarefa e reprova readline ou process.stdin. Uma fixture
+   interativa comprova que esse detector funciona.
 
    A BUSCA ENTROU EM 26/08/2026
    Ela mexe em estado GLOBAL da máquina — fila, pedido ativo, progresso — e por
@@ -59,7 +49,10 @@ var TAREFAS = {
   "refinar-visao": {
     titulo: "Conferir as fotos",
     comando: ["scripts/refinar-visao.js", "--todos"],
-    precisa: "usa a sua conta de IA e leva cerca de 30 a 40 segundos por produto",
+    precisa: "consome o uso pago da sua conta do Claude (assinatura ou créditos de API) — o tempo varia conforme a quantidade de produtos e fornecedores e a disponibilidade do Claude",
+    /* escreve resultados/ e re-monta o data.js: com uma busca rodando, o
+       vigia e a rota recusam, e o script toma a trava (ver conferir-ficha) */
+    usaAEsteira: true,
     /* o script remonta o data.js sozinho no fim; o painel recarrega e mostra */
     remontaOPainel: true
   },
@@ -104,10 +97,17 @@ var TAREFAS = {
      antigo reprovava 35 de 35 candidatos onde a ficha aprovou 4, nos mesmos
      candidatos. O botão que já existia ("Conferir as fotos") roda o ANTIGO;
      este roda o que a esteira usa hoje. */
+  /* 02/10/2026 (T28): "todos os produtos da busca" era mais do que o botão
+     prometia — sem ids, a conferência passava por todas as fichas em disco.
+     Agora, sem ids, ela confere os produtos do painel ainda sem veredito, a
+     MESMA conta do número do botão (nucleo/a-conferir.js). E ela usa o estado
+     único da esteira (escreve resultados/ e re-monta o data.js): o vigia e a
+     rota recusam o clique com uma busca rodando, e o script toma a trava. */
   "conferir-ficha": {
     titulo: "Conferir a identidade dos fornecedores",
     comando: ["scripts/conferir-ficha.js"],
-    precisa: "monta a ficha de cada produto e mede os candidatos contra ela — usa a sua conta de IA e leva alguns minutos por produto",
+    precisa: "monta a ficha de cada produto, mede os candidatos contra ela e lê o nome das opções de compra dos aprovados — consome o uso pago da sua conta do Claude (assinatura ou créditos de API) e pode levar alguns minutos por produto",
+    usaAEsteira: true,
     remontaOPainel: true
   },
 
@@ -123,6 +123,7 @@ var TAREFAS = {
      isso o `precisa` diz o que ela NÃO custa — o silêncio ali faria a pessoa
      supor o preço da busca. */
   "remontar": {
+    usaAEsteira: true,
     titulo: "Aplicar aos cards que já estão na tela",
     comando: ["scripts/montar-data.js"],
     precisa: "refaz o painel com o que já foi medido, em segundos — não busca nada na internet e não gasta crédito",
@@ -146,7 +147,7 @@ var TAREFAS = {
   "conectar-joompro": {
     titulo: "Entrar na JoomPro",
     comando: ["scripts/conectar-joompro.js", "--login"],
-    precisa: "abre uma janela do navegador na JoomPro e espera você entrar — a senha é digitada lá, e a janela fecha sozinha assim que a sessão é gravada"
+    precisa: "abre uma janela do navegador na JoomPro para você entrar com e-mail e senha; a janela fecha sozinha quando o login termina"
   },
   /* Sem --login: só relê os cookies do perfil que já logou. É o conserto de
      "a sessão tem mais de 7 dias" — não abre janela nenhuma, e por isso tem
@@ -161,7 +162,7 @@ var TAREFAS = {
   "conectar-joompulse": {
     titulo: "Entrar na Joom Pulse",
     comando: ["scripts/conectar-joompulse.js", "--login"],
-    precisa: "abre uma janela do navegador na Joom Pulse e espera você entrar — a senha é digitada lá, e a janela fecha sozinha assim que a sessão é gravada"
+    precisa: "abre uma janela do navegador na Joom Pulse para você entrar com e-mail e senha; a janela fecha sozinha quando o login termina"
   }
 };
 
@@ -221,6 +222,22 @@ function gravarEstado(estado) {
   garantirPasta();
   fs.writeFileSync(ESTADO, JSON.stringify(estado, null, 2) + "\n", "utf8");
   return estado;
+}
+
+/* Um aviso no log não prova a causa da interrupção. Conserva o resultado da
+   tarefa e remete o diagnóstico completo ao agente, sem comandos na tela. */
+function estadoParaPainel(estado) {
+  if (!estado) return estado;
+  var texto = (estado.linhas || []).join("\n");
+  var arquivo = texto.match(/Não foi possível ler ((?:config|dados\/base)\/[A-Za-z0-9_./-]+)/);
+  if (!arquivo) return estado;
+  var resultado = estado.situacao === "erro"
+    ? "A tarefa foi interrompida. Peça ao agente para conferir a causa no registro completo antes de repetir."
+    : estado.mensagem || "";
+  return Object.assign({}, estado, {
+    mensagem: resultado + " Há um aviso no registro: não foi possível ler " + arquivo[1].replace(/\.$/, "") + ". Peça ao agente para conferir o acesso ou corrigir o arquivo, preservando seus dados.",
+    linhas: []
+  });
 }
 
 /* Depois disto, "rodando" deixa de ser acreditado. A tarefa mais cara da lista
@@ -347,6 +364,7 @@ module.exports = {
   pedidoAtual: pedidoAtual,
   gravarEstado: gravarEstado,
   estadoAtual: estadoAtual,
+  estadoParaPainel: estadoParaPainel,
   ARQUIVO_PONTO: ARQUIVO_PONTO,
   BATIMENTO_MS: BATIMENTO_MS,
   SEM_BATIMENTO_MS: SEM_BATIMENTO_MS,

@@ -8,12 +8,18 @@
    POR QUE ISTO É UM SCRIPT E NÃO UMA ETAPA DA ESTEIRA
 
    A pesquisa de palavra sai de uma conversa com o MCP da JoomPulse, e essa
-   curadoria é do agente com o usuário olhando — a mesma razão pela qual o
-   CLAUDE.md diz que o resultado do MCP não se automatiza. Numa busca por
-   "pulseira" entram pulseiras de smartwatch. O que dá para automatizar é o
-   registro: o agente mede, decide, e este script grava sempre com os mesmos
-   campos, para que a rodada de hoje possa ser comparada com a de daqui a três
-   meses.
+   curadoria é do agente com o usuário olhando: numa pesquisa por "pulseira"
+   entram pulseiras de smartwatch, e decidir quais palavras valem é julgamento.
+   O que dá para automatizar é o registro: o agente mede, decide, e este script
+   grava sempre com os mesmos campos, para que a rodada de hoje possa ser
+   comparada com a de daqui a três meses.
+
+   (Este comentário dizia que era "a mesma razão pela qual o CLAUDE.md diz que
+   o resultado do MCP não se automatiza". A frase saiu do CLAUDE.md, e a
+   afirmação deixou de valer para a BUSCA em 11/08/2026: desde então o retorno
+   do cubo vai ao disco por script — buscar.js e montar-meli-do-mcp.js —, sem
+   modelo no caminho. O que continua de pé lá é outra coisa: filtro automático
+   de RELEVÂNCIA recontamina a busca.)
 
    O QUE ELE NÃO SABE
 
@@ -42,6 +48,7 @@ function num(v) {
 /* ------------------------------------------------------------- listar */
 
 if (arg === "--listar") {
+  try {
   var termo = process.argv[3];
 
   if (termo) {
@@ -88,6 +95,10 @@ if (arg === "--listar") {
     r.palavrasDistintas + " palavra(s) distinta(s) · " +
     r.pesquisas + " rodada(s) · em " + r.onde);
   process.exit(0);
+  } catch (e) {
+    console.error("Não foi possível ler a pesquisa inteira: " + e.message);
+    process.exit(1);
+  }
 }
 
 /* -------------------------------------------------------------- gravar */
@@ -125,7 +136,7 @@ if (semDados.length) {
 
 var salvo = banco.salvarPesquisa(pesquisa);
 
-console.log("gravado em " + banco.resumo().onde + ":");
+console.log("gravado em " + path.dirname(banco.ARQ_PESQUISAS) + ":");
 console.log("  nicho      " + salvo.nicho);
 console.log("  categoria  " + salvo.categoriaNome + " (" + salvo.categoriaId + ")");
 console.log("  fonte      " + salvo.fonte);

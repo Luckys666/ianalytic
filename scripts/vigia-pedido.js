@@ -1,21 +1,28 @@
 /* ============================================================
-   vigia-pedido.js — BLOQUEIA até um NOVO pedido chegar do painel.
+   vigia-pedido.js — BLOQUEIA até um NOVO pedido chegar do painel, e avisa.
 
-   O painel grava o pedido em pedidos/ULTIMO.json ao clicar "Procurar
-   produto". O agente (Claude) não observa disco sozinho — sem este
-   vigia, o pedido fica parado. Rode em BACKGROUND: quando ULTIMO.json
-   mudar (novo id), este processo imprime os dados e SAI, e o harness
-   re-notifica o agente, que então roda a busca.
+   O QUE ELE FOI, E O QUE NÃO É MAIS
+   Nasceu quando um agente fazia a busca: o painel gravava o pedido e parava,
+   e este processo, em background, imprimia o pedido novo e saía para o
+   harness re-notificar o agente. Não é mais assim. Desde 27/08/2026 o clique
+   em "Procurar produto" grava o pedido E pede a tarefa da lista fechada
+   (nucleo/tarefas.js); quem a executa é o scripts/vigia.js, que sobe junto
+   com o painel, e a busca é o `node scripts/buscar.js` (ou o
+   `scripts/modo-foto.js`, sem termo), sem modelo no caminho. Nenhum script,
+   rota ou atalho sobe este arquivo (conferido em 01/10/2026).
 
-       node scripts/vigia-pedido.js      (rode em background)
+   O que ele ainda faz, igual: observa dados/pedidos/ULTIMO.json, imprime a
+   linha NOVO_PEDIDO quando o id muda, e sai. Não dispara nada.
+
+       node scripts/vigia-pedido.js
 
    Timeout de segurança: VIGIA_TIMEOUT_MIN (default 30) — sai sozinho
-   se nada chegar, pra não ficar preso pra sempre. Relance depois.
+   se nada chegar, pra não ficar preso pra sempre.
    ============================================================ */
 var fs = require("fs");
 var path = require("path");
 
-var ARQ = path.join(__dirname, "..", "dados", "pedidos", "ULTIMO.json");
+var ARQ = path.join(require("../nucleo/pedido.js").PASTA, "ULTIMO.json");
 function ler() {
   try { return JSON.parse(fs.readFileSync(ARQ, "utf8").replace(/^﻿/, "")); }
   catch (e) { return null; }

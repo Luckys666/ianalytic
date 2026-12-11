@@ -1,0 +1,137 @@
+{
+ "_nota": "Resposta SINTÉTICA no formato de POST /main-api/products/<id>: mesmas chaves, tipos e aninhamento medidos na JoomPro em 01/10/2026, com ids, nomes, preços e imagens inventados. É o molde do data.demo.js — estrutura real, dado inventado —, porque arquivo versionado é arquivo distribuído (LICENSE, condição 2).",
+ "payload": {
+  "id": "5e7000000000000000000002",
+  "name": "Conjunto de acessórios de teste para micro retífica",
+  "engName": "Test accessory set for rotary tool",
+  "description": "Produto de teste da trava testar-variantes.",
+  "mainImage": {
+   "id": "https://example.com/img/:conjunto-teste",
+   "images": [
+    {
+     "width": 100,
+     "height": 100,
+     "url": "https://example.com/img/conjunto-teste_100_100.webp"
+    },
+    {
+     "width": 400,
+     "height": 400,
+     "url": "https://example.com/img/conjunto-teste_400_400.webp"
+    }
+   ],
+   "extraImages": {
+    "jpeg": [
+     {
+      "width": 400,
+      "height": 400,
+      "url": "https://example.com/img/conjunto-teste_400_400.jpeg"
+     }
+    ]
+   }
+  },
+  "defaultVariantId": "5e70000000000000000000b1",
+  "pricingCurrency": "RUB",
+  "inStock": true,
+  "attributes": [
+   {
+    "key": "Marca",
+    "value": "Marca de teste"
+   }
+  ],
+  "variants": [
+   {
+    "id": "5e70000000000000000000b1",
+    "productId": "5e7000000000000000000002",
+    "mainImage": {
+     "id": "https://example.com/img/:conjunto-teste-1",
+     "images": [
+      {
+       "width": 100,
+       "height": 100,
+       "url": "https://example.com/img/conjunto-teste-1_100_100.webp"
+      },
+      {
+       "width": 800,
+       "height": 800,
+       "url": "https://example.com/img/conjunto-teste-1_original.webp"
+      }
+     ]
+    },
+    "mainAttribute": {
+     "id": "9001",
+     "key": "Especificações",
+     "value": "Conjunto de teste 9pcs set"
+    },
+    "pricing": [
+     33.6
+    ],
+    "samplePrice": {
+     "amount": 33.6,
+     "ccy": "RUB"
+    }
+   },
+   {
+    "id": "5e70000000000000000000b2",
+    "productId": "5e7000000000000000000002",
+    "mainImage": {
+     "id": "https://example.com/img/:conjunto-teste-2",
+     "images": [
+      {
+       "width": 100,
+       "height": 100,
+       "url": "https://example.com/img/conjunto-teste-2_100_100.webp"
+      },
+      {
+       "width": 800,
+       "height": 800,
+       "url": "https://example.com/img/conjunto-teste-2_original.webp"
+      }
+     ]
+    },
+    "mainAttribute": {
+     "id": "9002",
+     "key": "Especificações",
+     "value": "4pcs agulhas de teste [saco plástico] 24g"
+    },
+    "pricing": [
+     22
+    ],
+    "samplePrice": {
+     "amount": 22,
+     "ccy": "RUB"
+    }
+   },
+   {
+    "id": "5e70000000000000000000b3",
+    "productId": "5e7000000000000000000002",
+    "mainImage": {
+     "id": "https://example.com/img/:conjunto-teste-3",
+     "images": [
+      {
+       "width": 100,
+       "height": 100,
+       "url": "https://example.com/img/conjunto-teste-3_100_100.webp"
+      },
+      {
+       "width": 800,
+       "height": 800,
+       "url": "https://example.com/img/conjunto-teste-3_original.webp"
+      }
+     ]
+    },
+    "mainAttribute": {
+     "id": "9003",
+     "key": "Especificações",
+     "value": "11pcs (3 pcs 22mm + 8 pcs 25mm) [saco] 42g"
+    },
+    "pricing": [
+     47.2
+    ],
+    "samplePrice": {
+     "amount": 47.2,
+     "ccy": "RUB"
+    }
+   }
+  ]
+ }
+}

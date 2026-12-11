@@ -53,7 +53,21 @@ var DE_RUNTIME = [
      primeira vez que o cliente salva pela aba Regras. O que vai no pacote e
      que o código lê como padrão é o config/regras.padrao.json. Mesmo caso do
      data.js logo acima — citar o arquivo de quem opera continua certo. */
-  /^config[\/\\]regras\.json$/
+  /^config[\/\\]regras\.json$/,
+  /* Os irmãos, desde 01/10/2026: nascem do custos.padrao.json e do
+     pesos.padrao.json quando o painel sobe (nucleo/custos.js), e é neles que
+     a Memória de custos e o seletor de peso do card gravam. */
+  /^config[\/\\]custos\.json$/,
+  /^config[\/\\]pesos\.json$/,
+  /* E o último irmão: os limiares do Pulse Index nascem do
+     pre-analise.padrao.json quando o painel sobe ou a pré-análise roda. */
+  /^config[\/\\]pre-analise\.json$/,
+  /* A tabela local nasce da referencia oficial .padrao quando a busca roda. */
+  /^config[\/\\]comissoes-ml\.json$/,
+  /* O manifesto das skills (01/10/2026): o instalar.js o grava na máquina de
+     quem instala, junto da cópia das skills. O .claude/ inteiro é
+     export-ignore, mas este arquivo nunca esteve nele — nasce lá. */
+  /^\.claude[\/\\]skills-do-pacote\.json$/
 ];
 
 /* Quem cita documento da oficina tem de dizer que ele não vai junto. A frase

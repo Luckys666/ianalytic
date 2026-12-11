@@ -1,6 +1,6 @@
 # Estrutura do projeto — o mapa antes de mexer
 
-> Referência do [CLAUDE.md](../../CLAUDE.md). **Leia antes de adicionar,
+> Referência do [AGENTS.md](../../AGENTS.md). **Leia antes de adicionar,
 > trocar ou remover qualquer passo.** Este arquivo existe porque em 11/08/2026
 > um passo foi trocado por outro que parecia equivalente e não era: o
 > `avaliacoes.js` entrou no fluxo no lugar do `avaliacoes-pulse.js` e as
@@ -11,12 +11,12 @@
 ```
 node scripts/buscar.js "<termo>"
         │
-        ├── consulta o cubo do ML (mercado-joompulse.js → MCP JoomPulse)
+        ├── consulta o cubo do ML (mercado-joompulse.js → sessão criada pelo IAnalytic)
         ├── montar-meli-do-mcp.js  → dados/fila/meli-bruto.json, meli.json,
         │                            referencias.json, jobs.json
         ├── comissao-ml.js         → dados/fila/comissoes.json     (JoomPulse + API ML)
         ├── avaliacoes-pulse.js    → dados/fila/avaliacoes.json    (JoomPulse)
-        ├── visitas.js             → dados/fila/visitas.json       (API oficial do ML)
+        ├── visitas.js             → dados/fila/visitas.json       (indisponível; não converter em zero)
         │
         └── esteira.js
               ├── coleta.js        → resultados/<MLB>.json   (JoomPro, por imagem)
@@ -37,7 +37,7 @@ node scripts/buscar.js "<termo>"
 | `dados/fila/jobs.json` | `montar-meli-do-mcp.js` | coleta |
 | `dados/fila/comissoes.json` | **`comissao-ml.js`** | montar-data → `venda.comissaoPct` |
 | `dados/fila/avaliacoes.json` | **`avaliacoes-pulse.js`** | montar-data → `venda.avaliacoes` / `nota` |
-| `dados/fila/visitas.json` | **`visitas.js`** | montar-data → `venda.visitas30d` + corte por demanda |
+| `dados/fila/visitas.json` | **`visitas.js`** | montar-data → estado indisponível; histórico conserva a medição antiga |
 | `resultados/<MLB>.json` | `coleta.js` | calcular, conferir-*, /api/conferencia |
 | `calculado/<MLB>.json` | `calcular.js` | escolhas, montar-data |
 | `data.js` | `montar-data.js` | o navegador |
@@ -51,11 +51,11 @@ significa que uma falha neles é SILENCIOSA. Confira o conteúdo, não o exit co
 
 Este é o ponto que mais confunde, e o que causou o incidente de 11/08.
 
-| | API oficial do ML | Cubo da JoomPulse |
+| | Fontes oficiais do ML | Cubo da JoomPulse |
 |---|---|---|
-| visitas | ✅ **funciona** (`visitas.js`) | — |
-| comissão real | ✅ funciona (`comissao-ml.js`, com categoria vinda do cubo) | — |
-| **avaliações** | ❌ **403 desde 08/08/2026** | ✅ **use `avaliacoes-pulse.js`** |
+| visitas | o Mercado Livre não informa mais | — |
+| comissão por tabela | tabela oficial por categoria e tipo, sem login (`comissao-ml.js`); padrão com aviso se faltar categoria | categoria e tipo do anúncio |
+| **avaliações** | o Mercado Livre não informa mais | Joom Pulse, quando disponível, com fonte identificada |
 | título, ficha, descrição | ❌ 403 para item de terceiro | ✅ |
 
 O 403 das avaliações é restrição de aplicação não certificada, não credencial
@@ -106,6 +106,8 @@ numa função com flags seria pior que a repetição.
 ## Onde a IA entra
 
 Um lugar só: **`conferir-ficha.js` / `conferir-candidatos.js`** — "esta foto é
-o mesmo produto daquela?". Todo o resto do caminho é script. O que puder ser
+o mesmo produto daquela?" e, para os fornecedores que a foto aprovou, "qual
+opção de compra dele é o produto?" (só texto, desde 11/11/2026). Todo o resto
+do caminho é script. O que puder ser
 decidido por título (material, tipo, tema, faixa de preço, lote mínimo) deve
 morrer antes dele, nas peneiras do `coleta.js`.

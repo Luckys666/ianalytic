@@ -12,7 +12,7 @@
      GET /scripts/sessao.json::$DATA  → 200, e a sessão inteira no corpo
      GET /%                           → o processo MORRIA (URIError)
 
-   O primeiro é o vazamento que o CLAUDE.md trata como inaceitável; o segundo
+   O primeiro é o vazamento que o AGENTS.md trata como inaceitável; o segundo
    derruba o painel de qualquer usuário com três caracteres. Os dois passaram
    despercebidos porque ninguém pede essas URLs sem querer.
 
@@ -22,15 +22,20 @@
    lugar onde a resposta conta.
    ============================================================ */
 
-var path = require("path");
-var childProcess = require("child_process");
+var ServidorDeTeste = require("./servidor-de-teste.js");
 
-var RAIZ = path.join(__dirname, "..");
+/* A PORTA FIXA PASSAVA VERDE MEDINDO O SERVIDOR DE OUTRO.
+   Até 01/10/2026 esta linha era `|| 8899`, e o comentário dizia que, com algo
+   já na porta, "é melhor falhar dizendo isso do que testar contra o servidor
+   de outra pessoa". Ela não falhava: o filho morria com EADDRINUSE e as
+   perguntas ruins iam para quem estava lá. Medido com um server.js estranho na
+   8899 e o desta pasta QUEBRADO em disco (500 em tudo): verde, 14 de 14 — o
+   estranho atendeu todas as requisições, o nosso nem chegou a ouvir.
 
-/* Porta alta e específica: se algo já estiver nela, é melhor falhar dizendo
-   isso do que testar contra o servidor de outra pessoa. */
-var PORTA = Number(process.env.PORTA_TESTE) || 8899;
-var BASE = "http://127.0.0.1:" + PORTA;
+   Agora o servidor de teste sobe com PORTA=0, diz a porta que o sistema deu,
+   e só é medido depois de provar que quem responde é o processo que esta
+   trava subiu (ver servidor-de-teste.js). PORTA_TESTE ainda fixa a porta. */
+var PORTA = 0;
 
 var falhas = [];
 
@@ -68,35 +73,19 @@ function pedirCru(caminhoCru) {
   });
 }
 
-function esperarNoAr(tentativas) {
-  return pedirCru("/").then(function (r) {
-    if (r.status) return true;
-    if (tentativas <= 0) return false;
-    return new Promise(function (r2) { setTimeout(r2, 300); }).then(function () {
-      return esperarNoAr(tentativas - 1);
-    });
-  });
-}
-
-var servidor = childProcess.spawn(process.execPath, [path.join(RAIZ, "server.js")], {
-  cwd: RAIZ,
-  env: Object.assign({}, process.env, { PORTA: String(PORTA) }),
-  stdio: ["ignore", "pipe", "pipe"]
-});
-
-var saidaDoServidor = "";
-servidor.stdout.on("data", function (d) { saidaDoServidor += d.toString(); });
-servidor.stderr.on("data", function (d) { saidaDoServidor += d.toString(); });
-
 console.log("trava do servidor — o que o painel NUNCA pode servir\n");
 
-esperarNoAr(20).then(async function (subiu) {
-  if (!subiu) {
-    console.error("o servidor de teste não subiu na porta " + PORTA + ".");
-    console.error(saidaDoServidor.slice(0, 500));
-    servidor.kill();
-    process.exit(1);
-  }
+var servidor = null;
+
+ServidorDeTeste.subir({ portaFixa: Number(process.env.PORTA_TESTE) || 0 }).catch(function (e) {
+  console.error("o servidor de teste não subiu: " + e.message + ".");
+  console.error(String(e.saida || "").slice(0, 500));
+  process.exit(1);
+}).then(async function (s) {
+  servidor = s;
+  PORTA = s.porta;
+  console.log("  (servidor de teste: pid " + s.pid + " na porta " + PORTA +
+    ", e quem responde ali é ele — conferido pelo X-IAnalytic-Pid)\n");
 
   /* ---- 1. credencial não vira resposta, escreva-se o nome como for ---- */
 
@@ -144,7 +133,12 @@ esperarNoAr(20).then(async function (subiu) {
   conferir("o painel ainda é servido", painel.status === 200 && painel.tamanho > 0,
     "respondeu " + painel.status);
 
-  servidor.kill();
+  /* e quem respondeu até aqui continuou sendo o MEU servidor: se ele morreu no
+     meio e outro processo pegou a porta, as respostas acima não valem */
+  conferir("o servidor medido do começo ao fim foi o que esta trava subiu",
+    await servidor.aindaEhOMeu(), "outro processo responde na porta " + PORTA);
+
+  servidor.encerrar();
 
   console.log("");
   if (falhas.length) {
@@ -158,6 +152,6 @@ esperarNoAr(20).then(async function (subiu) {
   console.log("ok — credencial não vira resposta, URL ruim não derruba, e não se sai do projeto.");
 }).catch(function (e) {
   console.error("erro na trava: " + (e && e.message));
-  servidor.kill();
+  if (servidor) servidor.encerrar();
   process.exit(1);
 });

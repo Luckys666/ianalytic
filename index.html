@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IAnalytic — quanto custa importar o que já vende</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23523cff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -35,18 +36,39 @@
   <div class="semcontato" id="semcontato" role="alert" hidden></div>
 
   <header class="topo">
+    <!-- TOPO COMPACTO QUANDO AS DUAS CONTAS ESTÃO CONECTADAS (12/11/2026).
+         A apresentação e a caixa "Roda com a sua conta Joom" ocupavam a
+         primeira dobra inteira em TODAS as abas, inclusive para quem já tinha
+         conectado tudo: a busca começava ~750 px abaixo em 1366 e depois de
+         uma tela e meia no celular. Agora moram em "Como funciona e o que
+         custa". O app.js (pintarConexoes) fecha a dobra quando as duas
+         conexões respondem ligadas e deixa aberta em qualquer outro caso —
+         conta caída, busca por foto fora, leitura que falhou ou que ainda não
+         respondeu. O
+         aviso de que a conferência usa o plano pago do Claude NÃO some junto:
+         ele tem uma cópia ao lado do botão "Procurar produto" (#form-custo). -->
     <div class="topo__say">
       <!-- A marca era uma nuvem de pontos 3D amostrada de uma imagem que nunca
            foi versionada. Agora é texto: o "IA" na cor da marca porque é a
            leitura do nome, e o ponto guarda a batida do índice. -->
       <p class="marca"><span class="marca__nome"><span class="marca__ia">IA</span>nalytic</span></p>
       <h1 class="hero__title">Descubra o que vale a pena importar</h1>
+      <p class="topo__estado" id="topo-estado" hidden></p>
+    </div>
+
+    <details class="sobre" id="sobre" open>
+      <summary class="sobre__resumo">Como funciona e o que custa</summary>
+      <div class="sobre__corpo">
+      <!-- "Margem de contribuição" era uma das três expressões que ninguém
+           explicava no primeiro minuto (testadores, 27/08/2026). A explicação
+           mora aqui porque é a primeira vez que a pessoa lê o termo — e é o
+           mesmo número que o card mostra logo abaixo. -->
       <p class="hero__lead">
         A partir de uma foto ou do nome do produto, cruzamos os preços e a demanda
         reais no Mercado Livre com o custo de importação na JoomPro e mostramos a
-        margem de contribuição de cada oportunidade.
+        margem de contribuição de cada oportunidade: o que sobra da venda depois
+        de pagar o produto, a comissão, o frete e o imposto.
       </p>
-    </div>
 
     <aside class="assine" aria-labelledby="assine-h">
       <h2 id="assine-h" class="assine__titulo">Roda com a sua conta Joom</h2>
@@ -62,26 +84,45 @@
            confiança inteira, porque quem descobre sozinho supõe que estavam
            escondendo.
 
-           Dizer aqui, na mesma caixa, custa uma linha. -->
+           Dizer aqui, na mesma caixa, custa uma linha.
+
+           02/09/2026 — a caixa continuou certa e o CONTEÚDO envelheceu, que é
+           a outra forma de mentir devagar. Ela dizia "vem desligado" e "a
+           demanda chega pelo MCP": as duas viraram falsas em 27/08, quando a
+           conferência passou a vir ligada e a busca passou a usar a sessão do
+           navegador (o MCP virou reserva). Eram a quarta e a quinta cópia da
+           mesma frase morta — as outras três estavam no CLAUDE.md, no
+           LEIA-ME.md e na descrição do próprio regras.padrao.json. Quando um
+           fato aparece em cinco lugares, mudá-lo em um é criar quatro erros. -->
+      <!-- "Sessão" sem dizer o que é foi a segunda das três palavras que os
+           testadores de 27/08/2026 não entenderam. É o login que o botão
+           "Entrar na JoomPro" (e o da Joom Pulse) abre e grava. -->
       <p class="assine__lead">
-        Gratuito. A demanda chega pelo MCP da Joom Pulse e o custo, da sua
-        sessão na JoomPro — sem as duas, a busca não tem de onde tirar número.
-        Criar a conta por aqui é o que mantém o projeto de pé, sem custo a mais
-        para você.
+        Gratuito. A demanda vem da sua sessão na Joom Pulse e o custo, da sua
+        sessão na JoomPro — o login que você faz uma vez, numa janela que o
+        painel abre, e que fica gravado nesta máquina. Sem as duas, a busca não
+        tem de onde tirar número. Criar a conta por aqui é o que mantém o
+        projeto de pé, sem custo a mais para você.
       </p>
       <p class="assine__lead assine__lead--custo">
-        O que <strong>não</strong> é grátis: conferir se o fornecedor é mesmo o
-        produto do anúncio roda no seu plano de IA e leva alguns minutos por
-        produto. Vem desligado, e a aba <em>Regras da busca</em> avisa o preço
-        antes de você ligar.
+        <strong>A conferência não é grátis:</strong> consome o uso pago da conta do Claude
+        (assinatura ou créditos de API) e pode levar alguns minutos por
+        produto. Precisa do Claude Code instalado e com sua conta conectada neste computador.
+        <strong>Vem ligado no padrão</strong> para novas buscas; <span id="assine-custo-desligar">você pode desligar na aba
+        <em>Regras da busca</em>.</span> Sem ele, os produtos ficam não conferidos.
+        <a href="https://code.claude.com/docs/pt/setup" target="_blank" rel="noopener">Como instalar e conectar o Claude Code</a>.
+        Essa etapa é feita fora do painel porque pede a sua entrada na conta.
       </p>
       <a class="btn btn--go assine__cta" href="/ir/assinatura" target="_blank" rel="noopener">
         <span class="btn__dot" aria-hidden="true"></span>
         Criar minha conta Joom Pulse
       </a>
     </aside>
+      </div>
+    </details>
   </header>
 
+  <p id="visao-disponibilidade" class="prevoo prevoo--alerta" role="status" hidden></p>
   <p class="semparceria" id="semparceria" hidden role="status"></p>
 
   <!-- ─────────────  NAVEGAÇÃO  ─────────────
@@ -101,7 +142,7 @@
 
   <!-- ─────────────  COMPOSITOR DA BUSCA  ───────────── -->
   <section class="composer" data-aba="buscar" aria-labelledby="composer-h">
-    <h2 id="composer-h" class="section__title">Como você quer procurar</h2>
+    <h2 id="composer-h" class="section__title">Procurar produto</h2>
 
     <!-- Aviso de pré-voo: a busca depende de três conexões, e as três podiam
          estar caídas sem que nada aparecesse AQUI — o estado delas vivia numa
@@ -121,7 +162,7 @@
       <!-- ── área de arquivos ── -->
       <div class="field">
         <div class="field__labelrow">
-          <label class="field__label" for="file-input">Foto do Produto</label>
+          <label class="field__label" for="file-input">Foto do produto</label>
           <button type="button" class="linkbtn" id="clear-files" hidden>Remover todas</button>
         </div>
 
@@ -141,6 +182,9 @@
         </div>
 
         <ul class="shots" id="shots" aria-live="polite"></ul>
+        <!-- com palavra-chave E foto, a busca é pela palavra e a foto fica de
+             fora — dito aqui, antes do envio (app.js, avisarFotoIgnorada) -->
+        <p class="form__aviso" id="foto-ignorada" aria-live="polite" hidden></p>
       </div>
 
       <div class="form__foot">
@@ -149,12 +193,31 @@
           Procurar produto
         </button>
         <button type="button" class="btn btn--ghost" id="reset">Limpar tudo</button>
+        <!-- O custo da conferência, ao lado do botão que o dispara. Com o topo
+             recolhido, a caixa "A conferência não é grátis" sai da tela; uma
+             testadora já parou de clicar por descobrir esse custo três abas
+             adiante. A linha nasce à vista; o app.js só a esconde quando a
+             regra "Conferência por foto" chega desligada (preencherRegras). -->
+        <p class="form__custo" id="form-custo">Com a conferência por foto ligada, a busca consome o uso pago da sua conta do Claude e pode levar alguns minutos por produto. Dá para desligar na aba <em>Regras da busca</em>.</p>
         <p class="form__msg" id="form-msg" role="status" aria-live="polite"></p>
       </div>
       <!-- caminho de volta depois do "Limpar tudo": a busca sai da tela mas
            continua inteira na base, e sem isto não há como saber disso -->
       <p class="form__voltar" id="busca-dispensada" hidden></p>
     </form>
+    <p id="busca-resultado-aviso" class="prevoo prevoo--alerta" role="status" hidden></p>
+    <!-- LUC-411: sem os dados da busca a tela ficava vazia, como se não houvesse
+         busca. O app.js mostra esta linha quando o data.js não carregou ou veio
+         cortado. Com a página de pé, o programa está de pé: reiniciá-lo não
+         conserta um data.js cortado no disco; remontar (botão, regra 8) ou refazer, sim. -->
+    <div id="dados-falha" class="prevoo prevoo--alerta" role="alert" hidden>
+      <p class="prevoo__lead">Não foi possível carregar os resultados da aba Buscar. Recarregue a página. Se o aviso continuar, monte os resultados de novo com o que já foi medido: leva segundos, não busca nada na internet e não gasta crédito.</p>
+      <div class="prevoo__acoes">
+        <button type="button" class="btn btn--ghost" id="dados-falha-remontar">Montar os resultados de novo</button>
+        <span class="tarefa__estado" id="dados-falha-remontar-estado" role="status" aria-live="polite"></span>
+      </div>
+      <p class="prevoo__lead">Se ainda assim não aparecerem, faça uma nova busca: ela leva alguns minutos e, com a conferência por foto ligada, usa o uso pago da sua conta do Claude.</p>
+    </div>
   </section>
 
   <!-- ─────────────  ANDAMENTO  ───────────── -->
@@ -189,6 +252,13 @@
          ficava em 9% para sempre, calado — o pior estado possível: o painel
          parecia estar trabalhando. -->
     <p class="andamento__alerta" id="andamento-alerta" hidden role="status"></p>
+
+    <!-- BUSCA TERMINADA, CENA RECOLHIDA (12/11/2026). Durante a busca os
+         escritórios ficam abertos, como sempre. Depois de pronta, a cena era
+         380 px entre o formulário e o resultado; fica a linha com a barra em
+         100% e este botão, que a reabre. O app.js mostra o botão quando a
+         busca termina (pintarAndamento) e o styles.css esconde a cena. -->
+    <button type="button" class="linkbtn andamento__etapas" id="andamento-etapas" aria-expanded="false" aria-controls="pixel-cena" hidden>Ver as etapas da busca</button>
 
     <!-- escritórios pixel (JoomPulse + JoomPro) trabalhando em tempo real -->
     <div class="pixel-cena" id="pixel-cena" aria-label="Escritórios JoomPulse e JoomPro trabalhando"></div>
@@ -234,8 +304,6 @@
         <p class="avancado__nota">Sobre o <strong>preço de venda</strong> — é a base de todos os percentuais desta aba. Varia com o seu regime tributário; o padrão é ponto de partida, não recomendação.</p>
       </div>
 
-      <button type="submit" class="btn btn--ghost" id="custos-salvar">Salvar e recalcular</button>
-      <p class="form__msg" id="custos-msg" role="status" aria-live="polite"></p>
 
       <!-- Fechado por padrão de propósito: imposto é o que muda de pessoa para
            pessoa; o resto quase nunca muda, e deixar tudo aberto faria a
@@ -251,7 +319,7 @@
                      min="0" max="40" step="0.5" inputmode="decimal">
               <span class="custos__suf">%</span>
             </div>
-            <p class="avancado__nota">Sobre o preço de venda. Clássico fica perto de 11%, Premium de 16,5%. Confira no seu anúncio.</p>
+            <p class="avancado__nota">Comissão padrão sobre o preço de venda, usada quando a comissão da tabela do ML não pôde ser usada para o anúncio. Confira a tarifa do seu anúncio.</p>
             <!-- quanto este campo REALMENTE decide na busca que está na tela:
                  desde que a comissão passou a ser medida por anúncio, ele é
                  fallback para quem não teve medição — e a tela não dizia isso -->
@@ -321,6 +389,13 @@
                fica a frase. -->
         <p class="avancado__nota avancado__nota--rodape">Custo operacional e verba de anúncio (TACoS) entram como <strong>zero</strong>: a margem que o painel mostra é de contribuição, e contribuição não desconta custo fixo nem anúncio.</p>
       </details>
+
+      <!-- no pé do formulário: antes flutuava à direita do texto de ajuda do
+           primeiro campo, no meio da tela -->
+      <div class="form__pe">
+        <button type="submit" class="btn btn--ghost" id="custos-salvar" disabled>Salvar e recalcular</button>
+        <p class="form__msg" id="custos-msg" role="status" aria-live="polite"></p>
+      </div>
     </form>
   </section>
 
@@ -341,7 +416,7 @@
     <div class="hist__filtros">
       <label class="hist__busca">
         <span class="field__label">Filtrar</span>
-        <input class="field__input" id="pesq-filtro" type="search" placeholder="grumet, berloque, folheado…" autocomplete="off">
+        <input class="field__input" id="pesq-filtro" type="search" placeholder="Filtrar pesquisas já salvas" autocomplete="off">
       </label>
       <div class="hist__chips" id="pesq-chips" role="group" aria-label="Filtrar por veredito">
         <button class="hist__chip is-ativa" data-veredito="">todos</button>
@@ -358,7 +433,7 @@
   <section class="historico" data-aba="historico" aria-labelledby="hist-h">
     <div class="results__head">
       <h2 id="hist-h" class="section__title">Histórico</h2>
-      <p class="results__meta" id="hist-meta"></p>
+      <p class="results__meta" id="hist-meta" role="status">Carregando histórico…</p>
     </div>
 
     <div class="hist__abas" role="tablist" aria-label="O que mostrar do histórico">
@@ -401,17 +476,18 @@
         </div>
 
         <div class="custos__field">
-          <label class="field__label" for="regra-visitas">Demanda mínima</label>
+          <p class="field__label">Corte por visitas</p>
+          <p class="avancado__nota">O Mercado Livre não informa mais visitas e avaliações. Sem medição, nenhum produto é cortado por visitas. Medições completas já registradas ainda usam o mínimo salvo; esse ajuste não está disponível nesta tela. A margem não comprova demanda.</p>
+          <p class="avancado__nota avancado__nota--previa" id="regra-visitas-previa" role="status"></p>
+        </div>
+        <div class="custos__field" hidden>
+          <label class="field__label" for="regra-visitas">Corte antigo por visitas</label>
           <div class="custos__inputwrap">
             <input class="field__input custos__input num" id="regra-visitas" type="number"
-                   min="0" max="10000" step="1" inputmode="decimal">
+                   min="0" max="10000" step="1" inputmode="decimal" disabled>
             <span class="custos__suf">visitas/dia</span>
           </div>
-          <p class="avancado__nota">Medida na API oficial do ML. Só é aplicada quando alguma visita foi medida: sem conta conectada, o corte não roda e o painel avisa.</p>
-          <!-- prévia calculada no cliente sobre a busca que está na tela: diz
-               quantos produtos entrariam com o número digitado, antes de gastar
-               uma esteira inteira para descobrir -->
-          <p class="avancado__nota avancado__nota--previa" id="regra-visitas-previa"></p>
+          <p class="avancado__nota">Guardado apenas para buscas antigas com medição.</p>
         </div>
 
         <div class="custos__field">
@@ -426,8 +502,11 @@
                  aviso no topo dos cards dizia "O fornecedor em destaque foi
                  escolhido pelo preço". Dois testadores diferentes acharam o par
                  no mesmo dia, e os dois estavam certos: a escolha por identidade
-                 só acontece quando ALGUÉM CONFERIU, e a conferência é
-                 justamente o que vem desligado por padrão (custa IA e minutos).
+                 só acontece quando ALGUÉM CONFERIU, e naquele dia a conferência
+                 era justamente o que vinha desligado por padrão (custa IA e
+                 minutos). Desde 27/08/2026 ela vem ligada — o que não fecha o
+                 caso, porque a regra é da máquina de quem usa e pode estar
+                 desligada ali.
 
                  Sem conferência, o destaque é o mais barato — e o mais barato
                  costuma ser outro produto. Dizer "nunca por preço" numa
@@ -442,41 +521,46 @@
             <input id="regra-visao" type="checkbox">
             <span class="custos__suf">só o mesmo produto</span>
           </div>
-          <p class="avancado__nota">Só entra fornecedor que o refino de visão confirmou. Exige ter rodado com o refino ligado — sem isso ninguém foi julgado e o painel fica vazio.</p>
+          <p class="avancado__nota">O produto só aparece se o fornecedor em destaque foi aprovado pela comparação de fotos ou pela ficha. Fornecedores ainda não conferidos podem aparecer abaixo dele. Sem essa aprovação, o produto fica de fora.</p>
         </div>
 
         <div class="custos__field">
-          <label class="field__label" for="regra-visao-ligada">Refino de visão</label>
+          <label class="field__label" for="regra-visao-ligada">Conferência por foto (Refino de visão)</label>
           <div class="custos__inputwrap">
             <input id="regra-visao-ligada" type="checkbox">
             <span class="custos__suf">comparar as fotos</span>
           </div>
-          <p class="avancado__nota">Compara a foto do anúncio com a de cada candidato e confirma se é o <strong>mesmo modelo</strong>, não só a mesma categoria. Custa ~3,5 min por busca e consome tokens da sua conta.</p>
+          <p class="avancado__nota" id="regra-visao-ligada-variavel" hidden></p>
+          <p class="avancado__nota">Compara a foto do anúncio (ou a que você enviou, na busca por foto) com a de cada candidato e confirma se é o <strong>mesmo modelo</strong>, não só a mesma categoria. Nos aprovados, lê também o nome das opções de compra. Fornecedor sem nenhuma opção confirmada como o produto sai da conta, e o produto que ficar sem fornecedor vai para a contagem dos que ficaram de fora; quando a leitura não responde, o card avisa que a opção está a confirmar. O tempo varia conforme a quantidade de produtos e fornecedores e a disponibilidade do Claude. Consome o uso pago da sua conta do Claude (assinatura ou créditos de API).</p>
         </div>
 
         <div class="custos__field">
-          <label class="field__label" for="regra-modelo">Modelo da visão</label>
+          <label class="field__label" for="regra-modelo">Comparação de fotos</label>
           <div class="custos__inputwrap">
-            <select class="field__input custos__input" id="regra-modelo" style="width:auto">
-              <option value="claude-fable-5">Fable 5 — mais preciso</option>
-              <option value="claude-haiku-4-5-20251001">Haiku 4.5 — mais rápido e barato</option>
-              <option value="claude-sonnet-5">Sonnet 5 — equilíbrio</option>
+            <select class="field__input custos__input" id="regra-modelo">
+              <option value="claude-haiku-5-5">Mais rápida e econômica (padrão)</option>
+              <option value="claude-fable-5">Mais detalhada</option>
+              <option value="claude-sonnet-5">Equilibrada</option>
             </select>
           </div>
-          <p class="avancado__nota">O caso que decidiu o padrão: distinguir prata de dourado no mesmo modelo de peça. Modelo mais rápido erra mais nesse tipo de detalhe — e é justamente ele que separa margem real de margem falsa.</p>
+          <p class="avancado__nota">A econômica custa bem menos por fornecedor conferido, e por isso a busca confere mais fornecedores por produto. Ela pode errar mais em detalhe fino (prata × dourado, por exemplo); a mais detalhada erra menos e custa dezenas de vezes mais.</p>
         </div>
       </div>
 
-      <button type="submit" class="btn btn--ghost" id="regras-salvar">Salvar regras</button>
-      <p class="form__msg" id="regras-msg" role="status" aria-live="polite"></p>
+      <div class="form__pe">
+        <button type="submit" class="btn btn--ghost" id="regras-salvar" disabled>Salvar regras</button>
+        <p class="form__msg" id="regras-msg" role="status" aria-live="polite"></p>
+      </div>
     </form>
   </section>
 
   <!-- ─────────────  RESULTADOS  ───────────── -->
   <section class="results" data-aba="buscar" aria-labelledby="results-h">
+    <p id="demo-aviso" class="prevoo prevoo--alerta" hidden><strong>Demonstração:</strong> produtos inventados, só para mostrar como a tela funciona. Preços, fornecedores e datas são exemplos, não resultados de uma busca sua.</p>
     <div class="results__head">
       <h2 id="results-h" class="section__title">Resultados</h2>
       <p class="results__meta" id="results-meta"></p>
+      <p class="results__meta" id="demanda-resumo" role="status" hidden></p>
       <!-- ESTE BOTÃO DEIXOU DE SER OPCIONAL EM 27/08/2026.
            Ele era `btn--ghost`, discreto, no canto — um testador registrou que
            teve MEDO de clicar porque nada dizia o que fazia nem se gastava
@@ -492,6 +576,7 @@
       <button type="button" class="btn btn--go enriquecer__btn" id="enriquecer" hidden>Conferir as fotos</button>
     </div>
     <div class="enriquecer" id="enriquecer-caixa" hidden></div>
+    <p class="custo-ia" id="custo-ia" role="status" hidden></p>
     <div class="cards" id="cards"></div>
   </section>
 
@@ -499,6 +584,9 @@
 
 <script src="data.js"></script>
 <script src="nucleo/calculo-ml.js"></script>
+<script src="nucleo/conta-do-produto.js"></script>
+<script src="nucleo/a-conferir.js"></script>
+<script src="nucleo/demanda.js"></script>
 <script src="app.js"></script>
 <!-- Escritórios 3D (JoomPulse + JoomPro) na seção Andamento — Three.js local -->
 <script type="importmap">

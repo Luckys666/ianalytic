@@ -13,16 +13,28 @@
 
    RESPEITA A REGRA DO "UM DONO SÓ": antes de subir qualquer
    coisa ele testa a porta. Se já houver painel no ar — inclusive
-   de outra sessão — ele NÃO sobe outro, só vigia. Ver CLAUDE.md,
-   "Várias sessões de agente na MESMA máquina".
+   de outra sessão — ele NÃO sobe outro, só vigia.
+
+   E PERGUNTA DE QUEM É (01/10/2026). Antes, qualquer resposta na
+   porta contava como "painel no ar", e este vigia dizia "só
+   vigiando" com o painel de OUTRA pasta na porta — vigiava o que
+   não era dele. Agora a pergunta é a de nucleo/painel-na-porta.js,
+   a mesma do abrir-painel.js e do subir-painel.js: só o painel
+   DESTA pasta conta como vivo; porta de outra pasta ou de outro
+   programa não é derrubada nem disputada — ele espera ficar livre.
+
+   A porta vem de PORTA, como no server.js que ele sobe. Até
+   01/10 vinha de PORT: com PORTA=8891 ele vigiava a 8777 e o
+   painel que subia ia para a 8891. PORT ainda vale, por
+   compatibilidade, quando PORTA não estiver definida.
    ============================================================ */
 
-var http = require("http");
 var path = require("path");
 var { spawn } = require("child_process");
+var PainelNaPorta = require("../nucleo/painel-na-porta.js");
 
 var RAIZ = path.join(__dirname, "..");
-var PORTA = parseInt(process.env.PORT, 10) || 8777;
+var PORTA = parseInt(process.env.PORTA || process.env.PORT, 10) || 8777;
 var INTERVALO = parseInt(process.env.VIGIA_INTERVALO, 10) || 5000;
 
 var filho = null;
@@ -33,20 +45,29 @@ function log(m) {
   console.log("[" + new Date().toTimeString().slice(0, 8) + "] " + m);
 }
 
-/* responde? — timeout curto: painel travado conta como caído */
-function noAr() {
+/* quem está na porta — timeout curto: painel travado ("mudo") conta como caído */
+function quem() {
   return new Promise(function (ok) {
-    var req = http.get({ host: "127.0.0.1", port: PORTA, path: "/", timeout: 2500 },
-      function (res) { res.resume(); ok(res.statusCode > 0); });
-    req.on("error", function () { ok(false); });
-    req.on("timeout", function () { req.destroy(); ok(false); });
+    PainelNaPorta.quemAtende({ porta: PORTA, raiz: RAIZ, timeoutMs: 2500 }, ok);
   });
 }
+
+/* "outra-pasta" e "alheio": a porta tem dono, e não é este painel */
+function deOutro(q) { return q === "outra-pasta" || q === "alheio"; }
+
+function frase(q) {
+  return q === "outra-pasta"
+    ? "a " + PORTA + " é do painel de OUTRA pasta · não subo outro por cima; espero ela ficar livre"
+    : "a " + PORTA + " é de outro programa, que não é o painel · não subo nada; espero ela ficar livre";
+}
+
+var ultimoDeOutro = null;
 
 function subir() {
   filho = spawn(process.execPath, [path.join(RAIZ, "server.js")], {
     cwd: RAIZ,
-    stdio: ["ignore", "inherit", "inherit"]
+    stdio: ["ignore", "inherit", "inherit"],
+    env: Object.assign({}, process.env, { PORTA: String(PORTA) })
   });
 
   filho.on("exit", function (cod, sinal) {
@@ -60,16 +81,26 @@ function subir() {
 }
 
 async function ciclo() {
-  var vivo = await noAr();
+  var q = await quem();
 
-  if (vivo) {
+  if (q === "nosso") {
+    ultimoDeOutro = null;
     if (!filho) {
-      /* no ar mas não foi este vigia que subiu: é de outra sessão.
-         Não mexer — a porta tem um dono só. */
-      log("painel de OUTRA sessão respondendo na " + PORTA + " · só vigiando");
+      /* no ar mas não foi este vigia que subiu: é o painel desta pasta,
+         subido por outra sessão. Não mexer — a porta tem um dono só. */
+      log("painel desta pasta, de OUTRA sessão, respondendo na " + PORTA + " · só vigiando");
     }
     return;
   }
+
+  /* a porta tem dono e não é este painel: avisa uma vez por mudança, sem
+     repetir a cada ciclo, e não disputa */
+  if (deOutro(q)) {
+    if (ultimoDeOutro !== q) log(frase(q));
+    ultimoDeOutro = q;
+    return;
+  }
+  ultimoDeOutro = null;
 
   quedas++;
   log("painel fora do ar (queda " + quedas + ") · subindo…");
@@ -77,20 +108,24 @@ async function ciclo() {
 
   /* dar tempo de abrir a porta antes do próximo teste */
   await new Promise(function (r) { setTimeout(r, 1500); });
-  if (await noAr()) log("de volta em http://localhost:" + PORTA);
+  if ((await quem()) === "nosso") log("de volta em http://localhost:" + PORTA);
   else log("ainda não respondeu — tentando no próximo ciclo");
 }
 
 (async function () {
   log("vigia na porta " + PORTA + " · checando a cada " + (INTERVALO / 1000) + " s");
 
-  if (await noAr()) {
-    log("já havia painel no ar — não subi outro, só vigiando");
+  var q = await quem();
+  if (q === "nosso") {
+    log("já havia o painel desta pasta no ar — não subi outro, só vigiando");
+  } else if (deOutro(q)) {
+    log(frase(q));
+    ultimoDeOutro = q;
   } else {
     log("nada na porta · subindo o painel");
     subir();
     await new Promise(function (r) { setTimeout(r, 1500); });
-    if (await noAr()) log("no ar em http://localhost:" + PORTA);
+    if ((await quem()) === "nosso") log("no ar em http://localhost:" + PORTA);
   }
 
   setInterval(function () { ciclo().catch(function (e) { log("erro no ciclo: " + e.message); }); },

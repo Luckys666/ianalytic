@@ -1,0 +1,11 @@
+{
+  "_nota": "Memória de custos. Percentuais sobre o preço de venda, usados na conta de margem e no painel. Ajuste aqui ou na seção Memória de custos do painel — imposto e custo operacional variam com o seu regime tributário, então os valores abaixo são um ponto de partida, não uma recomendação. O custo operacional vem zerado: a margem que o painel mostra é de CONTRIBUIÇÃO, e contribuição não desconta operacional. O freteGratisAPartirDeRs é o preço a partir do qual o comprador do Mercado Livre não paga frete — e o vendedor paga, pelo peso: acima dele, um produto sem peso informado (config/pesos.json) tem a margem marcada como \"a confirmar\" no card, porque o pesoPadraoKg ali é chute e o frete depende dele.",
+  "operacionalPct": 0,
+  "impostoPct": 7,
+  "comissaoMlPct": 16.5,
+  "tacosPct": 0,
+  "categoriaFrete": "default",
+  "pesoPadraoKg": 0.3,
+  "freteGratisAPartirDeRs": 79,
+  "margemLucroMinimaPct": 10
+}

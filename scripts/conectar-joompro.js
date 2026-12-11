@@ -68,70 +68,36 @@ function marcarUso(dir, ligar) {
   } catch (e) { /* coordenação é melhor-esforço */ }
 }
 
-/* A JoomPro não tem endpoint de "estou logado?" — o sinal é a página deixar de
-   oferecer cadastro. Mesmo critério do extrair-sessao.js, para os dois
-   concordarem sobre o que é estar logado. */
+/* Login exige confirmação positiva do servidor, inclusive antes de gravar. */
 async function estaLogado(pagina) {
-  var texto = await pagina.evaluate(function () { return document.body.innerText.slice(0, 4000); });
-  return !/Cadastre-se|Cadastrar-se|Entrar\s*$/i.test(texto);
+  return require("../nucleo/sessao-medida.js").estaLogado(pagina, "joompro");
 }
 
-/* ── A SESSÃO EXISTE, MAS ELA VALE? ──
-
-   O `--ver` responde se o ARQUIVO existe. Isso nunca foi a mesma pergunta, e
-   a diferença custou tempo: em 20/08/2026 o ponto de retomada registrou "a
-   sessão tem 9 dias e provavelmente caiu — quem descobre é a primeira
-   coleta". Ou seja, a forma de saber era rodar uma busca inteira e ver se ela
-   morria.
-
-   Aqui a pergunta é feita direto, em uma requisição. O critério veio de medir
-   os dois lados em 24/08/2026, contra a API real:
-
-       sem cookie nenhum  ->  401  {"type":"auth.no_token_in_header"}
-       com sessão válida  ->  404  {"type":"db.not_found"}
-
-   O 404 é de propósito: o productId de 24 zeros não existe e nunca vai
-   existir. Isso é o que torna o teste estável — ele não depende de nenhum
-   produto continuar no catálogo, só de o servidor dizer SE reconhece quem
-   pergunta. Qualquer resposta que não seja 401 significa que a sessão foi
-   aceita. */
+/* O comando e o painel usam a mesma medição de autenticação. */
 async function testarSessao() {
-  if (!fs.existsSync(SAIDA)) {
+  var Medida = require("../nucleo/sessao-medida.js");
+  /* o arquivo que a medida usa — o mesmo do cartão de Conexões */
+  if (!fs.existsSync(Medida.arquivoDa("joompro"))) {
     console.error("sem scripts/sessao.json — rode: node scripts/conectar-joompro.js");
     return 2;
   }
-  var { request } = require("playwright-core");
-  var ctx = await request.newContext({
-    storageState: SAIDA,
-    baseURL: Links.hostApi("joompro"),
-    extraHTTPHeaders: { "accept-language": "pt-BR,pt;q=0.9" }
-  });
-  try {
-    var r = await ctx.post("/main-api/products/prices", {
-      data: {
-        channelType: "sea",
-        items: [],
-        productId: "000000000000000000000000",
-        requestId: "00000000-0000-4000-8000-000000000000"
-      }
-    });
-    if (r.status() === 401) {
-      console.error("a sessão CAIU · o servidor respondeu 401 (não reconhece quem pergunta).");
-      console.error("Rode:  node scripts/conectar-joompro.js --login");
-      return 2;
-    }
-    log("sessão VÁLIDA · o servidor respondeu " + r.status() + " (e não 401, que é a recusa).");
-    log("a esteira pode rodar.");
-    return 0;
-  } catch (e) {
-    /* Sem rede não se afirma nada: dizer "não deu para perguntar" é o mínimo
-       que uma trava deve a quem confia nela. */
-    console.error("não deu para perguntar ao servidor (" + String(e.message).slice(0, 80) + ").");
-    console.error("Sem resposta, esta checagem não afirma que a sessão vale nem que caiu.");
-    return 3;
-  } finally {
-    try { await ctx.dispose(); } catch (e) {}
+  var r = await Medida.medirAgora("joompro");
+  if (r.estado === "recusada") {
+    console.error("login não confirmado · " + r.motivo + ".");
+    console.error("Rode:  node scripts/conectar-joompro.js --login");
+    return 2;
   }
+  if (r.estado === "aceita") {
+    log("sessão VÁLIDA · " + r.motivo + ".");
+    log("login confirmado; o acesso a cada recurso é verificado quando ele é usado.");
+    return 0;
+  }
+  /* Sem rede não se afirma nada: dizer "não deu para perguntar" é o mínimo
+     que uma trava deve a quem confia nela. */
+  console.error("não foi possível confirmar o login (" + String(r.motivo || "").slice(0, 80) + ").");
+  console.error("Esta checagem não confirmou se a conta está conectada.");
+  console.error("Tente novamente em instantes: node scripts/conectar-joompro.js --testar");
+  return 3;
 }
 
 (async function () {
@@ -203,13 +169,13 @@ async function testarSessao() {
           catch (e) { /* navegando: tenta de novo */ }
         }
         if (!ok) {
-          console.error("passou de 15 min sem login. Rode de novo quando puder.");
+          console.error("Não foi possível confirmar o login em 15 min. Abra a janela de novo e entre na sua conta.");
           process.exit(2);
         }
         log("login detectado.");
       }
     } else if (!(await estaLogado(pagina))) {
-      console.error("ESTE PERFIL NÃO ESTÁ LOGADO na JoomPro.");
+      console.error("Não foi possível confirmar o login na JoomPro.");
       console.error("Rode:  node scripts/conectar-joompro.js --login");
       process.exit(2);
     }
@@ -225,7 +191,7 @@ async function testarSessao() {
 
     log("sessão gravada · " + st.cookies.length + " cookies (" + doJoom.length + " da Joom)");
     log("arquivo: scripts/sessao.json  (fora do git, nunca servido por HTTP)");
-    log("a esteira já pode rodar: node scripts/esteira.js");
+    log("login salvo; o acesso à busca será verificado ao pesquisar.");
   } finally {
     try { if (ctx) await ctx.close(); } catch (e) { /* já fechado */ }
     marcarUso(alvo.caminho, false);

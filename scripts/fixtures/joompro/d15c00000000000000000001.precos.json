@@ -1,0 +1,68 @@
+{
+ "_nota": "Resposta SINTÉTICA no formato de POST /main-api/products/prices: mesmas chaves, tipos e aninhamento medidos em 01/10/2026, com ids e preços inventados (ver o _nota da resposta de produto).",
+ "payload": {
+  "prices": [
+   {
+    "minPrice": 1.1,
+    "maxPrice": 2.9,
+    "ccy": "BRL",
+    "minQuantity": 450
+   }
+  ],
+  "minTotalQuantity": 900,
+  "variants": {
+   "d15c000000000000000000a1": {
+    "variantId": "d15c000000000000000000a1",
+    "quantity": 0,
+    "minQuantity": 450,
+    "price": {
+     "amount": 0,
+     "ccy": ""
+    },
+    "pricePerItem": {
+     "amount": 1.1,
+     "ccy": "BRL"
+    }
+   },
+   "d15c000000000000000000a2": {
+    "variantId": "d15c000000000000000000a2",
+    "quantity": 0,
+    "minQuantity": 450,
+    "price": {
+     "amount": 0,
+     "ccy": ""
+    },
+    "pricePerItem": {
+     "amount": 1.45,
+     "ccy": "BRL"
+    }
+   },
+   "d15c000000000000000000a3": {
+    "variantId": "d15c000000000000000000a3",
+    "quantity": 0,
+    "minQuantity": 450,
+    "price": {
+     "amount": 0,
+     "ccy": ""
+    },
+    "pricePerItem": {
+     "amount": 1.8,
+     "ccy": "BRL"
+    }
+   },
+   "d15c000000000000000000a4": {
+    "variantId": "d15c000000000000000000a4",
+    "quantity": 0,
+    "minQuantity": 450,
+    "price": {
+     "amount": 0,
+     "ccy": ""
+    },
+    "pricePerItem": {
+     "amount": 2.9,
+     "ccy": "BRL"
+    }
+   }
+  }
+ }
+}

@@ -25,7 +25,28 @@
 var fs = require("fs");
 var path = require("path");
 
-var RAIZ = path.join(__dirname, "..");
+var os = require("os");
+
+/* A base desta trava é SÓ desta execução, e a linha do JOOM_BASE_DIR tem de vir
+   ANTES do require do banco: é no carregamento que ele lê a variável.
+
+   Até 02/09/2026 esta trava escrevia na base REAL do repositório e desfazia
+   truncando os arquivos ao tamanho de antes. Isso não sobrevive a dois
+   processos ao mesmo tempo — e dois ao mesmo tempo é o normal aqui: o gancho de
+   pre-commit roda a suíte inteira antes de todo commit, e até cinco sessões
+   commitam nesta máquina. Medido: duas execuções em paralelo reprovam AS DUAS,
+   e a mensagem manda caçar no nucleo/banco.js um defeito que não existe ("uma
+   medição excluída está levando junto as que continuam valendo").
+
+   O estrago maior era o outro lado. O truncate corta o arquivo no tamanho de
+   antes, então o que o painel no ar tivesse gravado no meio sumia junto — e,
+   quando o tamanho lido era MAIOR que o atual, ele não corta: estende o arquivo
+   com bytes nulos. Foi o que sobrou na pasta principal depois de duas execuções
+   simultâneas, 268 e 775 bytes de zero em buscas.jsonl e produtos.jsonl. Ali a
+   base estava vazia; numa base com histórico, seriam registros do cliente. */
+var BASE_TESTE = fs.mkdtempSync(path.join(os.tmpdir(), "joom-base-trava-"));
+process.env.JOOM_BASE_DIR = BASE_TESTE;
+
 var Banco = require("../nucleo/banco.js");
 
 var falhas = [];
@@ -78,13 +99,8 @@ var PAYLOAD = {
 
 console.log("trava da base — o que a busca mede, a base guarda\n");
 
-/* A base é append-only e é do cliente. Guardamos o tamanho dos dois arquivos
-   ANTES e cortamos de volta no fim: a trava não pode deixar produto inventado
-   no histórico de quem opera. */
-var alvos = [Banco.ARQ_BUSCAS, Banco.ARQ_PRODUTOS, Banco.ARQ_EXCLUSOES];
-var antes = alvos.map(function (p) {
-  try { return fs.statSync(p).size; } catch (e) { return 0; }
-});
+/* A base do cliente não é tocada em momento nenhum: tudo o que segue acontece
+   dentro de BASE_TESTE, que é apagado no fim. */
 
 var erro = null;
 try {
@@ -168,13 +184,8 @@ try {
 } catch (e) {
   erro = e;
 } finally {
-  /* trunca de volta ao tamanho de antes — mesmo se algo estourou no meio */
-  alvos.forEach(function (p, i) {
-    try { fs.truncateSync(p, antes[i]); } catch (e) { /* arquivo não existia */ }
-  });
-  /* o snapshot do produto de teste é um arquivo só, e é nosso */
-  try { fs.unlinkSync(path.join(RAIZ, "dados", "base", "snapshots", ACHADO.id + ".jsonl")); }
-  catch (e) { /* não houve snapshot */ }
+  /* a base inteira era de mentira: some com ela — mesmo se algo estourou no meio */
+  try { fs.rmSync(BASE_TESTE, { recursive: true, force: true }); } catch (e) {}
 }
 
 if (erro) { console.error("\nerro ao rodar a trava: " + erro.message); process.exit(1); }

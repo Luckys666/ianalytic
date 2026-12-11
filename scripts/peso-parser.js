@@ -1,10 +1,8 @@
 /* ============================================================
    peso-parser.js — peso declarado nas páginas da JoomPro
 
-   Compartilhado entre variantes.js (captura o peso NA MESMA
-   visita da caça de preços — uma tacada só) e pesos-joompro.js
-   (consolida em config/pesos.json e abre página só de quem
-   faltou). Formatos reais vistos no pedido "fone de ouvido":
+   Captura auxiliar de variantes e coleta. O resultado é preservado para diagnóstico;
+   a conta valida unidade, origem e quantidade da venda antes de usar. Exemplos:
 
      · spec estruturada  "Peso" → "260", "50g", "0.24KG"
      · descrição livre   "Peso nu: 11g", "Peso do conjunto único 160g"

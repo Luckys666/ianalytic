@@ -11,9 +11,8 @@ acontece, não está quebrado: está esperando por você.
 
 ## Antes de começar, duas conferências rápidas
 
-1. **As três conexões estão ligadas?** `curl -s http://localhost:8777/api/conexoes`.
-   Faltando alguma, a busca volta pela metade e o tempo é perdido — resolva
-   primeiro (a skill `comecar` tem a tabela de quem resolve o quê).
+1. **Joom Pulse e JoomPro estão ligadas?** `curl -s http://localhost:8777/api/conexoes`.
+   Faltando uma das necessárias, resolva primeiro. A busca não pede login no Mercado Livre e segue com visitas indisponíveis — confira os estados (a skill `comecar` tem a tabela de quem resolve o quê).
 2. **Já tem uma busca rodando?** Uma por vez, e o programa recusa a segunda com
    o tempo da atual na mensagem. Se recusar, diga quanto falta em vez de tentar
    de novo.
@@ -60,3 +59,11 @@ Aponte para lá em vez de repetir tudo.
 Se o resultado vier estranho — nenhum card, produto de outro assunto, margem
 boa demais — não tente adivinhar: a skill `destravar` tem a ordem certa das
 perguntas.
+
+## Quando a demanda não está disponível
+
+A Joom Pulse informa o mercado e as avaliações; a JoomPro confirma o custo do fornecedor. A comissão vem da tabela oficial por categoria e tipo, sem login do Mercado Livre. O Mercado Livre não informa mais visitas e avaliações. As avaliações obtidas da Joom Pulse mantêm essa fonte identificada.
+
+Quando o Mercado Livre não informa um dado, o painel mostra isso. Dado ausente, antigo ou incompleto nunca vira zero nem aprovação de compra. Confira a fonte, a data e quantos anúncios foram medidos; com demanda pendente, valide o interesse pelo produto antes de comprar. Margem boa e fornecedor correto não comprovam demanda.
+
+Para procurar por foto, conecte a Joom Pulse pela aba Conexões. Uma falha de acesso às visitas não significa que essa sessão caiu.

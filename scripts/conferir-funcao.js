@@ -64,8 +64,24 @@ function conferirArquivo(arq) {
   var alvo = r.nome || "";
   if (!alvo) { log("SEM alvo (r.nome) em " + path.basename(arq) + " — pulado"); return null; }
 
-  var contagem = { exato: 0, variacao: 0, indefinido: 0, lixo: 0 };
+  var contagem = { exato: 0, variacao: 0, indefinido: 0, lixo: 0, tema: 0 };
   (r.candidatos || []).forEach(function (c) {
+    /* O CORTE DO TEMA SOBREVIVE A ESTA REEXECUÇÃO (01/10/2026).
+       Na esteira o tema roda DEPOIS do léxico (coleta.js), e grava o corte nos
+       mesmos campos (`funcao`, `cortado`) mais `temaOk: false`. Este script
+       reescrevia os dois campos de todo candidato — e o conferir-tema.js, numa
+       rodada seguinte, pula quem já tem `temaOk === false`. Resultado: rodar o
+       léxico à mão, que é o comando que o manual oferece para refazer a
+       conferência, desfazia o tema para sempre. Medido na busca real "disco de
+       corte": 985 cortes do tema, 946 desfeitos por um `--todos`.
+       Rodar duas vezes tem de dar o mesmo que rodar uma (testar-reexecucao). */
+    if (c.temaOk === false) {
+      c.funcao = "lixo";
+      c.cortado = true;
+      c.rankFuncao = RANK.lixo;
+      contagem.tema++;
+      return;
+    }
     var classe = L.classificar(alvo, c.titulo);
     c.funcao = classe;
     c.cortado = classe === "lixo";
@@ -118,7 +134,8 @@ function conferirArquivo(arq) {
     totCand += r.total;
     log(r.id + " · " + r.total + " cand · " +
       r.contagem.exato + " exato · " + r.contagem.variacao + " variacao · " +
-      r.contagem.indefinido + " p/LLM · " + r.contagem.lixo + " LIXO cortado");
+      r.contagem.indefinido + " p/LLM · " + r.contagem.lixo + " LIXO cortado" +
+      (r.contagem.tema ? " · " + r.contagem.tema + " já fora pelo tema (mantidos)" : ""));
   });
 
   var seg = ((Date.now() - t0) / 1000).toFixed(2);
@@ -128,6 +145,6 @@ function conferirArquivo(arq) {
     totCort + " de " + totCand + " candidatos cortados como lixo");
   /* NÃO aponte para refinar-funcao.js (LEGADO — Haiku, DESFAZ o Fable). Os
      "indefinido" vão para a VISÃO Fable (refinar-visao.js), que a coleta já
-     dispara em background. Ver CLAUDE.md, seção LEGADO. */
+     dispara em background. */
   log("os indefinidos vão para a VISÃO Fable (refinar-visao.js) — a coleta dispara em background");
 })();

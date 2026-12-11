@@ -120,17 +120,74 @@ conferir(".gitignore cobre dados/", /^dados\/\*\s*$/m.test(ignore));
 /* Mesmo par do data.js/data.demo.js logo acima, e pela mesma razão. Quando
    config/regras.json era versionado, o corte de UMA máquina (minVisitasDia
    baixado de 10 para 5 pela aba Regras em 12/08/2026) pegou carona num commit
-   e virou o corte de todo mundo que baixou v1.0.0, v1.1.0 e v1.1.1. */
-conferir(".gitignore cobre config/regras.json", /^config\/regras\.json\s*$/m.test(ignore),
-  "sem a linha, o ajuste de UMA máquina é oferecido para commit e vira o padrão de todos");
+   e virou o corte de todo mundo que baixou v1.0.0, v1.1.0 e v1.1.1.
 
-conferir("config/regras.json não está versionado",
-  versionados.indexOf("config/regras.json") < 0,
-  "é a zona livre de quem opera — o que fica no git é o config/regras.padrao.json");
+   O conserto ficou no regras.json e não chegou aos irmãos: o custos.json e o
+   pesos.json, gravados pela Memória de custos e pelo seletor de peso do card,
+   seguiram versionados até 01/10/2026. Quem descompactava a release nova por
+   cima perdia o imposto e os pesos que tinha informado — a margem seguinte
+   saía com o imposto de fábrica, sem erro nenhum. E o pre-analise.json, que o
+   cliente ajusta à mão, ficou versionado mais um pouco como "exceção nomeada"
+   desta trava — com a mesma perda: o limiar do Pulse Index voltava ao de
+   fábrica na release seguinte.
 
-conferir("config/regras.padrao.json está versionado (é o que o pacote leva)",
-  versionados.indexOf("config/regras.padrao.json") >= 0,
-  "sem ele o cliente instala sem padrão nenhum e a aba Regras abre vazia");
+   Por isso o caminho de todo par é o que o nucleo/config.js monta — o único
+   lugar que o monta —, e a lista é a dos quatro pares de hoje mais qualquer
+   `.padrao.json` versionado. O .gitignore é perguntado ao git
+   (`check-ignore`), não lido por regex. */
+var Config = require(path.join(RAIZ, "nucleo", "config.js"));
+var NOMES = { regras: true, custos: true, pesos: true, "pre-analise": true };
+versionados.forEach(function (f) {
+  var m = /^config\/(.+)\.padrao\.json$/.exec(f);
+  if (m) NOMES[m[1]] = true;
+});
+var PARES = Object.keys(NOMES).sort().map(function (n) {
+  var p = Config.par(n);
+  return { local: p.ARQ, padrao: p.ARQ_PADRAO };
+});
+
+/* e os leitores leem esses mesmos arquivos, e não outros com o mesmo nome */
+var Regras = require(path.join(RAIZ, "nucleo", "regras.js"));
+var Custos = require(path.join(RAIZ, "nucleo", "custos.js"));
+conferir("os leitores de regras e de custos usam os caminhos do nucleo/config.js",
+  Regras.ARQ === Config.par("regras").ARQ && Regras.ARQ_PADRAO === Config.par("regras").ARQ_PADRAO &&
+  Custos.ARQ_CUSTOS === Config.par("custos").ARQ && Custos.ARQ_PESOS === Config.par("pesos").ARQ,
+  "um leitor montando o próprio caminho volta a ser o lugar onde o conserto não chega");
+
+function relativo(p) { return path.relative(RAIZ, p).replace(/\\/g, "/"); }
+
+function ignorado(rel) {
+  try {
+    childProcess.execFileSync("git", ["check-ignore", "-q", "--no-index", rel], { cwd: RAIZ, stdio: "ignore" });
+    return true;   /* sai 0 quando alguma regra do .gitignore cobre o caminho */
+  } catch (e) {
+    return false;
+  }
+}
+
+PARES.forEach(function (par) {
+  var local = relativo(par.local), padrao = relativo(par.padrao);
+  conferir(".gitignore cobre " + local, ignorado(local),
+    "sem a linha, o ajuste de UMA máquina é oferecido para commit e vira o padrão de todos");
+  conferir(local + " não está versionado", versionados.indexOf(local) < 0,
+    "é de quem opera: no pacote, a release seguinte descompactada por cima apaga o ajuste — " +
+    "o que fica no git é o " + padrao);
+  conferir(padrao + " está versionado (é o que o pacote leva)", versionados.indexOf(padrao) >= 0,
+    "sem ele quem instala não tem ponto de partida");
+});
+
+/* A CLASSE, sem exceção: config/ é a zona que o cliente ajusta (na tela ou à
+   mão), e tudo que se ajusta tem de sobreviver à atualização. Arquivo novo em
+   config/ nasce como `.padrao.json` + o de quem opera, lidos pelo
+   nucleo/config.js. Até 01/10/2026 o pre-analise.json era a exceção nomeada
+   aqui — e a exceção era exatamente a perda que a regra existe para impedir. */
+var configSemPar = versionados.filter(function (f) {
+  return /^config\//.test(f) && !/\.padrao\.json$/.test(f);
+});
+conferir("todo arquivo versionado em config/ é um padrão (.padrao.json)", configSemPar.length === 0,
+  configSemPar.join(", ") + " — config/ é o que quem opera ajusta, e a release seguinte descompactada " +
+  "por cima apagaria o ajuste: versione o padrão (git mv para .padrao.json), ignore o arquivo e leia " +
+  "os dois pelo nucleo/config.js");
 
 console.log("");
 if (falhas.length) {

@@ -12,7 +12,8 @@
  * partir do Node 22, enquanto o resto do projeto roda em 18.
  * Append-only em JSONL resolve o que precisamos: escrita atômica por linha (uma
  * queda de energia perde no máximo a última), leitura sem carregar tudo, e
- * migração trivial. Linha corrompida é ignorada, não invalida o arquivo.
+ * migração trivial. Uma linha corrompida preserva o arquivo, mas interrompe a
+ * leitura: o painel precisa avisar que não conseguiu carregar a base inteira.
  *
  * TROCAR PARA POSTGRES (pendente do servidor)
  * Tudo que o resto do projeto usa está no module.exports daqui. Um banco remoto
@@ -22,6 +23,7 @@
 
 var fs = require("fs");
 var path = require("path");
+var EstruturaDaConferencia=require("./estrutura-da-conferencia.js");
 
 /* Sai por variável para o scripts/testar-banco.js exercitar arquivo truncado,
    BOM e gravação numa base descartável — a base de verdade é do cliente e é
@@ -89,14 +91,47 @@ function acrescentar(arquivo, registro) {
   fs.appendFileSync(arquivo, JSON.stringify(registro) + "\n", "utf8");
 }
 
-/* Lê um JSONL inteiro, pulando linha inválida em silêncio.
-   Linha truncada acontece de verdade: queda de energia no meio do append. Uma
-   linha perdida é aceitável; o arquivo inteiro virar ilegível por causa dela,
-   não. */
-function ler(arquivo) {
+/* Linha truncada acontece de verdade. Preservar o arquivo não autoriza mostrar
+   um resumo incompleto como se fosse a base inteira (ou uma base vazia). */
+function validarSnapshot(registro) {
+  function invalido(){var erro=new Error("Snapshot inválido");erro.code="SNAPSHOT_INVALIDO";throw erro;}
+  if(!registro||typeof registro!=="object"||Array.isArray(registro)||typeof registro.quando!=="string"||!registro.quando)invalido();
+  var temLista=false;
+  ["fornecedores","fornecedoresLista","recusados"].forEach(function(campo){
+    if(!Object.prototype.hasOwnProperty.call(registro,campo))return;
+    EstruturaDaConferencia.validarCandidatos(registro[campo]);
+    temLista=true;
+  });
+  if(!temLista)invalido();
+}
+
+function erroDeLeitura(arquivo, linha, acesso) {
+  var nome = "dados/base/" + path.relative(BASE, arquivo).replace(/\\/g, "/");
+  var mensagem = "Não foi possível ler " + nome + (linha ? ": registro incompleto na linha " + linha : ": arquivo sem acesso") + ".";
+  var orientacao = acesso
+    ? "Peça ao agente para conferir o acesso a esse arquivo sem apagar a base. Depois, tente abrir o histórico novamente."
+    : "Peça ao agente para fazer uma cópia desse arquivo e corrigir ou recuperar o registro incompleto. " +
+      "Os dados foram preservados e novas buscas concluídas continuam sendo arquivadas. O painel não descarta registros automaticamente.";
+  var erro = new Error(mensagem + " " + orientacao + " Depois da correção, confira: node nucleo/banco.js --conferir");
+  erro.code = acesso ? (typeof acesso === "string" ? acesso : "DADOS_ILEGIVEIS") : "BASE_INCOMPLETA";
+  erro.codigoPainel = acesso ? "DADOS_ILEGIVEIS" : "BASE_INCOMPLETA";
+  erro.arquivo = nome;
+  erro.linha = linha || null;
+  erro.mensagemPainel = mensagem;
+  erro.orientacao = orientacao;
+  return erro;
+}
+
+/* A leitura pública continua estrita. Só salvarBusca passa `avisos`: para
+   anexar uma medição nova, a linha antiga ilegível é preservada e não pode
+   impedir todas as gravações futuras. Essa lista nunca vira um resumo da UI. */
+function ler(arquivo, estrito, avisos) {
   var texto;
   try { texto = fs.readFileSync(arquivo, "utf8"); }
-  catch (e) { return []; }
+  catch (e) {
+    if (e.code === "ENOENT") return [];
+    throw erroDeLeitura(arquivo, null, e.code || true);
+  }
   /* Tira o BOM. Este era o ÚNICO leitor de estado persistido do projeto sem
      essa linha — pedido.js, regras.js, links.js, etapa.js, o server.js e ~25
      scripts já a tinham. Basta o cliente (ou um agente) abrir o .jsonl para
@@ -104,13 +139,23 @@ function ler(arquivo) {
      gravam UTF-8 com BOM: o JSON.parse da primeira linha estoura, o catch a
      descarta como "truncada", e a exclusão mais antiga do arquivo desaparece —
      fazendo reaparecer, em todas as telas, o item que o cliente apagou. */
-  texto = texto.replace(/^﻿/, "");
+  texto = texto.replace(/^\uFEFF/, "");
   var linhas = texto.split("\n");
   var saida = [];
   for (var i = 0; i < linhas.length; i++) {
     if (!linhas[i]) continue;
-    try { saida.push(JSON.parse(linhas[i])); } catch (e) { /* linha truncada */ }
+    try {
+      var registro=JSON.parse(linhas[i]);
+      if (!registro || typeof registro !== "object" || Array.isArray(registro)) throw new Error("Registro inválido");
+      if(estrito)validarSnapshot(registro);
+      saida.push(registro);
+    } catch (e) {
+      var falha = erroDeLeitura(arquivo, i + 1, false);
+      if (avisos && !estrito) { avisos.push(falha); continue; }
+      throw falha;
+    }
   }
+  if(estrito&&!saida.length)throw erroDeLeitura(arquivo, 1, false);
   return saida;
 }
 
@@ -144,9 +189,23 @@ function copiarFornecedor(f) {
     custoEfetivo: f.custoEfetivo != null ? f.custoEfetivo : null,
     multiplicador: f.multiplicador != null ? f.multiplicador : null,
     entrega: f.entrega != null ? f.entrega : null,
+    /* o kit do anúncio e o estado da quantidade (01/10/2026): sem eles uma busca
+       arquivada perde o "a confirmar" que o card dela mostrava */
+    kitSuspeito: f.kitSuspeito != null ? f.kitSuspeito : null,
+    quantidade: f.quantidade || null,
     imagem: f.imagem || null,
     url: f.url || null,
     variante: f.variante || null,
+    /* quantas opções de compra o fornecedor tinha e se o nome da escolhida foi
+       lido (11/11/2026): sem os dois, o Histórico não sabe se o custo
+       arquivado é o do produto ou o de uma peça avulsa escolhida pelo preço */
+    variantePos: f.variantePos != null ? f.variantePos : null,
+    varianteDe: f.varianteDe != null ? f.varianteDe : null,
+    varianteConferida: f.varianteConferida || null,
+    /* sem lista de opções e com faixa de preço: opção a confirmar (LUC-508) */
+    opcoesSemLista: f.opcoesSemLista || null,
+    medida: f.medida || null,
+    kitSuspeito: f.kitSuspeito || null, pesoDeclarado: f.pesoDeclarado || null,
     moqUn: f.moqUn != null ? f.moqUn : null,
     moqValor: f.moqValor != null ? f.moqValor : null,
     naoConferido: !!f.naoConferido,
@@ -169,6 +228,9 @@ function salvarBusca(dados, extra) {
   extra = extra || {};
   var quando = agora();
   var achados = dados.achados || [];
+  var conferencia = Object.prototype.hasOwnProperty.call(extra, "conferencia") ? extra.conferencia : undefined;
+  var loteAnterior = null;
+  var avisosDaGravacao = [];
 
   /* UM PEDIDO, UMA LINHA NO HISTÓRICO.
      O `montar-data.js` roda mais de uma vez para o MESMO pedido — o painel
@@ -190,9 +252,27 @@ function salvarBusca(dados, extra) {
      produtos dela (`produtosVivos` filtra por `quando`), então a contagem de
      observações também para de dobrar. */
   if (dados.pedido) {
-    var vivas = listarBuscas().filter(function (b) {
+    var anteriores = ler(ARQ_BUSCAS, false, avisosDaGravacao).filter(function (b) {
       return b.pedido && String(b.pedido) === String(dados.pedido);
     });
+    var foraAnterior = exclusoes(avisosDaGravacao);
+    var vivas = anteriores.filter(function (b) { return !foraAnterior.buscas[String(b.quando)]; })
+      .sort(function (a, b) { return String(b.quando).localeCompare(String(a.quando)); });
+    avisosDaGravacao.forEach(function (e) { console.warn("[base] " + e.message); });
+    if (!vivas.length && anteriores.length) return Object.assign({}, anteriores[anteriores.length - 1], {naoGravada:true});
+    /* Transporta tambem as exclusoes de quem nao passou pelos cortes desta
+       montagem. Se reaparecer em outra montagem do pedido, continua excluido.
+       Somente a versao viva manda: restaurar nela continua sendo respeitado. */
+    var carimbosVivos=new Set(vivas.map(function(b){return String(b.quando);})),idsExcluidos=new Set();
+    Object.keys(foraAnterior.produtos).forEach(function(chave){
+      var separador=chave.indexOf("|");
+      if(carimbosVivos.has(chave.slice(0,separador)))idsExcluidos.add(chave.slice(separador+1));
+    });
+    idsExcluidos.forEach(function(id){excluir("produto",quando,id,"exclusão preservada na atualização do mesmo pedido");});
+    if (vivas.length) {
+      if (conferencia === undefined) conferencia = vivas[0].conferencia || null;
+      loteAnterior = vivas[0].lote || null;
+    }
     vivas.forEach(function (b) {
       excluir("busca", b.quando, null, "remontada — substituída pela medição de " + quando);
     });
@@ -203,13 +283,29 @@ function salvarBusca(dados, extra) {
     pedido: dados.pedido || null,
     consulta: dados.consulta || null,
     modo: extra.modo || (dados.consulta ? "palavra-chave" : "foto"),
-    lote: extra.lote || null,
+    lote: extra.lote || loteAnterior,
+    /* "pendente" quando quem arquiva é o painel inicial e a conferência de
+       identidade ainda vai rodar. O --final do mesmo pedido aposenta esta linha
+       (acima) e grava outra sem a marca; se ele nunca vier — a conferência
+       parou —, a busca segue no histórico, e a tela diz que ela não terminou. */
+    conferencia: conferencia || null,
     publicados: achados.length,
+    falhasFornecedor: dados.falhasFornecedor || [],
+    /* O PORTÃO DA IDENTIDADE entrou no montar-data.js em 27/08/2026 e não
+       chegou aqui: a aba Buscar dizia "13 fora do painel" e o Histórico da
+       MESMA busca, "9" — os 4 sem identidade confirmada sumiam na gravação.
+       Medido em 01/10/2026 (scripts/testar-contagens.js). */
     ocultados: {
       semCusto: dados.semCusto || 0,
       semMargem: dados.ocultadosSemMargem || 0,
       poucaVisita: dados.ocultadosPoucaVisita || 0,
-      visaoReprovou: dados.ocultadosVisaoReprovou || 0
+      visaoReprovou: dados.ocultadosVisaoReprovou || 0,
+      semIdentidade: dados.ocultadosSemIdentidade || 0,
+      /* nenhum fornecedor na medida que o anúncio declara (T31, 01/10/2026) */
+      semMedida: dados.ocultadosSemMedida || 0,
+      /* a foto aprovou o fornecedor e nenhuma opção de compra dele foi
+         confirmada como o produto (11/11/2026) */
+      semVariante: dados.ocultadosSemVariante || 0
     },
     filtros: {
       minContribuicaoPct: dados.minContribuicaoPct != null ? dados.minContribuicaoPct : null,
@@ -248,6 +344,9 @@ function salvarBusca(dados, extra) {
       categoria: a.categoria || null,
       precoVenda: a.venda ? a.venda.preco : null,
       visitas30d: a.venda ? a.venda.visitas30d : null,
+      visitasEstado: a.venda && a.venda.demanda ? a.venda.demanda.visitasEstado || null : null,
+      avaliacoesEstado: a.venda && a.venda.demanda ? a.venda.demanda.avaliacoesEstado || null : null,
+      demandaAprovacao: a.venda && a.venda.demanda ? a.venda.demanda.aprovacao || "pendente" : "pendente",
 
       /* AVALIAÇÃO MEDIDA — os dois números que respondem "vende mesmo?"
          Até 12/08/2026 esta linha guardava só as visitas, e a avaliação que o
@@ -267,6 +366,7 @@ function salvarBusca(dados, extra) {
       variante: melhor ? melhor.variante : null,
       moqUn: melhor ? melhor.moqUn : null,
       fornecedores: (a.custo && a.custo.fornecedores || []).length,
+      coletaFornecedor: a.custo ? a.custo.coleta || null : null,
       margemContribuicaoPct: a.margemContribuicaoPct != null ? a.margemContribuicaoPct : null,
 
       /* A COMISSÃO MEDIDA NESTE ANÚNCIO — sem ela, a margem guardada acima
@@ -287,6 +387,10 @@ function salvarBusca(dados, extra) {
          escrevia era esta fronteira. O dado existia e não chegava na tela. */
       comissaoPct: (a.venda && typeof a.venda.comissaoPct === "number")
         ? a.venda.comissaoPct : null,
+      comissaoOrigem: a.venda ? a.venda.comissaoOrigem || null : null,
+      comissaoTipo: a.venda ? a.venda.comissaoTipo || null : null,
+      comissaoData: a.venda ? a.venda.comissaoData || null : null,
+      comissaoAviso: a.venda ? a.venda.comissaoAviso || null : null,
 
       /* AS DUAS FOTOS, QUE ERAM O QUE FALTAVA PARA O HISTÓRICO SERVIR
          Até 09/08/2026 esta tabela guardava `fornecedores: 3` — o NÚMERO — e
@@ -321,12 +425,14 @@ function salvarBusca(dados, extra) {
       gravarSnapshot(a.id, {
         quando: quando,
         pedido: dados.pedido || null,
+        conferencia: conferencia || null,
         consulta: dados.consulta || null,
         /* a demanda POR EXTENSO: estrelas e série por mês. É o dado pesado do
            par — total e média ficam na tabela de listagem, que é relida
            inteira a cada consulta; a série só é aberta quando alguém pede o
            produto. Mesmo critério que mandou os fornecedores para cá. */
         demanda: (a.venda && a.venda.demanda) || null,
+        coletaFornecedor: a.custo ? a.custo.coleta || null : null,
         exigencias: (a.custo && a.custo.exigencias) || [],
         fornecedores: (a.custo && a.custo.fornecedores || []).map(copiarFornecedor),
         /* Os recusados são metade da resposta: sem eles não dá para ver, três
@@ -335,9 +441,12 @@ function salvarBusca(dados, extra) {
         recusados: recusados.map(function (d) {
           return {
             valor: d.valor != null ? d.valor : null,
+            custoEfetivo:d.custoEfetivo!=null?d.custoEfetivo:null,quantidade:d.quantidade||null,entrega:d.entrega,
             imagem: d.imagem || null, url: d.url || null,
             variante: d.variante || null, moqUn: d.moqUn != null ? d.moqUn : null,
-            conferencia: d.conferencia || null
+            visaoMatch: typeof d.visaoMatch==="boolean"?d.visaoMatch:null,
+            conferencia: d.conferencia || null, motivo: d.motivo || null, medida: d.medida || null,
+            kitSuspeito: d.kitSuspeito || null, pesoDeclarado: d.pesoDeclarado || null, multiplicador: d.multiplicador != null ? d.multiplicador : null
           };
         })
       });
@@ -366,9 +475,9 @@ function chaveProduto(quando, id) { return String(quando) + "|" + String(id); }
    apagando só uma faz ele reaparecer na hora com os números da busca anterior
    — o cliente clica em excluir, a linha continua lá com outro preço, e a
    conclusão razoável é que o botão está quebrado. */
-function exclusoes() {
+function exclusoes(avisosDaGravacao) {
   var fora = { buscas: {}, produtos: {}, produtosTodos: {} };
-  ler(ARQ_EXCLUSOES).forEach(function (e) {
+  ler(ARQ_EXCLUSOES, false, avisosDaGravacao).forEach(function (e) {
     /* Um "desfazer" é outro append, com `desfeita: true`. Como a leitura é em
        ordem, o último registro sobre a mesma chave é o que vale. */
     var mapa, chave;
@@ -430,6 +539,11 @@ function listarBuscas(opts) {
   return opts.limite ? todas.slice(0, opts.limite) : todas;
 }
 
+/* Inclui exclusões lógicas: remontar não restaura uma busca apagada. */
+function temRegistroDoPedido(pedido) {
+  return ler(ARQ_BUSCAS).some(function (b) { return b.pedido === pedido; });
+}
+
 /* Histórico de UM produto — a pergunta mais útil da base:
    "esse MLB eu já olhei? quanto custava?"
 
@@ -453,16 +567,19 @@ function arqSnap(id) {
 function gravarSnapshot(id, registro) {
   if (!id) return;
   fs.mkdirSync(DIR_SNAPS, { recursive: true });
-  fs.appendFileSync(arqSnap(id), JSON.stringify(registro) + "\n", "utf8");
+  acrescentar(arqSnap(id), registro);
 }
 
 /* O SNAPSHOT de um produto: a medição, com todos os candidatos daquela busca.
    É o que a tela de conferência lê. O arquivo de trabalho
    (`dados/resultados/<id>.json`) tem os mesmos candidatos, mas é sobrescrito na
    próxima busca do mesmo produto — aqui o registro do dia fica.
-   `quando` opcional escolhe uma medição específica; sem ele, a mais recente. */
+   `quando` opcional escolhe uma medição específica; sem ele, a mais recente.
+   Snapshot existente invalido e indisponivel, nunca ausencia que autorize
+   usar os candidatos de outra busca. A leitura pública de todas as tabelas
+   informa a linha ilegível; só a gravação tolera e preserva a linha antiga. */
 function snapshotDoProduto(id, quando) {
-  var linhas = ler(arqSnap(id));
+  var linhas = ler(arqSnap(id),true);
   if (quando) {
     linhas = linhas.filter(function (s) { return String(s.quando) === String(quando); });
   }
@@ -490,6 +607,46 @@ function snapshotDoProduto(id, quando) {
 
   linhas.sort(function (a, b) { return String(a.quando).localeCompare(String(b.quando)); });
   return linhas[linhas.length - 1];
+}
+
+/* A lista guarda só placares. Arquivos que mudaram são lidos uma vez,
+   assincronamente; exclusões são lidas uma vez por lista, nunca por produto.
+   O cache conserva só os resumos; o detalhe mantém seu leitor completo. */
+var cacheDeResumos = new Map();
+async function resumosDosSnapshots(ids, progresso) {
+  var fora = exclusoes(), saida = {}, manter = new Set(ids.map(String));
+  cacheDeResumos.forEach(function(_,id){if(!manter.has(id))cacheDeResumos.delete(id);});
+  for (var i = 0; i < ids.length; i++) {
+    if(progresso)progresso(i,ids.length);
+    var id = String(ids[i]), arquivo = arqSnap(id), st;
+    try { st = await fs.promises.stat(arquivo); }
+    catch(e){ if(e.code === "ENOENT"){cacheDeResumos.delete(id);continue;} throw erroDeLeitura(arquivo, null, e.code || true); }
+    var cache = cacheDeResumos.get(id);
+    if (!cache || cache.size !== st.size || cache.mtime !== st.mtimeMs || Date.now()-st.mtimeMs < 3000) {
+      var texto;
+      try { texto = await fs.promises.readFile(arquivo,"utf8"); }
+      catch (e) { throw erroDeLeitura(arquivo, null, e.code || true); }
+      var linhas = texto.replace(/^\uFEFF/,"").split("\n"), resumos = [];
+      for(var j=0;j<linhas.length;j++){
+        if(!linhas[j])continue;
+        var s;
+        try { s=JSON.parse(linhas[j]); validarSnapshot(s); }
+        catch (e) { throw erroDeLeitura(arquivo, j + 1, false); }
+        var candidatos=(s.fornecedores || s.fornecedoresLista || []).concat(s.recusados || []);
+        var julgados=candidatos.filter(EstruturaDaConferencia.julgado);
+        resumos.push({quando:s.quando,pedido:s.pedido,conferencia:s.conferencia,candidatos:candidatos.length,julgados:julgados.length,aprovados:julgados.filter(function(f){return EstruturaDaConferencia.aprovado(f)===true;}).length});
+        if(j%20===19)await new Promise(function(r){setImmediate(r);});
+      }
+      if(!resumos.length)throw erroDeLeitura(arquivo, 1, false);
+      cache={size:st.size,mtime:st.mtimeMs,resumos:resumos};cacheDeResumos.set(id,cache);
+    }
+    if(fora.produtosTodos[id])continue;
+    var vivos=cache.resumos.filter(function(s){return !fora.buscas[String(s.quando)]&&!fora.produtos[chaveProduto(s.quando,id)];});
+    vivos.sort(function(a,b){return String(a.quando).localeCompare(String(b.quando));});
+    if(vivos.length)saida[id]=vivos[vivos.length-1];
+  }
+  if(progresso)progresso(ids.length,ids.length);
+  return saida;
 }
 
 /* Os produtos de UMA busca — o "abrir a busca" do histórico.
@@ -635,10 +792,12 @@ function listarPalavras(opts) {
 module.exports = {
   salvarBusca: salvarBusca,
   listarBuscas: listarBuscas,
+  temRegistroDoPedido: temRegistroDoPedido,
   historicoDoProduto: historicoDoProduto,
   snapshotDoProduto: snapshotDoProduto,
   produtosDaBusca: produtosDaBusca,
   melhoresProdutos: melhoresProdutos,
+  resumosDosSnapshots: resumosDosSnapshots,
   salvarPesquisa: salvarPesquisa,
   listarPalavras: listarPalavras,
   resumo: resumo,
@@ -650,3 +809,12 @@ module.exports = {
   ARQ_PALAVRAS: ARQ_PALAVRAS,
   ARQ_EXCLUSOES: ARQ_EXCLUSOES
 };
+
+if (require.main === module && process.argv[2] === "--conferir") {
+  try {
+    resumo();
+    if (fs.existsSync(DIR_SNAPS)) fs.readdirSync(DIR_SNAPS).filter(function (n) { return /\.jsonl$/.test(n); })
+      .forEach(function (n) { ler(path.join(DIR_SNAPS, n), true); });
+    console.log("Base e detalhes legíveis. Nenhum arquivo foi alterado.");
+  } catch (e) { console.error(e.message); process.exitCode = 1; }
+}

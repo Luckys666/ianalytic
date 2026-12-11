@@ -27,14 +27,14 @@
  *      possível acessar o site", que é pior do que esperar dois segundos;
  *   5. fica de pé até a janela ser fechada, e derruba o servidor junto.
  *
- * O que ele NÃO faz: buscar. O painel registra o pedido, e a busca roda à
- * parte — este script não fura essa fronteira (ver docs/cliente/LEIA-ME.md).
+ * O servidor inicia o vigia das tarefas. Este lançador prepara a aplicação
+ * e abre a aba (ver docs/cliente/LEIA-ME.md).
  */
 
-var http = require("http");
 var path = require("path");
 var childProcess = require("child_process");
 var Instalar = require("./nucleo/instalar.js");
+var PainelNaPorta = require("./nucleo/painel-na-porta.js");
 
 var RAIZ = __dirname;
 var PORTA = Number(process.env.PORTA) || 8777;
@@ -50,6 +50,7 @@ function log(m) { console.log(m); }
 /* Nunca derruba o roteiro: se o comando de abrir falhar (máquina sem interface
    gráfica, `xdg-open` ausente), o endereço na tela ainda resolve. */
 function abrirNavegador(url) {
+  if (process.argv.indexOf("--sem-navegador") >= 0 || process.env.JOOM_SEM_NAVEGADOR === "1") return;
   var cmd, args;
   if (process.platform === "win32") { cmd = "cmd"; args = ["/c", "start", "", url]; }
   else if (process.platform === "darwin") { cmd = "open"; args = [url]; }
@@ -76,35 +77,18 @@ function abrirNavegador(url) {
      "ninguem" a porta está livre
 
    Um painel de versão antiga não manda o header e cai em "alheio". É o erro
-   seguro: a mensagem manda liberar a porta, e reabrir o painel resolve. */
-/* Windows dá o mesmo caminho de mais de um jeito: barra invertida ou normal,
-   maiúscula ou minúscula na letra do drive, barra sobrando no fim. Comparar
-   string crua diria "pasta diferente" para a mesma pasta, e o atalho subiria
-   um segundo painel por cima do primeiro. */
-function caminhosIguais(a, b) {
-  function limpar(x) {
-    return String(x || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-  }
-  return limpar(a) === limpar(b);
-}
+   seguro: a mensagem manda liberar a porta, e reabrir o painel resolve.
 
+   "É UM PAINEL NOSSO" NÃO É "É O DESTA PASTA": quem instalou numa pasta nova,
+   com outro painel já no ar, ouvia "o painel já estava no ar" e era mandado
+   para a instalação do vizinho — com os dados do vizinho (27/08). Daí o
+   "outra-pasta". E desde 01/10 a pergunta inteira mora em
+   nucleo/painel-na-porta.js, porque o gancho de sessão (scripts/subir-painel.js)
+   fazia a mesma pergunta do jeito antigo — o conserto daqui não tinha chegado
+   lá. Junto veio o "mudo": porta que aceita a conexão e não responde não está
+   livre, e subir outro servidor por cima dela só dá EADDRINUSE. */
 function responde(callback) {
-  var pedido = http.get({ host: HOST === "0.0.0.0" ? "127.0.0.1" : HOST, port: PORTA, path: "/", timeout: 1500 },
-    function (res) {
-      var ehPainel = String(res.headers["x-ianalytic"] || "") === "painel";
-      /* "É UM PAINEL NOSSO" NÃO É "É O DESTA PASTA".
-         Quem instala numa pasta nova, com outro painel já no ar, ouvia "o
-         painel já estava no ar" e era mandado para a instalação do vizinho —
-         com os dados do vizinho. Aconteceu com um usuário novo em 27/08.
-         Servidor de versão anterior não manda a raiz: aí vale o que dava
-         antes, para não quebrar quem já está rodando. */
-      var raizDele = String(res.headers["x-ianalytic-raiz"] || "");
-      var mesmaPasta = !raizDele || caminhosIguais(raizDele, RAIZ);
-      res.resume();
-      callback(ehPainel ? (mesmaPasta ? "nosso" : "outra-pasta") : "alheio");
-    });
-  pedido.on("timeout", function () { pedido.destroy(); });
-  pedido.on("error", function () { callback("ninguem"); });
+  PainelNaPorta.quemAtende({ porta: PORTA, host: HOST, raiz: RAIZ, timeoutMs: 1500 }, callback);
 }
 
 function esperarSubir(tentativasRestantes, callback) {
@@ -132,6 +116,11 @@ function preparar() {
 
   Instalar.garantirPastas();
 
+  /* As skills do agente acompanham o pacote. Quem atualiza por `git pull` ou
+     extraindo a release por cima não roda o `npm install` de novo — e era só
+     por ele que a skill nova chegava. Calado quando está tudo em dia. */
+  Instalar.garantirSkills(function (m) { log(m.trim()); });
+
   var deps = Instalar.garantirDependencias(function (m) { log(m.trim()); });
   if (!deps.ok) {
     log("");
@@ -151,33 +140,7 @@ function preparar() {
   return true;
 }
 
-/* O vigia é quem executa o que os botões do painel pedem (regra 8). Sem ele o
-   clique some no silêncio. Ele é barato — um setInterval de 1 s lendo um
-   arquivo — e morre junto com esta janela, como o painel. */
-/* `solto`: o vigia sobrevive a esta janela e ESTA JANELA PODE FECHAR.
-   Sem isso o spawn segura o processo pai enquanto o filho viver — e o vigia
-   é um laço que não termina nunca. No caminho em que o painel já estava no ar,
-   o atalho tinha só duas coisas a fazer (subir o vigia e abrir o navegador) e
-   mesmo assim ficava pendurado para sempre: quem clicou duas vezes no
-   IAnalytic.cmd ganhava uma janela preta eterna com uma linha só de texto.
-   Achado por uma usuária nova em 27/08, que teve de fechar na mão.
-
-   No caminho em que ESTA janela subiu o painel, o pendurado é de propósito —
-   é ela que segura tudo, e a tela diz "feche esta janela para desligar". */
-function subirVigia(solto) {
-  try {
-    var v = childProcess.spawn(process.execPath, [path.join(RAIZ, "scripts", "vigia.js")], {
-      cwd: RAIZ, stdio: "ignore", detached: !!solto
-    });
-    v.on("error", function () { log("  (o vigia não subiu: os botões de tarefa não vão executar)"); });
-    if (solto && v.unref) v.unref();
-    return v;
-  } catch (e) {
-    log("  (o vigia não subiu: " + (e && e.message) + ")");
-    return null;
-  }
-}
-
+/* O servidor inicia o vigia. O atalho aguarda o painel e abre a aba. */
 function subirEAbrir() {
   log("");
   log("  Subindo o painel…");
@@ -193,10 +156,8 @@ function subirEAbrir() {
     process.exitCode = 1;
   });
 
-  var vigia = subirVigia();
 
   servidor.on("exit", function (codigo) {
-    if (vigia) { try { vigia.kill(); } catch (e) {} }
     if (codigo) log("  O painel encerrou com erro (código " + codigo + ").");
     process.exit(codigo || 0);
   });
@@ -227,9 +188,6 @@ responde(function (quem) {
   if (quem === "nosso") {
     log("");
     log("  O painel já estava no ar: " + ENDERECO);
-    /* de pé não quer dizer completo: um painel aberto antes desta versão não
-       tem vigia nenhum atrás dele */
-    subirVigia(true);   /* solto: esta janela não tem por que ficar aberta */
     abrirNavegador(ENDERECO);
     log("");
     return;
@@ -249,6 +207,21 @@ responde(function (quem) {
     log("");
     log("  Suba este numa porta livre:");
     log("      PORTA=" + (Number(PORTA) + 1) + " node abrir-painel.js");
+    log("");
+    process.exitCode = 1;
+    return;
+  }
+
+  /* ALGUÉM PEGOU A CONEXÃO E NÃO RESPONDEU.
+     Até 01/10/2026 isto contava como porta livre: o atalho subia outro
+     servidor, que morria com EADDRINUSE, e esperava em vão por ele. */
+  if (quem === "mudo") {
+    log("");
+    log("  A porta " + PORTA + " aceitou a conexão e não respondeu a tempo.");
+    log("  Pode ser um painel travado, ou outro programa — nada subiu por cima.");
+    log("");
+    log("  Feche o que estiver nela e rode de novo, ou escolha outra porta:");
+    log("      PORTA=8778 node abrir-painel.js");
     log("");
     process.exitCode = 1;
     return;

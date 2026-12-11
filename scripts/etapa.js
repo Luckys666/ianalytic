@@ -24,11 +24,11 @@ var ETAPAS = require("./etapas-lista.js").map(function (e) {
   return [e.chave, e.titulo];
 });
 
+/* onde mora o pedido é o nucleo/pedido.js quem diz (JOOM_PEDIDOS_DIR, pasta
+   em outro disco — LUC-457) */
 function pedidoAtual() {
-  var ultimo = path.join(RAIZ, "dados", "pedidos", "ULTIMO.json");
-  if (!fs.existsSync(ultimo)) return null;
-  var j = JSON.parse(fs.readFileSync(ultimo, "utf8").replace(/^﻿/, ""));
-  return path.join(RAIZ, "dados", "pedidos", j.id);
+  var Pedido = require("../nucleo/pedido.js");
+  return Pedido.pastaDe(Pedido.ultimo());
 }
 
 function marcar(chave, detalhe, estado) {

@@ -5,8 +5,8 @@
      fila/escolhas.json     fornecedores escolhidos (indice + variante)
      fila/meli.json         preco de venda e demanda
      fila/referencias.json  anuncios irmaos no MeLi
-     fila/visitas.json      visitas medidas na API do MeLi (opcional)
-     fila/avaliacoes.json   estrelas medidas na API do MeLi (opcional)
+     fila/visitas.json      visitas medidas na API do MeLi (se faltar: demanda nao medida, e o painel avisa)
+     fila/avaliacoes.json   estrelas medidas na API do MeLi (se faltar: card sem estrelas)
      resultados/<id>.json   imagem e URL de cada candidato
 
    Escrever isso a mao com 11 produtos e 28 fornecedores seria erro
@@ -19,9 +19,34 @@ var fs = require("fs");
 var path = require("path");
 var Links = require("../nucleo/links.js");
 var CalculoML = require("../nucleo/calculo-ml.js");
+var ContaDoProduto = require("../nucleo/conta-do-produto.js");
 var Regras = require("../nucleo/regras.js");
+var Kit = require("./kit-parser.js");
+var Demanda = require("../nucleo/demanda.js");
+var ColetaFornecedor = require("../nucleo/coleta-fornecedor.js");
 
 var RAIZ = path.join(__dirname, "..");
+
+/* O CUSTO DE ENTREGAR A VENDA DESTE FORNECEDOR. As duas pontas do kit: o que o
+   título do anúncio diz que UMA venda entrega (`kitSuspeito`, lido pelo
+   escolhas-da-funcao.js) e o que a variante escolhida diz que é — caixa com
+   preço por peça, conjunto, ou nada. Quem decide se multiplica é o
+   nucleo/conta-do-produto.js, o mesmo módulo que dá peso e comissão à conta;
+   aqui só se entrega a ele o que foi lido. */
+function entregaDoFornecedor(f) {
+  return ContaDoProduto.custoDeEntrega(f.valor, f.kitSuspeito || null, Kit.quantidadeDaVariante(f.variante), f.kitAmbiguo);
+}
+
+/* Custo em centavos — sem virar ZERO. `Math.round(0.004 * 100) / 100` é 0, e
+   custo abaixo de meio centavo é plausível neste domínio (o bico atomizador
+   saiu a R$ 0,28 a unidade). O 0 passava por todos os guards e
+   `avaliar(129.90, 0)` dava 63,84% de margem com custo que ninguém mediu
+   (auditoria de 27/08): abaixo de meio centavo, guarda o valor cheio. */
+function centavos(v) {
+  if (!(typeof v === "number" && isFinite(v) && v > 0)) return null;
+  var c = Math.round(v * 100) / 100;
+  return c > 0 ? c : v;
+}
 
 function marcarEtapa(chave, detalhe) {
   try {
@@ -72,6 +97,17 @@ function lerDaFila(nome, oQueE) {
 var escolhas = lerDaFila("escolhas.json", "os fornecedores escolhidos");
 var meli = lerDaFila("meli.json", "os precos de venda medidos no Mercado Livre");
 var refs = lerDaFila("referencias.json", "os anuncios irmaos");
+var ativoAntesMontagem = null;
+/* o pedido ativo e a pasta dele vêm do nucleo/pedido.js, perguntando pela
+   raiz em que ESTE script roda: na do projeto vale o JOOM_PEDIDOS_DIR; numa
+   cópia (travas) é a pasta da cópia (LUC-457) */
+var Pedido = require("../nucleo/pedido.js");
+try { ativoAntesMontagem = Pedido.ultimoEm(RAIZ).id; } catch(e) { /* fila avulsa */ }
+if (ativoAntesMontagem && String(meli.pedido || "") !== String(ativoAntesMontagem)) {
+  console.error("A fila pertence a outro pedido; refaca a busca atual antes de montar o painel.");
+  process.exit(1);
+}
+
 
 /* Foto do card. Vinha SO das referencias confirmadas, e referencia e
    opcional: quando o levantamento de irmaos nao roda (ou o
@@ -128,20 +164,20 @@ function medicaoDestaBusca(nome, meta) {
   return null;
 }
 
-/* visitas e avaliacoes sao opcionais: sem os scripts rodados, o
-   painel sai igual ao de antes, so sem a demanda medida */
+/* visitas e avaliacoes podem faltar (busca pelo terminal sem a conta do ML,
+   ou medicao que falhou): o painel sai igual ao de antes, so sem a demanda
+   medida, e diz isso. A busca pode seguir com demanda pendente. */
 var visitasMeta = null;
 var visitas = {};
 try {
-  visitasMeta = medicaoDestaBusca("visitas.json",
-    lerJson(path.join(RAIZ, "dados", "fila", "visitas.json")));
+  visitasMeta = lerJson(path.join(RAIZ, "dados", "fila", "visitas.json"));
   visitas = (visitasMeta && visitasMeta.itens) || {};
 } catch (e) { /* sem fila/visitas.json */ }
 
 var avaliacoes = {};
+var avalMeta = null;
 try {
-  var avalMeta = medicaoDestaBusca("avaliacoes.json",
-    lerJson(path.join(RAIZ, "dados", "fila", "avaliacoes.json")));
+  avalMeta = lerJson(path.join(RAIZ, "dados", "fila", "avaliacoes.json"));
   avaliacoes = (avalMeta && avalMeta.itens) || {};
 } catch (e) { /* sem fila/avaliacoes.json */ }
 /* Comissao REAL por anuncio (API oficial do ML: varia por categoria e tipo de
@@ -155,15 +191,26 @@ try {
   comissoesCfg = (comiMeta && comiMeta.itens) || {};
 } catch (e) { /* sem comissoes.json: vale o percentual da memoria de custos */ }
 
+var contextoDemanda = {pedido:meli.pedido, geradoEm:meli.geradoEm};
+function visitaEstado(id) { return Demanda.doEnvelope(visitasMeta,id,"visitas30d",contextoDemanda); }
+function avaliacaoEstado(id) { return Demanda.doEnvelope(avalMeta,id,"total",contextoDemanda); }
+Object.keys(visitas).forEach(function(id) { if (visitaEstado(id).valor === null) delete visitas[id]; });
+Object.keys(avaliacoes).forEach(function(id) { if (avaliacaoEstado(id).valor === null) delete avaliacoes[id]; });
+function visitasAgregadas(ids) { return Demanda.agregar(ids.map(visitaEstado)); }
+
 /* demanda agregada: alvo + referencias confirmadas sao anuncios do
    MESMO produto, entao a soma das series e a demanda DELE — e nao
    a de um anuncio sortudo */
 function montarDemanda(idsProduto) {
   var comVisita = idsProduto.filter(function (id) { return visitas[id]; });
-  var comAval = idsProduto.filter(function (id) { return avaliacoes[id]; });
-  if (!comVisita.length && !comAval.length) return null;
+  // A contagem da Joom Pulse já representa o catálogo do anúncio principal.
+  // Irmãos não consultados não são lacunas dessa contagem, nem parcelas a somar.
+  var idsAvaliacoes = avaliacaoEstado(idsProduto[0]).fonte === "joom_pulse" ? idsProduto.slice(0, 1) : idsProduto;
+  var comAval = idsAvaliacoes.filter(function (id) { return avaliacoes[id]; });
+  var visitasEstado = visitasAgregadas(idsProduto);
+  var avaliacoesEstado = Demanda.agregar(idsAvaliacoes.map(avaliacaoEstado));
 
-  var demanda = { anuncios: idsProduto.length };
+  var demanda = { anuncios: idsProduto.length, visitasEstado:visitasEstado, avaliacoesEstado:avaliacoesEstado, aprovacao:"pendente" };
 
   if (comVisita.length && visitasMeta) {
     var janela = visitasMeta.janelaDias || 150;
@@ -191,13 +238,14 @@ function montarDemanda(idsProduto) {
     /* anuncios irmaos de catalogo COMPARTILHAM as avaliacoes (a API
        devolve o mesmo conjunto para cada um) — somar sem deduplicar
        contaria a mesma avaliacao N vezes */
-    var vistos = {};
+    var vistos = {}, avalUnicos = [];
     comAval.forEach(function (id) {
       var a = avaliacoes[id];
       var assinatura = (a.total || 0) + "·" + (a.media || 0) + "·" +
         JSON.stringify(a.porMes || {});
       if (vistos[assinatura]) return;
       vistos[assinatura] = true;
+      avalUnicos.push(id);
       total += a.total || 0;
       (a.estrelas || []).forEach(function (n, j) { estrelas[j] += n || 0; });
       Object.keys(a.porMes || {}).forEach(function (m) {
@@ -207,6 +255,7 @@ function montarDemanda(idsProduto) {
     var contadas = estrelas.reduce(function (s, n) { return s + n; }, 0);
     var pontos = estrelas.reduce(function (s, n, j) { return s + n * (j + 1); }, 0);
     demanda.avaliacoesTotal = total;
+    demanda.avaliacoesEstado.valor = total;
 
     /* A média sai da distribuição quando ela existe (API oficial do ML). A
        fonte alternativa — o cubo da JoomPulse, usado desde que /reviews/item
@@ -218,7 +267,7 @@ function montarDemanda(idsProduto) {
       demanda.avaliacoesMedia = Math.round((pontos / contadas) * 10) / 10;
     } else {
       var somaPeso = 0, somaNota = 0;
-      comAval.forEach(function (id) {
+      avalUnicos.forEach(function (id) {
         var a = avaliacoes[id];
         if (!a || a.media == null) return;
         var peso = a.total || 1;
@@ -227,7 +276,7 @@ function montarDemanda(idsProduto) {
       });
       demanda.avaliacoesMedia = somaPeso ? Math.round((somaNota / somaPeso) * 10) / 10 : null;
     }
-    demanda.estrelas = estrelas;
+    demanda.estrelas = comAval.some(function(id) { return Array.isArray(avaliacoes[id].estrelas); }) ? estrelas : null;
     demanda.avaliacoesPorMes = Object.keys(porMes).sort().map(function (m) {
       return [m, porMes[m]];
     });
@@ -238,6 +287,14 @@ function montarDemanda(idsProduto) {
 
 var vendaPorId = {};
 meli.produtos.forEach(function (p) { vendaPorId[p.id] = p; });
+var resultadosPorId = {}, coletaPorId = {};
+(escolhas.falhasFornecedor || []).forEach(function (f) { coletaPorId[f.id] = f; });
+meli.produtos.forEach(function (p) {
+  var res = ColetaFornecedor.ler(path.join(RAIZ, "dados", "resultados", p.id + ".json"));
+  resultadosPorId[p.id] = res;
+  var coleta = ColetaFornecedor.doResultado(res);
+  if (coleta && (!coletaPorId[p.id] || res.falhaLeitura || coletaPorId[p.id].origem !== "painel")) coletaPorId[p.id] = coleta;
+});
 
 /* indice Pulse — demanda medida ÷ oferta conhecida, em 0..100. Demanda =
    visitas 30d somadas do alvo + irmaos confirmados (API oficial); oferta =
@@ -255,11 +312,13 @@ function indicePulse(ids) {
     if (v && typeof v.visitas30d === "number") { soma += v.visitas30d; medidos++; }
   });
   if (!medidos) return null;
+  var metrica = visitasAgregadas(ids);
   var porOferta = soma / ids.length;
   var valor = Math.max(0, Math.min(100, Math.round(25 * Math.log10(porOferta + 1))));
   return {
-    valor: valor,
-    classe: valor >= 75 ? "alta" : valor >= 50 ? "boa" : valor >= 25 ? "media" : "fraca",
+    estado: metrica.estado, cobertura:metrica.cobertura, fonte:metrica.fonte,
+    valor: metrica.estado === "medida" ? valor : null,
+    classe: metrica.estado !== "medida" ? "pendente" : valor >= 75 ? "alta" : valor >= 50 ? "boa" : valor >= 25 ? "media" : "fraca",
     visitas30d: soma,
     ofertas: ids.length,
     visitasPorOferta: Math.round(porOferta),
@@ -268,26 +327,16 @@ function indicePulse(ids) {
 }
 
 var achadosTodos = escolhas.produtos.map(function (p) {
-  var res = lerJson(path.join(RAIZ, "dados", "resultados", p.id + ".json"));
+  var res = resultadosPorId[p.id] || ColetaFornecedor.ler(path.join(RAIZ, "dados", "resultados", p.id + ".json"));
   var v = vendaPorId[p.id];
   if (!v) throw new Error("sem dado de venda para " + p.id);
 
-  /* quantas unidades ESTE fornecedor entrega por peca vendida — ver
-     scripts/calcular-roi.js. Fornecedor que vende sub-kit (10 bolinhas
-     por unidade num anuncio de 25) precisa de multiplicador proprio;
-     o unidadesPorVenda do produto so vale quando ele vende avulso. */
-  var unProduto = p.unidadesPorVenda || 1;
-  function multiplicadorDe(f) {
-    if (f.multiplicador != null) return f.multiplicador;
-    if (f.entrega && p.alvoEntrega) return p.alvoEntrega / f.entrega;
-    return unProduto;
-  }
-
   var fornecedores = p.fornecedores.filter(function (f) {
+    if (coletaPorId[p.id] && coletaPorId[p.id].estado === "falha") return false;
     /* se o refino por Haiku cortou este fornecedor (funcao diferente do
        alvo) depois que ele ja fora escolhido, ele nao vai ao painel */
     var cand = res.candidatos[f.indice];
-    return cand && !cand.cortado;
+    return cand && !cand.cortado && !cand.erro;
   });
 
   /* "Na dúvida, não entra" — a regra que o projeto defende desde o começo.
@@ -319,12 +368,18 @@ var achadosTodos = escolhas.produtos.map(function (p) {
     return cand && cand.visaoMatch === false;
   }).map(function (f) {
     var cand = res.candidatos[f.indice] || {};
+    var entregaRecusada=entregaDoFornecedor(f);
     return {
       valor: f.valor,
+      custoEfetivo:centavos(entregaRecusada.custo),
+      quantidade:{aConfirmar:entregaRecusada.aConfirmar,alternativa:entregaRecusada.alternativa?{custo:centavos(entregaRecusada.alternativa.custo),rotulo:entregaRecusada.alternativa.rotulo}:null},
+      entrega:entregaRecusada.entrega,
+      kitSuspeito: f.kitSuspeito || null, multiplicador:entregaRecusada.multiplicador, pesoDeclarado: cand.pesoDeclarado || null,
       imagem: cand.img || null,
       url: Links.joompro(cand.url, p.id),
       variante: f.variante || null,
       moqUn: f.moqUn != null ? f.moqUn : null,
+      visaoMatch: cand.visaoMatch,
       conferencia: f.conferencia || cand.conferencia || null
     };
   }).sort(function (a, b) { return (a.valor || 0) - (b.valor || 0); });
@@ -337,14 +392,137 @@ var achadosTodos = escolhas.produtos.map(function (p) {
     fornecedores = [];
   }
 
+  /* A MEDIDA DO ANÚNCIO (01/10/2026). O card de um anúncio de 115 mm usava a
+     variante de 107 mm de um fornecedor que vende 107/115/125/180 — a foto é
+     a mesma, e a visão não separa. O escolhas-da-funcao.js já escolhe a
+     variante da medida quando o fornecedor a tem. Quem NÃO tem (as variantes
+     dizem outra medida, nenhuma diz a do anúncio) não serve de destaque nem
+     de custo: sai da conta como o reprovado pela visão, e desce para a lista
+     de descartados com o motivo escrito. Se nenhum fornecedor tem a medida,
+     o produto sai do painel e vira contador (`ocultadosSemMedida`).
+     Isto filtra; não reordena — quem sobra mantém a ordem do escolhas.json. */
+  var foraDaMedida = fornecedores.filter(function (f) {
+    return f.medida && (f.medida.status === "outra" || f.medida.status === "sem-preco");
+  });
+  /* a medida sai do título do anúncio, então é a mesma em todo fornecedor */
+  var comMedida = (p.fornecedores || []).filter(function (f) { return f.medida; })[0];
+  if (foraDaMedida.length) {
+    fornecedores = fornecedores.filter(function (f) {
+      return !(f.medida && (f.medida.status === "outra" || f.medida.status === "sem-preco"));
+    });
+    foraDaMedida.forEach(function (f) {
+      var cand = res.candidatos[f.indice] || {};
+      var entregaDaMedida=entregaDoFornecedor(f);
+      descartados.push({
+        valor: f.valor,
+        custoEfetivo:centavos(entregaDaMedida.custo),
+        multiplicador:entregaDaMedida.multiplicador,entrega:entregaDaMedida.entrega,
+        kitSuspeito:f.kitSuspeito||null,pesoDeclarado:cand.pesoDeclarado||null,
+        quantidade:{aConfirmar:entregaDaMedida.aConfirmar,alternativa:entregaDaMedida.alternativa?{custo:centavos(entregaDaMedida.alternativa.custo),rotulo:entregaDaMedida.alternativa.rotulo}:null},
+        imagem: cand.img || null,
+        url: Links.joompro(cand.url, p.id),
+        variante: f.variante || null,
+        moqUn: f.moqUn != null ? f.moqUn : null,
+        visaoMatch: cand.visaoMatch,
+        conferencia: f.conferencia || cand.conferencia || null,
+        motivo: f.medida.motivo,
+        medida: f.medida
+      });
+    });
+    descartados.sort(function (a, b) { return (a.valor || 0) - (b.valor || 0); });
+  }
+
+  /* A OPÇÃO DE COMPRA (11/11/2026). A foto aprova o fornecedor; o custo é o de
+     UMA opção dele. Quando a conferência leu os nomes das opções e não
+     confirmou nenhuma como o produto (só refil, só peça avulsa, ou nome que
+     não deixa decidir), o fornecedor não serve de destaque nem de custo: sai
+     da conta como o da medida errada e desce para a lista dos que não servem,
+     com o motivo. Se isso esvazia a lista, o produto sai do painel e vira
+     contador (`ocultadosSemVariante`). Filtra; não reordena. */
+  function opcaoNaoConfirmada(f) {
+    return !!(f.varianteConferida && (f.varianteConferida.status === "duvida" || f.varianteConferida.status === "nenhuma"));
+  }
+  var semOpcao = fornecedores.filter(opcaoNaoConfirmada);
+  if (semOpcao.length) {
+    fornecedores = fornecedores.filter(function (f) { return !opcaoNaoConfirmada(f); });
+    semOpcao.forEach(function (f) {
+      var cand = res.candidatos[f.indice] || {};
+      var entregaDaOpcao = entregaDoFornecedor(f);
+      descartados.push({
+        valor: f.valor,
+        custoEfetivo: centavos(entregaDaOpcao.custo),
+        multiplicador: entregaDaOpcao.multiplicador, entrega: entregaDaOpcao.entrega,
+        kitSuspeito: f.kitSuspeito || null, pesoDeclarado: cand.pesoDeclarado || null,
+        quantidade: { aConfirmar: entregaDaOpcao.aConfirmar, alternativa: entregaDaOpcao.alternativa ? { custo: centavos(entregaDaOpcao.alternativa.custo), rotulo: entregaDaOpcao.alternativa.rotulo } : null },
+        imagem: cand.img || null,
+        url: Links.joompro(cand.url, p.id),
+        variante: f.variante || null,
+        moqUn: f.moqUn != null ? f.moqUn : null,
+        visaoMatch: cand.visaoMatch,
+        conferencia: f.conferencia || cand.conferencia || null,
+        motivo: f.varianteConferida.motivo,
+        varianteConferida: f.varianteConferida
+      });
+    });
+    descartados.sort(function (a, b) { return (a.valor || 0) - (b.valor || 0); });
+  }
+
+  /* DE QUAL FOTO VEIO CADA COISA (11/11/2026). A busca por imagem roda com até
+     três fotos: a principal (no modo foto, a que a pessoa enviou) e as dos
+     anúncios que casaram com ela. O resultado guardava quantos candidatos cada
+     uma trouxe e o card não dizia nada — a tela mostrava a foto de um anúncio
+     ao lado de cada fornecedor, e quem buscou por foto concluiu que a foto
+     dele não tinha sido usada. Vai para o card, foto a foto, inclusive a que
+     falhou: falha de envio não pode virar "0 candidatos" calado. */
+  var modoFoto = meli.origem === "modo-foto";
+  var fotosDaBusca = Array.isArray(res.fotos) ? res.fotos : [];
+  function origemDaFoto(n) {
+    var caminho = fotosDaBusca[n - 1];
+    return modoFoto && caminho && !/^https?:\/\//i.test(caminho) ? "enviada" : "anuncio";
+  }
+  var buscasPorFoto = (res.buscas || []).map(function (b) {
+    return {
+      foto: b.foto,
+      origem: origemDaFoto(b.foto),
+      /* null = a consulta não respondeu; 0 = respondeu e não havia nada */
+      achados: b.erro ? null : (typeof b.achados === "number" ? b.achados : null),
+      falhou: !!b.erro,
+      vazio: !!b.vazioAposEsperar
+    };
+  });
+  /* A foto principal, quando é a que a pessoa enviou e o painel consegue
+     servi-la (o server.js só entrega /dados/pedidos/<id>/foto-N.ext). */
+  var fotoPrincipal = res.fotoAlvo || fotoAlvo[p.id] || null;
+  var fotoReferencia = null;
+  if (modoFoto && fotoPrincipal && /^dados\/pedidos\/[A-Za-z0-9_-]+\/foto-\d+\.(jpe?g|png|webp|gif)$/i.test(fotoPrincipal)) {
+    fotoReferencia = { origem: "enviada", url: "/" + fotoPrincipal };
+  }
+
   fornecedores = fornecedores.map(function (f) {
     var cand = res.candidatos[f.indice];
     if (!cand) throw new Error(p.id + ": candidato #" + f.indice + " nao existe");
-    var mult = multiplicadorDe(f);
+    var ent = entregaDoFornecedor(f);
+    var mult = ent.multiplicador;
     return {
       valor: f.valor,
+      kitSuspeito: f.kitSuspeito || null, pesoDeclarado: cand.pesoDeclarado || null,
       multiplicador: Math.round(mult * 100) / 100,
-      entrega: f.entrega != null ? f.entrega : null,
+      medida: f.medida || null,
+      /* a leitura do nome da opção: { status: "confirmada" } ou null (ninguém
+         leu — o card diz "opção a confirmar" e não pinta a margem de verde) */
+      varianteConferida: f.varianteConferida || null,
+      /* em quais fotos da busca este fornecedor apareceu, com a origem de
+         cada uma ("enviada" = a foto de quem buscou; "anuncio" = do ML) */
+      vistoEm: (Array.isArray(cand.vistoEm) ? cand.vistoEm : (cand.daFoto ? [cand.daFoto] : []))
+        .map(function (n) { return { foto: n, origem: origemDaFoto(n) }; }),
+      entrega: ent.entrega,
+      /* quando só uma das pontas do kit falou: o motivo e o outro extremo da
+         conta, para o card dizer "a confirmar" em vez de afirmar */
+      quantidade: {
+        aConfirmar: ent.aConfirmar,
+        alternativa: ent.alternativa
+          ? { custo: centavos(ent.alternativa.custo), rotulo: ent.alternativa.rotulo } : null
+      },
       /* ZERO AQUI SERIA CUSTO INVENTADO. `Math.round(0.004 * 100) / 100` é 0,
          e custo por unidade abaixo de meio centavo é plausível neste domínio
          (o bico atomizador saiu a R$ 0,28 a unidade; um MOQ maior divide
@@ -353,14 +531,7 @@ var achadosTodos = escolhas.produtos.map(function (p) {
          `saudavel: true`: card publicado, margem de 64%, custo que ninguém
          mediu. O irmão `avaliar(x, null)` foi endurecido em 16/08; o zero
          explícito escapou. Achado na auditoria de 27/08. */
-      custoEfetivo: (function () {
-        var c = Math.round(f.valor * mult * 100) / 100;
-        if (c > 0) return c;
-        /* menos de meio centavo: guarda o valor cheio em vez de zerar, para a
-           conta continuar possível e honesta */
-        var cheio = f.valor * mult;
-        return cheio > 0 ? cheio : null;
-      })(),
+      custoEfetivo: centavos(ent.custo),
       moqUn: f.moqUn,
       moqValor: f.moqValor,
       /* ninguém confirmou que este fornecedor é o produto do anúncio — o
@@ -384,11 +555,13 @@ var achadosTodos = escolhas.produtos.map(function (p) {
       varianteAlvo: f.variante,
       variantePos: f.variantePos,
       varianteDe: f.varianteDe,
+      /* fornecedor que não listou as opções, com faixa de preço: a opção fica
+         a confirmar (LUC-508, ver escolhas-da-funcao.js) */
+      opcoesSemLista: f.opcoesSemLista || null,
       degraus: f.degraus,
-      /* Quantas unidades o ANÚNCIO parece entregar por venda, quando o título
-         diz. A conta abaixo assume 1 peça por venda; se isto vier preenchido, o
-         card avisa que o custo pode estar subestimado nessa proporção. Sinal,
-         nunca multiplicador — ver scripts/kit-parser.js. */
+      /* Quantas unidades o ANÚNCIO entrega por venda, quando o título diz.
+         Sozinho continua sendo sinal: só vira multiplicador quando a variante
+         do fornecedor também disse o que é (ver entregaDoFornecedor). */
       kitSuspeito: f.kitSuspeito || null
     };
   });
@@ -430,6 +603,12 @@ var achadosTodos = escolhas.produtos.map(function (p) {
     categoria: (v && v.categoria) || p.categoria || null,
     confianca: p.confianca,
     imagem: (refs[p.id] && refs[p.id][0] && refs[p.id][0].imagem) || fotoAlvo[p.id] || null,
+    /* MODO FOTO: a referência do produto é a foto que a pessoa enviou, não a
+       do anúncio que casou com ela. Foi com ESTA foto que a JoomPro foi
+       consultada primeiro e que a conferência comparou os candidatos; o card
+       tem de mostrar a mesma. `imagem` continua sendo a do anúncio (o
+       relatório e a base a usam, e ela abre fora do painel). */
+    fotoReferencia: fotoReferencia,
     venda: {
       preco: v.menorPreco,
       fonte: "Mercado Livre",
@@ -441,6 +620,9 @@ var achadosTodos = escolhas.produtos.map(function (p) {
       comissaoPct: (comissoesCfg[p.id] && typeof comissoesCfg[p.id].pct === "number")
         ? comissoesCfg[p.id].pct : null,
       comissaoTipo: (comissoesCfg[p.id] && comissoesCfg[p.id].listingType) || null,
+      comissaoOrigem: (comissoesCfg[p.id] && comissoesCfg[p.id].fonte) || null,
+      comissaoData: (comissoesCfg[p.id] && comissoesCfg[p.id].dataTabela) || null,
+      comissaoAviso: (comissoesCfg[p.id] && comissoesCfg[p.id].aviso) || null,
       /* demanda MEDIDA (nao estimada): visitas do anuncio alvo na
          API oficial do MeLi — scripts/visitas.js */
       visitas30d: visitas[p.id] ? visitas[p.id].visitas30d : null,
@@ -454,6 +636,7 @@ var achadosTodos = escolhas.produtos.map(function (p) {
           preco: r.preco,
           vendasMes: r.vendasMes,
           visitas30d: visitas[r.id] ? visitas[r.id].visitas30d : null,
+          visitasEstado: visitaEstado(r.id),
           vendedor: r.vendedor,
           nota: r.nota,
           avaliacoes: r.avaliacoes
@@ -463,6 +646,7 @@ var achadosTodos = escolhas.produtos.map(function (p) {
       demanda: montarDemanda(idsProduto)
     },
     custo: {
+      coleta: coletaPorId[p.id] || p.coleta || null,
       unidadesPorVenda: p.unidadesPorVenda,
       /* ofertas = candidatos que sobraram apos a conferencia funcional
          (os de funcao diferente do alvo entram cortados e nao contam) */
@@ -473,6 +657,17 @@ var achadosTodos = escolhas.produtos.map(function (p) {
          O painel mostra isso — fornecedor sumindo sem explicacao e o tipo de
          coisa que vira ticket de suporte num produto vendido. */
       descartadosPorVisao: reprovadosPelaVisao,
+      /* quantos vendem OUTRA medida que a do anúncio (107 mm num de 115) */
+      descartadosPorMedida: foraDaMedida.length,
+      /* quantos a foto aprovou e a leitura do nome das opções tirou: nenhuma
+         opção confirmada como o produto */
+      descartadosPorVariante: semOpcao.length,
+      /* foto a foto, quantos candidatos a busca por imagem trouxe (e qual
+         falhou); `candidatosUnicos` é o total sem repetição */
+      buscas: buscasPorFoto,
+      candidatosUnicos: (res.candidatos || []).length,
+      /* a medida que o título do anúncio declara, quando declara */
+      medidaDoAnuncio: comMedida ? comMedida.medida.alvo : null,
       /* AS EXIGÊNCIAS DA FICHA, na ordem em que foram escritas — são as
          colunas da tabela do card. Vêm daqui e não de varrer os candidatos:
          uma exigência que TODOS cumprem não aparece em nenhuma lista de falha,
@@ -560,20 +755,18 @@ if (EXIGIR_VISAO_APROVADA && !Regras.querVisao()) {
    decidir o corte pelo LUCRO REAL. Frete muda por faixa de peso, entao
    cada produto usa o SEU peso (config/pesos.json), igual ao pick() do
    app.js e ao calcular-viabilidade.js — nunca o padrao para todos. */
-var custosCfg = {};
-try { custosCfg = lerJson(path.join(RAIZ, "config", "custos.json")); }
-catch (e) { /* sem memoria: calculo-ml.js usa os padroes (operacional 10%, imposto 7%) */ }
-var pesosCfg = {};
-try { pesosCfg = lerJson(path.join(RAIZ, "config", "pesos.json")).pesos || {}; }
-catch (e) { /* sem pesos por produto: cada um cai no peso padrao da memoria */ }
+var Custos = require("../nucleo/custos.js");
+/* o padrao do pacote (config/custos.padrao.json) e, por cima, o de quem opera */
+var custosCfg = Custos.lerCustos();
+/* sem peso por produto: cada um cai no peso padrao da memoria */
+var pesosCfg = Custos.lerPesosInformados();
 
 var pesoPadraoKg = CalculoML.taxas(custosCfg).pesoKg;
 
 function custoEfetivoMelhor(a) {
   var f = a.custo.fornecedores[0];   /* o DESTAQUE (melhor match pela visao), o mesmo que o painel abre em pick(0) */
   if (!f) return null;
-  return f.custoEfetivo != null ? f.custoEfetivo
-    : (f.valor != null ? f.valor * (a.custo.unidadesPorVenda || 1) : null);
+  return ContaDoProduto.custoDoFornecedor(f, a.custo.unidadesPorVenda);
 }
 
 /* margem de CONTRIBUICAO (%) do destaque, pela Calculadora Marketfacil
@@ -581,11 +774,14 @@ function custoEfetivoMelhor(a) {
    venda. NAO desconta o operacional (custo fixo) — por isso e >= a margem de
    lucro. E a regra de corte do cliente (22/07): so vira card quem tem
    contribuicao >= MIN_CONTRIBUICAO_PCT. Substituiu o corte antigo por lucro. */
+/* Os parametros (peso informado, comissao medida) vem do mesmo
+   nucleo/conta-do-produto.js que o card e o relatorio final usam, e com o
+   MESMO insumo: a venda.comissaoPct do achado, que e o campo que vai para o
+   data.js. Ler o comissoes.json aqui seria um segundo caminho para o mesmo
+   numero — e foi um segundo caminho que deixou o relatorio com 55,1% onde o
+   card dizia 59,6% (01/10/2026). */
 function cfgDoProduto(a) {
-  var cfgProduto = Object.assign({}, custosCfg, { pesoPadraoKg: pesosCfg[a.id] || pesoPadraoKg });
-  var c = comissoesCfg[a.id];
-  if (c && typeof c.pct === "number") cfgProduto.comissaoMlPct = c.pct;
-  return cfgProduto;
+  return ContaDoProduto.parametros(custosCfg, ContaDoProduto.medidoDo(a, pesosCfg[a.id])).cfg;
 }
 
 function contribuicaoDoDestaque(a, efetivo) {
@@ -601,9 +797,7 @@ function contribuicaoDoDestaque(a, efetivo) {
    diagnóstico fica escondido num número que ninguém lê.
 
    Isso acontece em dois casos, e os dois são comuns:
-     · a conta do Mercado Livre não está conectada (meli-auth.js não acha token),
-       que é o estado NORMAL de qualquer máquina que não seja a de quem
-       desenvolveu — ou seja, a de todo cliente;
+     · a consulta pública do Mercado Livre não retorna o dado;
      · o visitas.js não fechou antes do montar-data.js e o visitas.json é da
        busca ANTERIOR, com ids que não batem com nenhum destes produtos.
 
@@ -616,8 +810,11 @@ var comDemandaMedida = achadosTodos.filter(function (a) {
   return v != null;
 }).length;
 var demandaMedida = comDemandaMedida > 0;
+achadosTodos.forEach(function(a) {
+  a.venda.demanda.aprovacao = Demanda.decidirCorte(a.venda.demanda.visitasEstado,MIN_VISITAS_30D).aprovacao;
+});
 
-var cortes = { semForn: 0, semMargem: 0, poucaVisita: 0, visaoReprovou: 0, semIdentidade: 0 };
+var cortes = { demandaPendente:0, semVariante: 0, semMedida: 0, semForn: 0, semMargem: 0, poucaVisita: 0, visaoReprovou: 0, semIdentidade: 0 };
 /* OS CORTADOS POR DEMANDA CONTINUAM NO ARQUIVO (13/08/2026, pedido do Lucas).
    O corte por visitas/dia some com a maioria dos produtos de nicho pequeno —
    43 de 59 na busca "berloque separador" —, e até hoje eles não existiam para
@@ -643,14 +840,44 @@ var semIdentidade = [];
      abaixoDaMargem   o achado inteiro + a contribuição que ele tem
      semFornecedor    o anúncio, sem custo porque não se achou candidato
      visaoReprovou    o anúncio + quantos candidatos a visão reprovou
+     semMedida        o anúncio + a medida dele + quantos vendem outra medida
 
    Como no de demanda, o CORTE NÃO MUDA — muda o que dá para ver. */
 var abaixoDaMargem = [];
 var semFornecedor = [];
 var visaoReprovou = [];
+var semMedida = [];
+/* o anúncio + quantos fornecedores a foto aprovou sem opção confirmada */
+var semVariante = [];
+function anuncioComDemanda(p) {
+  var a = achadosTodos.find(function (item) { return item.id === p.id; });
+  // Falha de fornecedor não invalida a medição independente do anúncio.
+  // Sem conta montada, recupera a demanda da mesma fila e pelo mesmo contrato.
+  var ids = [p.id];
+  (refs[p.id] || []).forEach(function (r) {
+    if ((!p.refs || p.refs.indexOf(r.id) !== -1) && ids.indexOf(r.id) === -1) ids.push(r.id);
+  });
+  return a || { id: p.id, nome: p.nome, venda: { preco: p.menorPreco, fonte: "Mercado Livre", demanda: montarDemanda(ids) } };
+}
+var falhasFornecedor = meli.produtos.filter(function (p) { return !!coletaPorId[p.id]; }).map(function (p) {
+  var resumo = anuncioComDemanda(p);
+  return resumoDoCortado(resumo,
+    Object.assign({}, coletaPorId[p.id], { temFornecedor: !!(resumo.custo && resumo.custo.fornecedores.length) }));
+});
+(escolhas.semCusto || []).forEach(function (id) {
+  var p = vendaPorId[id];
+  if (p && !coletaPorId[id]) semFornecedor.push(resumoDoCortado(anuncioComDemanda(p), {}));
+});
 
 /* Nem todo cortado tem conta para mostrar: sem fornecedor não há custo, e sem
    custo não há margem. Para esses vai o anúncio e o motivo, que é o que existe. */
+/* Os cortados pela opção de compra, pela medida e pela foto levam junto a
+   lista dos fornecedores que não serviram, com o custo de cada um (LUC-508).
+   O botão "ver conferência" da lista de cortados abre a tela de conferência,
+   e ela só conhecia a mediana das opções do fornecedor: o mesmo fornecedor
+   tinha um custo na lista dos que não servem e outro, com outra margem, na
+   conferência. Com a lista aqui, as duas telas dizem o mesmo número
+   (server.js, rota /api/conferencia). */
 function resumoDoCortado(a, extra) {
   var r = {
     id: a.id,
@@ -670,14 +897,33 @@ function resumoDoCortado(a, extra) {
 }
 var achados = achadosTodos.filter(function (a) {
   if (!a.custo.fornecedores.length) {
+    if (coletaPorId[a.id]) return false;
     /* Ficar sem fornecedor porque a VISÃO reprovou todos é diferente de nunca
        ter achado candidato — o primeiro quer dizer "o produto existe na JoomPro,
        mas não é este", o segundo, "não achei nada". Contar junto escondia a
        resposta mais útil das duas. */
-    if (a.custo.descartadosPorVisao > 0) {
+    /* A medida vem antes porque é o ÚLTIMO filtro: ela só corta quem a visão
+       deixou passar. Se ela esvaziou a lista, foi ela que tirou o produto. */
+    /* A opção de compra é o filtro que roda por último: se ela esvaziou a
+       lista, foi ela que tirou o produto. */
+    if (a.custo.descartadosPorVariante > 0) {
+      cortes.semVariante++;
+      semVariante.push(resumoDoCortado(a, {
+        candidatosSemOpcao: a.custo.descartadosPorVariante,
+        descartados: a.custo.descartados, unidadesPorVenda: a.custo.unidadesPorVenda
+      }));
+    } else if (a.custo.descartadosPorMedida > 0) {
+      cortes.semMedida++;
+      semMedida.push(resumoDoCortado(a, {
+        medidaDoAnuncio: a.custo.medidaDoAnuncio,
+        candidatosForaDaMedida: a.custo.descartadosPorMedida,
+        descartados: a.custo.descartados, unidadesPorVenda: a.custo.unidadesPorVenda
+      }));
+    } else if (a.custo.descartadosPorVisao > 0) {
       cortes.visaoReprovou++;
       visaoReprovou.push(resumoDoCortado(a, {
-        candidatosReprovados: a.custo.descartadosPorVisao
+        candidatosReprovados: a.custo.descartadosPorVisao,
+        descartados: a.custo.descartados, unidadesPorVenda: a.custo.unidadesPorVenda
       }));
     } else {
       cortes.semForn++;
@@ -705,17 +951,15 @@ var achados = achadosTodos.filter(function (a) {
      modo foto os irmaos sao OUTROS vendedores do MESMO produto, entao a demanda real e
      a soma — usar so a do alvo cortava produto bom (dispenser: alvo 61/30d cairia, mas
      alvo+irmaos = 418/30d passa). Fallback: visitas do alvo se nao houver indice. */
-  if (demandaMedida) {
-    var v = (a.venda.indice && typeof a.venda.indice.visitas30d === "number")
-      ? a.venda.indice.visitas30d : a.venda.visitas30d;
-    if (v == null || v < MIN_VISITAS_30D) {
-      cortes.poucaVisita++;
-      /* guarda quantas visitas ele TEM: é o número que explica o corte, e sem
-         ele o card apareceria sem dizer por que estava escondido */
-      a.visitasAferidas = v;
-      abaixoDaDemanda.push(a);
-      return false;
-    }
+  var medicao = a.venda.demanda.visitasEstado;
+  var decisao = Demanda.decidirCorte(medicao,MIN_VISITAS_30D);
+  a.venda.demanda.aprovacao = decisao.aprovacao;
+  if (decisao.aprovacao === "pendente") cortes.demandaPendente++;
+  if (decisao.aplicarCorte) {
+    cortes.poucaVisita++;
+    a.visitasAferidas = medicao.valor;
+    abaixoDaDemanda.push(a);
+    return false;
   }
   /* O PORTÃO VEM POR ÚLTIMO, e a ordem é a correção de um defeito meu.
      Ele nasceu antes dos cortes de margem e demanda, e com isso levava a
@@ -771,13 +1015,11 @@ var achados = achadosTodos.filter(function (a) {
 });
 
 if (!demandaMedida) {
-  console.log("⚠ demanda NÃO medida nesta busca — o corte por visitas/dia não foi aplicado.");
-  console.log("  Conecte a conta do Mercado Livre (node scripts/conectar-ml.js) para o painel");
-  console.log("  passar a ordenar e cortar por demanda real. Sem isso os cards saem sem esse filtro.");
+  console.log("O Mercado Livre nao informa mais visitas e avaliacoes oficiais. Demanda pendente nao significa zero vendas.");
 }
 /* "sem custo" mantem o sentido de sempre (nao achou fornecedor); os cortes
    por margem/visita sao motivos NOVOS e viram campos proprios no JOOM_DATA. */
-var totalSemCusto = escolhas.semCusto.length + cortes.semForn;
+var totalSemCusto = (escolhas.semCusto || []).filter(function (id) { return !coletaPorId[id]; }).length + cortes.semForn;
 
 /* args: o 1o nao-flag e a DATA; "--final" marca que ESTE e o montar-data FINAL
    da pipeline (sem-Fable, ou o re-mount pos-Fable) → busca CONCLUIDA. */
@@ -809,15 +1051,35 @@ var dataArg = argsMD.filter(function (a) { return a !== "--final"; })[0] || hoje
    11/08 ao reprocessar a fila de "semi joias" sob um pedido novo. */
 var pedidoAtivo = null;
 try {
-  pedidoAtivo = JSON.parse(fs.readFileSync(
-    path.join(RAIZ, "dados", "pedidos", "ULTIMO.json"), "utf8").replace(/^﻿/, "")).id;
+  pedidoAtivo = Pedido.ultimoEm(RAIZ).id;
 } catch (e) { /* sem pedido ativo: vale o do dado */ }
 
+var candidatosSemTitulo = 0;
+var arquivosDeCandidatosNaoLidos = 0;
+(meli.produtos || []).forEach(function (p) {
+  try {
+    var resultadoTitulo = lerJson(path.join(RAIZ, "dados", "resultados", p.id + ".json"));
+    candidatosSemTitulo += require("../nucleo/titulos.js").ausentes(resultadoTitulo.candidatos);
+  } catch (e) { arquivosDeCandidatosNaoLidos++; }
+});
 var payload = {
+  /* quanto a IA desta busca custou, somado chamada por chamada (corte 7,
+     nucleo/custo-ia.js). null = nenhuma chamada registrada. */
+  custoIA: (function () {
+    try {
+      var CustoIA = require("../nucleo/custo-ia.js");
+      var soma = CustoIA.somar(String(pedidoAtivo || meli.pedido || ""), RAIZ);
+      return soma ? { usd: soma.usd, chamadas: soma.chamadas, semValor: soma.semValor,
+        porEtapa: soma.porEtapa, frase: CustoIA.frase(soma) } : null;
+    } catch (e) { return null; }
+  })(),
+  candidatosSemTitulo: candidatosSemTitulo,
+  arquivosDeCandidatosNaoLidos: arquivosDeCandidatosNaoLidos,
   pedido: pedidoAtivo || meli.pedido,
   consulta: meli.palavraChave,
   atualizadoEm: dataArg,
   semCusto: totalSemCusto,
+  falhasFornecedor: falhasFornecedor,
   ocultadosSemMargem: cortes.semMargem,
   ocultadosPoucaVisita: cortes.poucaVisita,
   ocultadosVisaoReprovou: cortes.visaoReprovou,
@@ -825,6 +1087,13 @@ var payload = {
      fornecedor. Só é diferente de zero com o portão ligado — e é o número
      que diz quanto do painel dependia de um pareamento não conferido. */
   ocultadosSemIdentidade: cortes.semIdentidade,
+  /* Quantos ficaram de fora porque nenhum fornecedor vende a medida que o
+     anúncio declara (só havia 107 e 125 mm para um anúncio de 115). */
+  ocultadosSemMedida: cortes.semMedida,
+  /* Quantos ficaram de fora porque, nos fornecedores que a foto aprovou,
+     nenhuma opção de compra foi confirmada como o produto (só refil, peça
+     avulsa, ou nome que não deixa decidir). */
+  ocultadosSemVariante: cortes.semVariante,
   /* Como a comissão da busca foi rateada entre os parceiros. Vai para o
      painel para que a divisão uniforme seja visível, não uma promessa. */
   rateio: Links.resumoRateio(),
@@ -834,6 +1103,8 @@ var payload = {
      que um card com demanda comprovada, e quem decide compra tem que saber
      qual dos dois está olhando. */
   demandaMedida: demandaMedida,
+  resumoDemanda: Demanda.resumir(achadosTodos.map(function(a) { return a.venda.demanda.visitasEstado; })),
+  demandaPendente: cortes.demandaPendente,
   /* QUANTOS DESTAQUES NINGUÉM CONFERIU — o par honesto do `demandaMedida`.
      O painel já sabe dizer "não medi a demanda"; não sabia dizer "não conferi
      o fornecedor". O `escolhas-da-funcao.js` calcula `naoConferido` desde
@@ -874,6 +1145,8 @@ var payload = {
   }),
   semFornecedor: semFornecedor,
   visaoReprovou: visaoReprovou,
+  semMedida: semMedida,
+  semVariante: semVariante,
   naoReverificados: (escolhas.refazer || []).length,
   achados: achados
 };
@@ -895,11 +1168,41 @@ var saida =
 
 fs.writeFileSync(path.join(RAIZ, "data.js"), saida, "utf8");
 
-/* Arquiva na base do cliente — só no montar-data FINAL.
-   O re-mount depois do refino de visão roda este script de novo com o mesmo
-   pedido; sem a condição, cada busca entraria duas vezes na base e todo número
-   de histórico sairia dobrado. */
-if (buscaFinal) {
+/* QUANDO A BUSCA ENTRA NA BASE DO CLIENTE.
+   Era só no montar-data FINAL. Com a visão ligada, o final é o re-mount depois
+   da conferência — e se ela parar no meio, ele nunca vem. Foi o que aconteceu
+   na busca real de 01/10/2026 ("disco de corte"): 29 cards publicados no
+   painel inicial e, no Histórico e na Pesquisa, "1 busca · 1 produto", de uma
+   busca de agosto. O trabalho da busca existia e não chegava à tela.
+
+   Agora o painel inicial também arquiva quando a visão vai rodar, marcado com
+   a conferência PENDENTE. Duplicar não é risco: desde 13/08/2026 o
+   nucleo/banco.js aposenta a medição anterior do mesmo pedido a cada
+   salvarBusca ("um pedido, uma linha"), então o --final substitui a inicial.
+   Uma remontagem à mão sem visão e sem --final segue sem arquivar. */
+function mesmoPedidoDaMontagem(meli, escolhas, ativo) {
+  return !!(meli && escolhas && meli.pedido && escolhas.pedido && String(meli.pedido) === String(escolhas.pedido) && (!ativo || String(ativo) === String(meli.pedido)));
+}
+function arquivamento(final, comVisao, fase, temRegistro, contextoValido) {
+  if (contextoValido === false) return {arquivar:false, conferencia:null};
+  if (final) return { arquivar: true, conferencia: null };
+  if (temRegistro === null) return { arquivar: false, conferencia: null };
+  if (temRegistro) return { arquivar: false, conferencia: null };
+  if (comVisao && (fase === "rodando" || fase === "concluido")) return { arquivar: true, conferencia: "pendente" };
+  return { arquivar: false, conferencia: null };
+}
+var faseParaArquivar = null;
+try { faseParaArquivar = lerJson(path.join(Pedido.pastaDePedidosEm(RAIZ), pedidoAtivo || meli.pedido, "estado.json")).fase; }
+catch (e) { /* sem estado, nao presume conferencia pendente */ }
+var jaArquivada = false;
+try { jaArquivada = require("../nucleo/banco.js").temRegistroDoPedido(pedidoAtivo || meli.pedido); }
+catch (e) {
+  jaArquivada = null;  /* leitura desconhecida nunca autoriza reabrir um pedido */
+  console.warn("base do cliente · não foi possível confirmar o arquivamento anterior: " + e.message);
+}
+var arq = arquivamento(buscaFinal, Regras.querVisao(), faseParaArquivar, jaArquivada, mesmoPedidoDaMontagem(meli, escolhas, pedidoAtivo));
+
+if (arq.arquivar) {
   try {
     var Banco = require("../nucleo/banco.js");
 
@@ -928,8 +1231,10 @@ if (buscaFinal) {
       })
     });
 
-    var arquivado = Banco.salvarBusca(paraBase);
-    console.log("base do cliente · busca arquivada (" + arquivado.publicados + " produto(s))");
+    var arquivado = Banco.salvarBusca(paraBase, { conferencia: arq.conferencia });
+    if (arquivado.naoGravada) console.log("base do cliente · busca excluída preservada, sem novo arquivamento");
+    else console.log("base do cliente · busca arquivada (" + arquivado.publicados + " produto(s))" +
+      (arq.conferencia ? " · conferência de identidade ainda não terminou" : ""));
   } catch (e) {
     /* A base é histórico, não é o produto. Falhar aqui não pode derrubar a
        geração do painel, que é o que o usuário está esperando na tela. */
@@ -946,8 +1251,22 @@ if (semFoto.length) {
   semFoto.forEach(function (a) { console.warn("  - " + a.id + " " + a.nome); });
 }
 
+/* A FRASE DA BARRA FECHA A CONTA DA BUSCA (LUC-508, herdado da LUC-403). Ela
+   dizia só painel, sem custo, margem e visitas: o produto que a foto, a medida,
+   a opção de compra ou o portão de identidade tirou sumia da soma, e a barra
+   de uma busca de 5 anúncios dizia 4. Os mesmos cortes, com as mesmas
+   palavras, que a aba Buscar já soma (app.js, "fora do painel"). Corte que não
+   cortou nada não entra na frase. */
+/* a consulta de fornecedores que falhou e não deixou fornecedor nenhum: o
+   produto sai sem passar pelos cortes acima (a mesma conta da aba Buscar) */
+var semConsultaFornecedor = falhasFornecedor.filter(function (f) { return !f.temFornecedor; }).length;
 marcarEtapa("painel", achados.length + " no painel · " + totalSemCusto + " sem custo · " +
-  cortes.semMargem + " abaixo de " + MIN_CONTRIBUICAO_PCT + "% contrib · " + cortes.poucaVisita + " abaixo de " + MIN_VISITAS_DIA + " visita/dia");
+  cortes.semMargem + " abaixo de " + MIN_CONTRIBUICAO_PCT + "% contrib · " + cortes.poucaVisita + " abaixo de " + MIN_VISITAS_DIA + " visita/dia" +
+  (cortes.visaoReprovou ? " · " + cortes.visaoReprovou + " visão reprovou" : "") +
+  (cortes.semMedida ? " · " + cortes.semMedida + " sem custo confirmado para a medida" : "") +
+  (cortes.semVariante ? " · " + cortes.semVariante + " sem opção de compra confirmada" : "") +
+  (cortes.semIdentidade ? " · " + cortes.semIdentidade + " sem identidade confirmada" : "") +
+  (semConsultaFornecedor ? " · " + semConsultaFornecedor + " com falha na consulta de fornecedores" : ""));
 
 /* estado da busca p/ o painel — arquivo SEPARADO do progresso.json (que o
    etapa.js reescreve por inteiro, apagando campos extras). "rodando" = a
@@ -964,13 +1283,12 @@ try {
      painel esperava notícia do pedido novo. `meli.pedido` fica de reserva. */
     var idAtivo = null;
   try {
-    idAtivo = JSON.parse(fs.readFileSync(
-      path.join(RAIZ, "dados", "pedidos", "ULTIMO.json"), "utf8").replace(/^﻿/, "")).id;
+    idAtivo = Pedido.ultimoEm(RAIZ).id;
   } catch (e0) { /* sem pedido ativo: cai no do dado */ }
 
-  var pastaPedido = path.join(RAIZ, "dados", "pedidos", idAtivo || meli.pedido);
+  var pastaPedido = path.join(Pedido.pastaDePedidosEm(RAIZ), idAtivo || meli.pedido);
   if (!fs.existsSync(pastaPedido) && meli.pedido) {
-    pastaPedido = path.join(RAIZ, "dados", "pedidos", meli.pedido);
+    pastaPedido = path.join(Pedido.pastaDePedidosEm(RAIZ), meli.pedido);
   }
   if (fs.existsSync(pastaPedido)) {
     var arqEstado = path.join(pastaPedido, "estado.json");
@@ -1006,7 +1324,32 @@ console.log("  ocultados: " + cortes.semForn + " sem fornecedor · " + cortes.se
      desligado o número é sempre zero e a linha vira ruído */
   (EXIGIR_VISAO_APROVADA
     ? " · " + cortes.semIdentidade + " sem identidade confirmada"
-    : ""));
+    : "") +
+  /* o da medida só aparece quando cortou: anúncio sem medida no título não
+     passa por ele */
+  (cortes.semMedida ? " · " + cortes.semMedida + " sem custo utilizavel na medida do anuncio" : "") +
+  (cortes.semVariante ? " · " + cortes.semVariante + " sem opcao de compra confirmada como o produto" : ""));
+
+/* PESO ESTIMADO NAO E CORTE — e uma afirmacao a menos. O corte de margem acima
+   usou, para quem nao tem peso em config/pesos.json, o padrao da memoria de
+   custos; o card marca esses produtos e aqui o numero fica dito, em vez de so
+   existir na tela de quem abre card por card (decisao de 01/10/2026). */
+var pesosDeclaradosIgnorados = achados.filter(function(a) {return !!ContaDoProduto.parametros(custosCfg, ContaDoProduto.medidoDo(a,pesosCfg[a.id])).pesoDeclaradoIgnorado;}).length;
+if (pesosDeclaradosIgnorados) console.log("  " + pesosDeclaradosIgnorados + " declaração(ões) de peso não usadas: confira o peso real do pacote no card.");
+var comPesoEstimado = achados.filter(function (a) { return ContaDoProduto.parametros(custosCfg, ContaDoProduto.medidoDo(a, pesosCfg[a.id])).pesoEstimado; }).length;
+console.log("  peso do pacote: " + comPesoEstimado + " de " + achados.length +
+  " publicados com peso ESTIMADO (padrao de " + pesoPadraoKg + " kg da memoria de custos)" +
+  (comPesoEstimado ? " — o frete deles e chute; o card marca e o seletor de peso corrige" : ""));
+
+/* KIT, PELO MESMO MOTIVO: quantos destaques tiveram o custo multiplicado
+   porque as duas pontas falaram, e quantos ficaram "a confirmar" porque só
+   uma falou. Sem isto, "o multiplicador nunca disparou" e "nenhum produto era
+   kit" teriam a mesma cara no log. */
+var destaques = achados.map(function (a) { return a.custo.fornecedores[0] || {}; });
+var multiplicados = destaques.filter(function (f) { return f.multiplicador != null && f.multiplicador !== 1; }).length;
+var kitAConfirmar = destaques.filter(function (f) { return f.quantidade && f.quantidade.aConfirmar; }).length;
+console.log("  kit: " + multiplicados + " destaque(s) com o custo ajustado pela quantidade · " +
+  kitAConfirmar + " com a quantidade por pacote a confirmar");
 
 if (EXIGIR_VISAO_APROVADA && !achados.length && cortes.semIdentidade) {
   console.log("");
@@ -1017,7 +1360,7 @@ if (EXIGIR_VISAO_APROVADA && !achados.length && cortes.semIdentidade) {
 
 achados.forEach(function (a) {
   var f = a.custo.fornecedores[0];
-  var efetivo = f.custoEfetivo != null ? f.custoEfetivo : f.valor * a.custo.unidadesPorVenda;
+  var efetivo = ContaDoProduto.custoDoFornecedor(f, a.custo.unidadesPorVenda);
   var margem = Math.round(((a.venda.preco - efetivo) / a.venda.preco) * 100);
   var iq = a.venda.indice;
   console.log("  " + String(margem).padStart(4) + "%  " +

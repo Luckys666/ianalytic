@@ -1,0 +1,68 @@
+"use strict";
+var assert = require("assert"), fs = require("fs"), os = require("os"), path = require("path");
+var C = require("../nucleo/conta-do-produto.js"), Calc = require("../nucleo/calculo-ml.js");
+var cfg = { pesoPadraoKg: 0.3, impostoPct: 7, comissaoMlPct: 12 };
+var pd = { valor: "2 kg", gramas: 2000, fonte: "spec" };
+var registro = { id: "MLB4000000001", venda: { preco: 259.9, comissaoPct: 12 },
+  custo: { fornecedores: [{ pesoDeclarado: pd }] } };
+var p = C.parametros(cfg, C.medidoDo(registro, null));
+assert.equal(p.pesoFonte, "declarado");
+assert.equal(p.pesoKg, 3);
+assert.equal(p.pesoDeclaradoKg, 2);
+assert.equal(C.parametros(cfg, C.medidoDo(registro, 0.5)).pesoKg, 0.5);
+assert.equal(C.parametros(cfg, C.medidoDo(registro, 0.5)).pesoFonte, "informado");
+assert.equal(C.parametros(cfg, {}).pesoFonte, "padrao");
+for (var valor of ["2", "2 lb", "Other", "-2 kg", "2 kg / 10 kg", "2 kg - 10 kg", "2 kg ou 10 kg", "2 kg (variante A)"]) assert.equal(C.lerPesoDeclarado({ valor: valor, gramas: 2000 }).kg, null);
+assert.equal(C.lerPesoDeclarado({ valor: "2", rotulo: "Peso (kg)" }).kg, 2);
+assert.equal(C.lerPesoDeclarado({ valor: "850g" }).kg, 0.85);
+var segundo = { pesoDeclarado: { valor: "200g", fonte: "spec" } };
+assert.equal(C.parametros(cfg, C.medidoDo(registro, null, segundo)).pesoKg, 0.5);
+assert.equal(C.parametros(cfg, C.medidoDo(registro, null, {})).pesoFonte, "padrao");
+var kit = {multiplicador:50,pesoDeclarado:{valor:"120g"}};
+assert.equal(C.parametros(cfg,C.medidoDo(registro,null,kit)).pesoFonte,"padrao");
+assert.match(C.parametros(cfg,C.medidoDo(registro,null,kit)).pesoDeclaradoIgnorado,/quantidade/);
+assert.equal(C.parametros(cfg,C.medidoDo(registro,8,kit)).pesoKg,8);
+assert.equal(C.lerPesoDeclarado({valor:"1.000 g"}).kg,null);
+for(var ambiguo of ["1.000","1,000","1.000 g","1.000 gramas","1.000 kg"]) assert.equal(C.lerPesoDeclarado({valor:ambiguo,rotulo:"Peso (g)",fonte:"spec"}).kg,null);
+assert.equal(C.lerPesoDeclarado({valor:"1000",rotulo:"Peso (g)",fonte:"spec"}).kg,1);
+var fonteApp = fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+var dica = new Function("return (" + fonteApp.match(/function dicaDoPeso\(peso\) \{[\s\S]*?\n  \}/)[0] + ");")();
+assert.match(dica({fonte:"declarado"}),/estimada/);
+assert.ok(!dica({fonte:"declarado"}).includes("informado por você"));
+assert.match(dica({estimado:true,ignorado:"sem unidade"}),/sem unidade/);
+var kitDaEsteira = {multiplicador:1,kitSuspeito:50,pesoDeclarado:{valor:"120g"}};
+assert.equal(C.parametros(cfg,C.medidoDo(registro,null,kitDaEsteira)).pesoFonte,"padrao");
+assert.equal(C.parametros(cfg,C.medidoDo(registro,8,kitDaEsteira)).pesoKg,8);
+assert.equal(C.lerPesoDeclarado({valor:"30kg",rotulo:"Peso suportado"}).kg,null);
+assert.equal(C.lerPesoDeclarado({gramas:25000,fonte:"descrição"}).kg,null);
+var Coleta = require("./coleta.js");
+assert.equal(C.parametros(cfg,{pesoDeclarado:Coleta.lerProdutoDaApi({attributes:[{key:"Peso suportado",value:"30kg"}]}).pesoDeclarado}).pesoFonte,"padrao");
+assert.equal(C.parametros(cfg,{pesoDeclarado:Coleta.lerProdutoDaApi({description:"Capacidade de peso: 25 kg"}).pesoDeclarado}).pesoFonte,"padrao");
+assert.equal(C.rotuloDoPesoDeclarado(1.2),"1,2 kg");
+assert.equal(C.rotuloDoPesoDeclarado(0.12),"120 g");
+var montarFonte = fs.readFileSync(path.join(__dirname,"montar-data.js"),"utf8");
+var projetarRecusados = montarFonte.match(/var descartados = fornecedores\.filter\(function \(f\) \{[\s\S]*?\}\)\.sort\([^\n]+/)[0];
+var entregarRecusado=new Function("ContaDoProduto","Kit","return ("+montarFonte.match(/function entregaDoFornecedor\(f\) \{[\s\S]*?\n\}/)[0]+");")(C,require("./kit-parser.js"));
+var centavosRecusado=new Function("return ("+montarFonte.match(/function centavos\(v\) \{[\s\S]*?\n\}/)[0]+");")();
+var recusadosProjetados = new Function("fornecedores","res","Links","p","entregaDoFornecedor","centavos",projetarRecusados+"\nreturn descartados;")(
+  [{indice:0,valor:100,kitSuspeito:50,variante:"1 pc"}],{candidatos:[{visaoMatch:false,pesoDeclarado:pd}]},
+  {joompro:function(){return "teste";}},{id:"MLB4000000001"},entregarRecusado,centavosRecusado);
+assert.equal(recusadosProjetados[0].multiplicador,50);
+assert.equal(C.parametros(cfg,C.medidoDo(registro,null,recusadosProjetados[0])).pesoFonte,"padrao");
+var antes = Calc.avaliar(259.9, 123, cfg), depois = Calc.avaliar(259.9, 123, p.cfg);
+assert.equal(antes.frete, 21.65);
+assert.equal(depois.frete, 27.05);
+assert.ok(antes.margemContribuicaoPct >= 25 && depois.margemContribuicaoPct < 25);
+var tmp = fs.mkdtempSync(path.join(os.tmpdir(), "joom-peso-declarado-"));
+try {
+  var custos = require("../nucleo/custos.js").naRaiz(tmp);
+  custos.gravarPesos({ pesos: { a: 2, b: 3, c: 4 }, _fontes: { a: "manual (painel)", b: "joompro (spec): antigo" } });
+  assert.deepEqual(custos.lerPesosInformados(), { a: 2, c: 4 });
+  process.env.JOOM_BASE_DIR = path.join(tmp, "base");
+  var Banco = require("../nucleo/banco.js");
+  registro.custo.descartados = [{valor:100,pesoDeclarado:pd}];
+  Banco.salvarBusca({ pedido: "teste-peso-declarado", achados: [registro] });
+  assert.deepEqual(Banco.snapshotDoProduto(registro.id).fornecedores[0].pesoDeclarado, pd);
+  assert.deepEqual(Banco.snapshotDoProduto(registro.id).recusados[0].pesoDeclarado,pd);
+} finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+console.log("Peso declarado: precedência, unidade, fornecedor selecionado, corte de 25%, legado e snapshot aprovados.");

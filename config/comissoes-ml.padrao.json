@@ -1,0 +1,3858 @@
+{
+  "versao": 1,
+  "fonte": "https://www.mercadolivre.com.br/landing/custos-de-venda/tarifas-de-venda",
+  "data": "2026-10-17",
+  "coletadoEm": "2026-10-17T04:16:00Z",
+  "fonteDescontos": "https://www.mercadolivre.com.br/ajuda/51251",
+  "dataDescontos": "2026-10-17",
+  "fonteApi": "https://vendedores.mercadolivre.com.br/landing/custos-de-venda/tarifas-de-venda/api/get_category_price",
+  "somenteFolhas": false,
+  "paisConhecidos": {
+    "MLB260685": [
+      "MLB459715",
+      "MLB2528",
+      "MLB263532"
+    ],
+    "MLB418080": [
+      "MLB455249",
+      "MLB2527",
+      "MLB263532"
+    ],
+    "MLB188790": [
+      "MLB455277",
+      "MLB2526",
+      "MLB263532"
+    ],
+    "MLB263532": [],
+    "MLB2528": [
+      "MLB263532"
+    ],
+    "MLB271410": [
+      "MLB271397",
+      "MLB269932",
+      "MLB263532"
+    ],
+    "MLB263729": [
+      "MLB2528",
+      "MLB263532"
+    ],
+    "MLB188063": [
+      "MLB5672"
+    ],
+    "MLB270609": [
+      "MLB455249",
+      "MLB2527",
+      "MLB263532"
+    ],
+    "MLB2526": [
+      "MLB263532"
+    ],
+    "MLB455277": [
+      "MLB2526",
+      "MLB263532"
+    ]
+  },
+  "gruposDescontos": [
+    "Acessórios para Veículos",
+    "Agro",
+    "Alimentos e Bebidas",
+    "Antiguidades e Coleções",
+    "Arte, Papelaria e Armarinho",
+    "Bebês",
+    "Beleza e Cuidado Pessoal",
+    "Brinquedos e Hobbies",
+    "Calçados, Roupas e Bolsas",
+    "Câmeras e Acessórios",
+    "Casa, Móveis e Decoração",
+    "Celulares e Telefones",
+    "Construção",
+    "Eletrodomésticos",
+    "Eletrônicos, Áudio e Vídeo",
+    "Esportes e Fitness",
+    "Ferramentas",
+    "Festas e Lembrancinhas",
+    "Games",
+    "Indústria e Comércio",
+    "Informática",
+    "Instrumentos Musicais",
+    "Joias e Relógios",
+    "Mais Categorias",
+    "Saúde"
+  ],
+  "cobertura": "Uma chamada por categoria de nivel 2 (403), usando a 1a folha. Folhas do mesmo nivel 2 podem ter tarifa diferente; para uma folha especifica, chamar a mesma API com o id dela. Mais 11 categorias consultadas pelo ID exato, incluindo categorias-pai (taxa do pai apenas como sugestao).",
+  "custoFixo": "A conta mantem o custo por peso/preco de Envios e a comissao percentual. Os valores internos de fixed_cost da landing nao foram confirmados para esta logistica e nao alteram a formula.",
+  "categorias": [
+    {
+      "id": "MLB1002",
+      "nome": "Eletrônicos, Áudio e Vídeo - Televisores",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1004",
+      "nome": "Eletrônicos, Áudio e Vídeo - Aparelhos DVD e Bluray - DVD Players",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB100718",
+      "nome": "Câmeras e Acessórios - Equipamento de Revelação - Ampliadores",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB105318",
+      "nome": "Arte, Papelaria e Armarinho - Materiais Escolares - Agendas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1055",
+      "nome": "Celulares e Telefones - Celulares e Smartphones",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB10727",
+      "nome": "Acessórios para Veículos - Navegadores GPS para Vehículos - Aparelhos GPS",
+      "gold_special": 10,
+      "gold_pro": 15,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB107292",
+      "nome": "Calçados, Roupas e Bolsas - Camisas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB108704",
+      "nome": "Calçados, Roupas e Bolsas - Vestidos",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1088",
+      "nome": "Pet Shop - Gatos - Acessórios",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB108803",
+      "nome": "Calçados, Roupas e Bolsas - Agasalhos - Casacos e Jaquetas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB108831",
+      "nome": "Calçados, Roupas e Bolsas - Ternos",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1094",
+      "nome": "Pet Shop - Peixes - Alimentos",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB11172",
+      "nome": "Games - Consoles",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1118",
+      "nome": "Pet Shop - Cavalos - Cavalos e Éguas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB11180",
+      "nome": "Games - Acessórios para Consoles - Para Outros Consoles",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB11187",
+      "nome": "Informática - Cabos e Hubs USB - Hubs USB",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB11207",
+      "nome": "Games - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1126",
+      "nome": "Pet Shop - Outros",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB11290",
+      "nome": "Eletrônicos, Áudio e Vídeo - Pilhas e Carregadores - Carregadores de Pilhas",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB11400",
+      "nome": "Celulares e Telefones - VoIP - Adaptadores e Gateways",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB11466",
+      "nome": "Livros, Revistas e Comics - Catálogos",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1166",
+      "nome": "Brinquedos e Hobbies - Pelúcias",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1169",
+      "nome": "Música, Filmes e Seriados - Filmes Físicos",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1174",
+      "nome": "Música, Filmes e Seriados - Música",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB118026",
+      "nome": "Joias e Relógios - Acessórios Para Relógios - Caixas e Estojos",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB118039",
+      "nome": "Joias e Relógios - Porta Joias - Caixas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB118041",
+      "nome": "Casa, Móveis e Decoração - Enfeites e Decoração da Casa - Adesivos Decorativos",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB121405",
+      "nome": "Informática - PC de Mesa - All In One",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1222",
+      "nome": "Livros, Revistas e Comics - Revistas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1227",
+      "nome": "Livros, Revistas e Comics - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1228",
+      "nome": "Música, Filmes e Seriados - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB123918",
+      "nome": "Esportes e Fitness - Suplementos e Shakers - Coqueteleiras",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB123927",
+      "nome": "Esportes e Fitness - Mergulho - Capuzes",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB123941",
+      "nome": "Esportes e Fitness - Kitesurf - Capas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB123942",
+      "nome": "Esportes e Fitness - Surf e Bodyboard - Bodyboard",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB123979",
+      "nome": "Esportes e Fitness - Parapente - Capacetes",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB12443",
+      "nome": "Brinquedos e Hobbies - Brinquedos de Montar - Blocos e Formas de Montar",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB12447",
+      "nome": "Ferramentas - Ferramentas Pneumáticas - Aerógrafos",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1275",
+      "nome": "Beleza e Cuidado Pessoal - Outros",
+      "gold_special": 13,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1304",
+      "nome": "Esportes e Fitness - Futebol Americano - Bolas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1334",
+      "nome": "Esportes e Fitness - Vôlei - Bolas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB133950",
+      "nome": "Eletrônicos, Áudio e Vídeo - Media Streaming",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1341",
+      "nome": "Esportes e Fitness - Fitness e Musculação - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1358",
+      "nome": "Esportes e Fitness - Outros",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1371",
+      "nome": "Arte, Papelaria e Armarinho - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1417",
+      "nome": "Alimentos e Bebidas - Outros",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1441",
+      "nome": "Joias e Relógios - Pedra Preciosa e Semipreciosa",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1503",
+      "nome": "Construção - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1516",
+      "nome": "Agro - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1646",
+      "nome": "Eletrodomésticos - Ar e Ventilação - Ares Condicionados",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1652",
+      "nome": "Informática - Portáteis e Acessórios - Notebooks",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1671",
+      "nome": "Informática - Componentes para PC - Drives de Disquete",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB169598",
+      "nome": "Saúde - Massagem - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1736",
+      "nome": "Informática - Softwares - Anti-Vírus e Segurança",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB180137",
+      "nome": "Eletrônicos, Áudio e Vídeo - Drones e Acessórios - Drones",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB180337",
+      "nome": "Esportes e Fitness - Slackline",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB185489",
+      "nome": "Calçados, Roupas e Bolsas - Saias",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB186267",
+      "nome": "Casa, Móveis e Decoração - Banheiros - Boxes para Banheiro",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB186456",
+      "nome": "Games - Video Games",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB186462",
+      "nome": "Casa, Móveis e Decoração - Têxteis de Casa e Decoração - Almofadas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB186661",
+      "nome": "Casa, Móveis e Decoração - Cuidado da Casa e Lavanderia - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB188063",
+      "nome": "Acessórios para Veículos > Limpeza Automotiva",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "folha": false,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Acessórios para Veículos > Limpeza Automotiva > Limpeza Automotiva"
+    },
+    {
+      "id": "MLB188064",
+      "nome": "Calçados, Roupas e Bolsas - Bermudas e Shorts",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB188065",
+      "nome": "Calçados, Roupas e Bolsas - Calças",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB188790",
+      "nome": "Ferramentas > Ferramentas Elétricas > Corte > Esmerilhadeiras Angulares",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "folha": true,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Ferramentas > Ferramentas Elétricas > Esmerilhadeiras Angulares"
+    },
+    {
+      "id": "MLB1893",
+      "nome": "Indústria e Comércio - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1899",
+      "nome": "Eletrodomésticos - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB189908",
+      "nome": "Casa, Móveis e Decoração - Iluminação Residencial - Fita de LED",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1901",
+      "nome": "Casa, Móveis e Decoração - Jardim e Ar Livre - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1902",
+      "nome": "Casa, Móveis e Decoração - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB190970",
+      "nome": "Joias e Relógios - Joias e Bijuterias - Abotoaduras",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1910",
+      "nome": "Brinquedos e Hobbies - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1911",
+      "nome": "Calçados, Roupas e Bolsas - Outros",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1912",
+      "nome": "Informática - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1914",
+      "nome": "Câmeras e Acessórios - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1915",
+      "nome": "Celulares e Telefones - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1949",
+      "nome": "Antiguidades e Coleções - Cédulas e Moedas - Cédulas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB195961",
+      "nome": "Eletrônicos, Áudio e Vídeo - Acessórios para Áudio e Vídeo - Adaptadores",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB196488",
+      "nome": "Beleza e Cuidado Pessoal - Manicure e Pedicure - Acetonas",
+      "gold_special": 13,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1965",
+      "nome": "Brinquedos e Hobbies - Álbuns e Figurinhas - Figurinhas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB1985",
+      "nome": "Câmeras e Acessórios - Câmeras - Câmeras Analógicas",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB198901",
+      "nome": "Beleza e Cuidado Pessoal - Depilação - Aquecedores de Cera",
+      "gold_special": 13,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB199649",
+      "nome": "Beleza e Cuidado Pessoal - Cuidados com a Pele - Autobronzeador",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB200345",
+      "nome": "Esportes e Fitness - Rapel, Montanhismo e Escalada - Bastão",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB2220",
+      "nome": "Acessórios para Veículos - Peças de Carros e Caminhonetes - Baterias",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB223530",
+      "nome": "Esportes e Fitness - Equitação - Outros",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB225837",
+      "nome": "Esportes e Fitness - Patinetes e Scooters - Hoverboard",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB225884",
+      "nome": "Ingressos - Outros Ingressos",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB225897",
+      "nome": "Ingressos - Ingressos de Coleção",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB236053",
+      "nome": "Construção - Energia - Alicate Amperimetro",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB2483",
+      "nome": "Esportes e Fitness - Artes Marciais e Boxe - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB252412",
+      "nome": "Construção - Materiais de Obra - Alambrados",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB2526",
+      "nome": "Ferramentas > Ferramentas Elétricas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "folha": false,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Ferramentas > Ferramentas Elétricas > Ferramentas Elétricas"
+    },
+    {
+      "id": "MLB2528",
+      "nome": "Ferramentas > Acessórios para Ferramentas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "folha": false,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Ferramentas > Acessórios para Ferramentas > Acessórios para Ferramentas"
+    },
+    {
+      "id": "MLB255707",
+      "nome": "Ingressos - Shows",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB255708",
+      "nome": "Ingressos - Teatro e Cultura",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB256814",
+      "nome": "Festas e Lembrancinhas - Decoração de Festa - Banderinhas e Guirlandas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB257455",
+      "nome": "Ferramentas - Ferramentas Manuais - Almotolias",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB260364",
+      "nome": "Festas e Lembrancinhas - Plaquinhas para Festas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB260543",
+      "nome": "Bebês - Saúde do Bebê - Aspirador Nasal",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB260612",
+      "nome": "Acessórios para Veículos - Tuning - Cromados",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB260685",
+      "nome": "Ferramentas > Acessórios para Ferramentas > Para Ferramentas Rotativas > Discos e Rebolos",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "folha": true,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Ferramentas > Acessórios para Ferramentas > Discos e Rebolos"
+    },
+    {
+      "id": "MLB261133",
+      "nome": "Bebês - Chupetas e Mordedores - Chupeta Alimentadora",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB263532",
+      "nome": "Ferramentas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "folha": false,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Ferramentas > Level 2 Ferramentas > Ferramentas"
+    },
+    {
+      "id": "MLB263729",
+      "nome": "Ferramentas > Acessórios para Ferramentas > Kits para Micro Retíficas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "folha": true,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Ferramentas > Acessórios para Ferramentas > Kits para Micro Retíficas"
+    },
+    {
+      "id": "MLB264035",
+      "nome": "Bebês - Alimentação e Amamentação - Aquecedores De Mamadeiras",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB264201",
+      "nome": "Saúde - Suplementos Alimentares",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB264309",
+      "nome": "Saúde - Ortopedia - Botas Ortopédicas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB264678",
+      "nome": "Saúde - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB264683",
+      "nome": "Eletrônicos, Áudio e Vídeo - Peças para TV - Barras de Led",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB264711",
+      "nome": "Ferramentas - Caixas e Organizadores - Bancadas de Trabalho Dobráveis",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB264715",
+      "nome": "Beleza e Cuidado Pessoal - Artefatos para Cabelo - Escovas Elétricas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB264761",
+      "nome": "Beleza e Cuidado Pessoal - Higiene Pessoal - Absorventes para Axilas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 3,
+        "gold_pro": 5
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB264790",
+      "nome": "Beleza e Cuidado Pessoal - Barbearia - Bálsamos, Óleos e Tônicos",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB264861",
+      "nome": "Beleza e Cuidado Pessoal - Cuidados com o Cabelo - Coloração",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB2662",
+      "nome": "Antiguidades e Coleções - Esculturas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB268431",
+      "nome": "Informática - Tablets e Acessórios - E-readers",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB269583",
+      "nome": "Informática - Impressão - Bulk Ink",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB269934",
+      "nome": "Ferramentas - Ferramentas para Jardim - Aparadores de Cerca",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB269959",
+      "nome": "Construção - Mobiliário para Cozinhas - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270035",
+      "nome": "Construção - Pisos e Rejuntes - Azulejos e Pastilhas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270072",
+      "nome": "Brinquedos e Hobbies - Mesas e Cadeiras",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270112",
+      "nome": "Brinquedos e Hobbies - Instrumentos Musicais - Baterias",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270129",
+      "nome": "Saúde - Mobilidade - Andadores",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270151",
+      "nome": "Indústria e Comércio - Segurança Laboral - Coletes Refletivos",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270194",
+      "nome": "Mais Categorias - Equipamento para Tatuagens - Agulhas para Tatuagens",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270258",
+      "nome": "Esportes e Fitness - Golfe - Bolas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270271",
+      "nome": "Arte, Papelaria e Armarinho - Artigos de Armarinho - Anilinas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270334",
+      "nome": "Mais Categorias - Adultos - Artigos Eróticos para Festas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270341",
+      "nome": "Esportes e Fitness - Rugby - Bolas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270488",
+      "nome": "Informática - Limpeza de PCs - Ares Comprimidos",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270517",
+      "nome": "Instrumentos Musicais - Pianos e Teclados - Controladores Midi",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270518",
+      "nome": "Pet Shop - Roedores - Bebedouros e Comedouros",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270609",
+      "nome": "Ferramentas > Ferramentas Manuais > Corte e Desbaste > Cortadores de Piso",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "folha": true,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Ferramentas > Ferramentas Manuais > Cortadores de Piso"
+    },
+    {
+      "id": "MLB270871",
+      "nome": "Pet Shop - Insetos - Baratas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB270898",
+      "nome": "Pet Shop - Anfíbios e Répteis - Outros",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271066",
+      "nome": "Brinquedos e Hobbies - Brinquedos de Praia e Piscina - Brinquedos lança bolhas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271067",
+      "nome": "Construção - Encanamento - Boroscópios",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271219",
+      "nome": "Calçados, Roupas e Bolsas - Kits de Conjuntos de Roupa",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271229",
+      "nome": "Indústria e Comércio - Equipamento para Comércios - Carrinhos de Feira",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271274",
+      "nome": "Esportes e Fitness - Paintball - BBS",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271284",
+      "nome": "Construção - Loja das Tintas - Diluentes e Solventes",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271307",
+      "nome": "Bebês - Passeio do Bebê - Arnêses e Coleiras de Pulso",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271410",
+      "nome": "Ferramentas > Ferramentas para Jardim > Peças de Reposição > Lâminas e Facas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "folha": true,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Ferramentas > Ferramentas para Jardim > Lâminas e Facas"
+    },
+    {
+      "id": "MLB271458",
+      "nome": "Bebês - Banho do Bebê - Almofadas e Redes",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271606",
+      "nome": "Acessórios para Veículos - Pneus e Acessórios - Câmaras de Ar",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271644",
+      "nome": "Agro - Infra-estrutura Rural - Bebedouros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271645",
+      "nome": "Agro - Insumos Gadeiros - Comedouros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271664",
+      "nome": "Alimentos e Bebidas - Mercearia - Algas Marinhas Nori",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 3,
+        "gold_pro": 5
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271744",
+      "nome": "Mais Categorias - Esoterismo e Ocultismo - Cartas de Tarot",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271745",
+      "nome": "Esportes e Fitness - Beisebol e Softbol - Bolas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271798",
+      "nome": "Festas e Lembrancinhas - Artigos para Festas - Anéis",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB271872",
+      "nome": "Câmeras e Acessórios - Acessórios para Câmeras - Claquetes",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB272126",
+      "nome": "Informática - Acessórios de Antiestática - Embalagens Antiestáticas",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB272185",
+      "nome": "Indústria e Comércio - Embalagem e Logística - Aplicadores de Fita",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB27250",
+      "nome": "Calçados, Roupas e Bolsas - Macacão",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB27533",
+      "nome": "Calçados, Roupas e Bolsas - Moda Íntima e Lingerie - Roupa Intima - Cintas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB275584",
+      "nome": "Calçados, Roupas e Bolsas - Calçados - Alpargata",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB277418",
+      "nome": "Indústria e Comércio - Gráfica e Impressão - Codificadoras e Datadoras",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB277428",
+      "nome": "Calçados, Roupas e Bolsas - Indumentária Laboral e Escolar - Jalecos Escolares",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB277507",
+      "nome": "Pet Shop - Cães - Cadeiras de Rodas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB277534",
+      "nome": "Construção - Máquinas para Construção - Alisadoras de Piso",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB277580",
+      "nome": "Festas e Lembrancinhas - Kits Imprimíveis para Festas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB277603",
+      "nome": "Informática - Leitores e Scanners - Coletores de Dados",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB277635",
+      "nome": "Ferramentas - Medições e Instrumentação - Contadores Manuais",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB277646",
+      "nome": "Agro - Apicultura - Colmeias",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB277781",
+      "nome": "Festas e Lembrancinhas - Espuma, Serpentinas e Confete - Lança Confetes",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB278018",
+      "nome": "Calçados, Roupas e Bolsas - Leggings",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB278164",
+      "nome": "Brinquedos e Hobbies - Lançadores de Brinquedo - Arcos e Flechas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB278167",
+      "nome": "Eletrônicos, Áudio e Vídeo - Áudio - Assistentes Pessoais",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB278201",
+      "nome": "Esportes e Fitness - Pilates e Yoga - Blocos para Yoga e Pilates",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB278224",
+      "nome": "Brinquedos e Hobbies - Casinhas e Barracas - Barracas Infantis",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB278227",
+      "nome": "Informática - Criptomoedas - Carteiras para Criptomoedas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB278284",
+      "nome": "Mais Categorias - Artigos para Fumadores - Bongs para Narguilés",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB278295",
+      "nome": "Esportes e Fitness - Wakeboard e Esquí Acuático - Botas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB28208",
+      "nome": "Calçados, Roupas e Bolsas - Roupas para Bebês - Blusas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB28209",
+      "nome": "Bebês - Roupas de Bebê - Blusas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB2906",
+      "nome": "Celulares e Telefones - Rádio Comunicadores - Aparelhos Base de Rádio",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3014",
+      "nome": "Instrumentos Musicais - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB30181",
+      "nome": "Indústria e Comércio - Têxtil e Calçado - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3112",
+      "nome": "Calçados, Roupas e Bolsas - Blusas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB31447",
+      "nome": "Calçados, Roupas e Bolsas - Camisetas e Regatas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB31722",
+      "nome": "Antiguidades e Coleções - Filatelia - Cartões Postais",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3307",
+      "nome": "Informática - Palms e Handhelds - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3378",
+      "nome": "Informática - Periféricos para PC - Caixas de Som e Subwoofer",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3475",
+      "nome": "Antiguidades e Coleções - Pôsteres",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3530",
+      "nome": "Mais Categorias - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB363815",
+      "nome": "Acessórios para Veículos - Serviços Programados - Alinhamento e Balanceamento",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB371913",
+      "nome": "Ferramentas - Ferramentas Elétricas - Afiadores",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3752",
+      "nome": "Instrumentos Musicais - Instrumentos de Corda - Baixos",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB38172",
+      "nome": "Eletrônicos, Áudio e Vídeo - Componentes Eletrônicos - Conectores",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB38207",
+      "nome": "Eletrônicos, Áudio e Vídeo - Controles Remotos - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB38263",
+      "nome": "Câmeras e Acessórios - Cabos - Outros Cabos",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB38270",
+      "nome": "Câmeras e Acessórios - Lentes e Filtros - Anéis Adaptadores",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3886",
+      "nome": "Esportes e Fitness - Monitores Esportivos - Cintas Cardíacas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3895",
+      "nome": "Esportes e Fitness - Camping, Caça e Pesca - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3900",
+      "nome": "Esportes e Fitness - Tênis",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3905",
+      "nome": "Acessórios para Veículos - Som Automotivo - Alto-Falantes",
+      "gold_special": 10,
+      "gold_pro": 15,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3932",
+      "nome": "Acessórios para Veículos - Aces. de Motos e Quadriciclos - Alarmes para Motos",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB393561",
+      "nome": "Beleza e Cuidado Pessoal - Tratamentos de Beleza - Cintas Modeladoras",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB3938",
+      "nome": "Joias e Relógios - Outros",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB393901",
+      "nome": "Antiguidades e Coleções - Bandeiras",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB39492",
+      "nome": "Brinquedos e Hobbies - Brinquedos de Pegadinhas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB401166",
+      "nome": "Construção - Mobiliário para Banheiros - Bidês",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB40189",
+      "nome": "Festas e Lembrancinhas - Lembrancinhas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB40563",
+      "nome": "Bebês - Cercadinho",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB40588",
+      "nome": "Bebês - Higiene e Cuidados com o Bebê - Colônias",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 3,
+        "gold_pro": 5
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB40594",
+      "nome": "Bebês - Quarto do Bebê - Almofadas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB406028",
+      "nome": "Mais Categorias - Coberturas Estendidas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB4063",
+      "nome": "Câmeras e Acessórios - Instrumentos Ópticos  - Binóculos",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB407357",
+      "nome": "Esportes e Fitness - Natação - Faixas de Cabelo",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB408127",
+      "nome": "Saúde - Equipamento Médico - Aparelhos de Magnetoterapia",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB409151",
+      "nome": "Saúde - Terapias Alternativas - Almofadas Relaxantes",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB410877",
+      "nome": "Alimentos e Bebidas - Frescos - Achuras",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 3,
+        "gold_pro": 5
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB410885",
+      "nome": "Alimentos e Bebidas - Comida Preparada - Bandejas Doces e Salgadas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 3,
+        "gold_pro": 5
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB412366",
+      "nome": "Acessórios para Veículos - Acessórios de Linha Pesada - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB413190",
+      "nome": "Mais Categorias - Birutas de Vento",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB414036",
+      "nome": "Casa, Móveis e Decoração - Móveis para Casa - Barras para Bar",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB416712",
+      "nome": "Acessórios para Veículos - Ferramentas para Veículos - Cabines de Pintura",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB416841",
+      "nome": "Esportes e Fitness - Badminton - Bolas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB417963",
+      "nome": "Indústria e Comércio - Uniformes e Roupa de Trabalho - Calças de Trabalho",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB418046",
+      "nome": "Informática - Monitores e Acessórios - Bases Elevatórias",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB418080",
+      "nome": "Ferramentas > Ferramentas Manuais > Corte e Desbaste > Caixas de Meia Esquadria",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "folha": true,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Ferramentas > Ferramentas Manuais > Caixas de Meia Esquadria"
+    },
+    {
+      "id": "MLB418395",
+      "nome": "Ferramentas - Acessórios para Ferramentas - Baterias",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB418975",
+      "nome": "Eletrônicos, Áudio e Vídeo - Projetores e Telas - Capas e Estojos",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB419817",
+      "nome": "Eletrônicos, Áudio e Vídeo - Bolsas e Estojos - Capas para Controle Remoto",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB419942",
+      "nome": "Acessórios para Veículos - GNV - Kits Completos",
+      "gold_special": 10,
+      "gold_pro": 15,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB420033",
+      "nome": "Pet Shop - Aves e Acessórios - Anilhas de Marcação",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB421290",
+      "nome": "Construção - Acessórios de Construção - Andaimes",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB421328",
+      "nome": "Informática - Gift Cards",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB421370",
+      "nome": "Esportes e Fitness - Esqui e Snowboard - Outros",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB422155",
+      "nome": "Bebês - Alimentos para Bebês - Biscoitinhos de Bebês",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 3,
+        "gold_pro": 5
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB422165",
+      "nome": "Esportes e Fitness - Handebol - Bolas de Handebol",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB428967",
+      "nome": "Antiguidades e Coleções - Militaria e Afins - Aparelhos de Choque",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB429046",
+      "nome": "Acessórios para Veículos - Segurança Veicular - Bafômetros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB429246",
+      "nome": "Brinquedos e Hobbies - Brinquedos Eletrônicos - Bichinhos Eletrônicos",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB429306",
+      "nome": "Eletrodomésticos - Bebedouros e Purificadores - Abrandadores de Água",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB429358",
+      "nome": "Esportes e Fitness - Tênis, Paddle e Squash - Antivibradores",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB429409",
+      "nome": "Acessórios para Veículos - Limpeza Automotiva - Abrilhantadores",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB430275",
+      "nome": "Calçados, Roupas e Bolsas - Acessórios de Moda - Bonés, Chapéus e Boinas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB430391",
+      "nome": "Calçados, Roupas e Bolsas - Moda Praia",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB430419",
+      "nome": "Câmeras e Acessórios - Drones e Acessórios - Drones",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB430547",
+      "nome": "Ferramentas - Ferramentas Industriais - Balanceadoras de Rodas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB430987",
+      "nome": "Câmeras e Acessórios - Peças para Câmeras - Blocos Ópticos",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB431097",
+      "nome": "Ingressos - Eventos Esportivos",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB431098",
+      "nome": "Ingressos - Exposições",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB431454",
+      "nome": "Eletrônicos, Áudio e Vídeo - Acessórios para TV - Antenas Parabólicas",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB431595",
+      "nome": "Bebês - Maternidade - Absorventes para Seios",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 3,
+        "gold_pro": 5
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB431644",
+      "nome": "Beleza e Cuidado Pessoal - Artigos para Cabeleireiros - Outros",
+      "gold_special": 13,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB431648",
+      "nome": "Beleza e Cuidado Pessoal - Farmácia - Algodões",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB431829",
+      "nome": "Eletrônicos, Áudio e Vídeo - Cabos - Cabos Power",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB431891",
+      "nome": "Joias e Relógios - Canetas e Lapiseiras de Luxo",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB432027",
+      "nome": "Esportes e Fitness - Moda Fitness - Bolsas Esportivas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB432028",
+      "nome": "Calçados, Roupas e Bolsas - Moda Fitness - Bolsas Esportivas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB432654",
+      "nome": "Esportes e Fitness - Canoas, Caiaques e Infláveis - Assentos para Caiaques",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB432697",
+      "nome": "Esportes e Fitness - Hóquei - Outros",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB432827",
+      "nome": "Brinquedos e Hobbies - Brinquedos de Faz de Conta - Alimentos de Brinquedo",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB432904",
+      "nome": "Mais Categorias - Fornos Crematórios",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB432998",
+      "nome": "Acessórios para Veículos - Aces. de Carros e Caminhonetes - Exterior - Acabamentos para Racks",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB433019",
+      "nome": "Brinquedos e Hobbies - Jogos de Salão - Jogo de Roleta",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB433022",
+      "nome": "Mais Categorias - Licenças para Taxis",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB433537",
+      "nome": "Mais Categorias - Kits de Criminalística",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB433727",
+      "nome": "Celulares e Telefones - Acessórios para Celulares - Adesivos para Celulares",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB434742",
+      "nome": "Arte, Papelaria e Armarinho - Arte e Trabalhos Manuais - Adesivos para Frasco e Garrafa",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB434797",
+      "nome": "Instrumentos Musicais - Partituras e Letras - Bastões",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB435572",
+      "nome": "Informática - Projetores e Telas - Capas e Estojos",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB436272",
+      "nome": "Casa, Móveis e Decoração - Cozinha - Aventais",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB436434",
+      "nome": "Casa, Móveis e Decoração - Organização para Casa - Baús",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB436896",
+      "nome": "Joias e Relógios - Artigos de Joalharia - Materiais para Joalharia",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB437274",
+      "nome": "Acessórios para Veículos - Lubrificantes e Fluidos - Graxas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB437616",
+      "nome": "Livros, Revistas e Comics - Livros Físicos",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB437640",
+      "nome": "Brinquedos e Hobbies - Hobbies - Jogos de Mágica",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB437647",
+      "nome": "Brinquedos e Hobbies - Jogos de Tabuleiro e Cartas - Baralhos Espanhóis",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB437691",
+      "nome": "Brinquedos e Hobbies - Patins e Skates - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB437747",
+      "nome": "Brinquedos e Hobbies - Mini Veículos e Bicicletas - Bicicletas Infantis",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB437759",
+      "nome": "Bebês - Brinquedos para Bebês - Balanços",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB437760",
+      "nome": "Brinquedos e Hobbies - Brinquedos para Bebês - Balanços",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB438276",
+      "nome": "Esportes e Fitness - Esgrima - Espadas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB438285",
+      "nome": "Eletrodomésticos - Pequenos Eletrodomésticos - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB438496",
+      "nome": "Câmeras e Acessórios - Álbuns e Porta-retratos - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB438560",
+      "nome": "Instrumentos Musicais - Estúdio de Gravação - Interfaces de Áudio",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB438619",
+      "nome": "Celulares e Telefones - Tarifadores e Cabines - Cabines",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB438636",
+      "nome": "Games - Peças para Consoles - Para Outros Consoles",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB438774",
+      "nome": "Informática - Armazenamento - Disquetes",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB438976",
+      "nome": "Indústria e Comércio - Arquitetura e Desenho - Materiais",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439012",
+      "nome": "Esportes e Fitness - Jogos de Salão - Jogos de Boliche",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439159",
+      "nome": "Esportes e Fitness - Ciclismo - Bicicletas Ergométricas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439219",
+      "nome": "Celulares e Telefones - Telefonia Fixa e Sem Fio - Atendedores",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439281",
+      "nome": "Esportes e Fitness - Windsurfe - Acessórios",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439287",
+      "nome": "Esportes e Fitness - Futebol - Bombas de Ar",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439322",
+      "nome": "Indústria e Comércio - Publicidade e Promoção - Folhetos",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439348",
+      "nome": "Eletrodomésticos - Cuidado Pessoal - Balanças de Peso Corporal",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439359",
+      "nome": "Instrumentos Musicais - Equipamento para DJs - CD Players e CDJ",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439460",
+      "nome": "Acessórios para Veículos - Performance - Filtros e Lubrificantes",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439598",
+      "nome": "Games - Acessórios para PC Gaming - Cadeiras Gamer",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439752",
+      "nome": "Antiguidades e Coleções - Colecionáveis de Esportes",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB439767",
+      "nome": "Antiguidades e Coleções - Antiguidades - Artigos Marítimos Antigos",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB442408",
+      "nome": "Agro - Insumos Agrícolas - Fertilizantes",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB445795",
+      "nome": "Música, Filmes e Seriados - Cursos Completos",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB4472",
+      "nome": "Instrumentos Musicais - Caixas de Som",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB447782",
+      "nome": "Informática - Acessórios para PC Gaming - Cadeiras Gamer",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB4479",
+      "nome": "Instrumentos Musicais - Metrônomos",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB449878",
+      "nome": "Agro - Animais - Cavalos e Éguas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB45248",
+      "nome": "Instrumentos Musicais - Microfones e Amplificadores - Amplificadores",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB45425",
+      "nome": "Casa, Móveis e Decoração - Segurança para Casa - Campainhas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB454689",
+      "nome": "Casa, Móveis e Decoração - Camas, Colchões e Acessórios - Bases e Colchões Massageadores",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB454714",
+      "nome": "Ingressos - Eventos a Benefício",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB454828",
+      "nome": "Indústria e Comércio - Equipamento Médico - Aparelhos de Magnetoterapia",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB454969",
+      "nome": "Indústria e Comércio - Ferramentas Industriais - Balanceadoras de Rodas",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB45502",
+      "nome": "Acessórios para Veículos - Peças de Motos e Quadriciclos - Baterias",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB455216",
+      "nome": "Acessórios para Veículos - Tags de Pagamento de Pedágio",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB455277",
+      "nome": "Ferramentas > Ferramentas Elétricas > Corte",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "folha": false,
+      "data": "2026-10-17",
+      "caminhoDesconto": "Ferramentas > Ferramentas Elétricas > Corte"
+    },
+    {
+      "id": "MLB455309",
+      "nome": "Acessórios para Veículos - Rodas - Adesivos de Remendo para Pneus",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB455505",
+      "nome": "Alimentos e Bebidas - Kefir",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB455515",
+      "nome": "Brinquedos e Hobbies - Artes e Atividades - Areias Mágicas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB455550",
+      "nome": "Calçados, Roupas e Bolsas - Kimonos",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB455565",
+      "nome": "Alimentos e Bebidas - Congelados - Batatas Congeladas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 3,
+        "gold_pro": 5
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB455641",
+      "nome": "Instrumentos Musicais - Pedais e Acessórios - Cabos e Adaptadores",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB455868",
+      "nome": "Livros, Revistas e Comics - Ebooks",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456074",
+      "nome": "Construção - Aberturas - Beirais",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456083",
+      "nome": "Música, Filmes e Seriados - Filmes Online",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456084",
+      "nome": "Música, Filmes e Seriados - Seriados Online",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456161",
+      "nome": "Acessórios para Veículos - Peças de Linha Pesada - Baterias",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456272",
+      "nome": "Música, Filmes e Seriados - Vídeos de Receitas e DIY",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456481",
+      "nome": "Música, Filmes e Seriados - Conteúdo Esportivo",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456660",
+      "nome": "Pet Shop - Gaiolas para Animais",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456814",
+      "nome": "Agro - Agricultura de Precisão - Aparelhos GPS",
+      "gold_special": 10,
+      "gold_pro": 15,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456823",
+      "nome": "Agro - Armezenamento - Arejadores",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456840",
+      "nome": "Agro - Proteção de Culturas - Adjuvantes",
+      "gold_special": 9,
+      "gold_pro": 14,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456846",
+      "nome": "Agro - Lubrificantes e Fluidos - Aditivos",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456932",
+      "nome": "Agro - Fertilizantes",
+      "gold_special": 9,
+      "gold_pro": 14,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB456964",
+      "nome": "Agro - Sementes Agrícolas",
+      "gold_special": 9,
+      "gold_pro": 14,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457056",
+      "nome": "Agro - Produçao Animal - Outros",
+      "gold_special": 9,
+      "gold_pro": 14,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457075",
+      "nome": "Agro - Maquinaria Agrícola - Adubadoras",
+      "gold_special": 9,
+      "gold_pro": 14,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457083",
+      "nome": "Agro - Energia Renovável - Baterias Solares",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457119",
+      "nome": "Agro - Máquinas Forrageiras - Ceifadoras",
+      "gold_special": 9,
+      "gold_pro": 14,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457205",
+      "nome": "Agro - Peças Maquinaria Agrícola - Alimentadores",
+      "gold_special": 9,
+      "gold_pro": 14,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457265",
+      "nome": "Agro - Irrigação - Gotejadores para Irrigação",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457309",
+      "nome": "Pet Shop - Coelhos - Bolas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457376",
+      "nome": "Mais Categorias - Assinatura do MELI Plus",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457431",
+      "nome": "Festas e Lembrancinhas - Descartáveis para Festa - Bandejas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457434",
+      "nome": "Festas e Lembrancinhas - Equipamento para Festas - Carrinhos de Candy Bar",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457457",
+      "nome": "Festas e Lembrancinhas - Fantasias e Cosplay - Anéis",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457487",
+      "nome": "Festas e Lembrancinhas - Garrafas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457488",
+      "nome": "Festas e Lembrancinhas - Convites - Caixas para Convites",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457504",
+      "nome": "Festas e Lembrancinhas - Lembrancinhas para Fiestas - Aromatizadores",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457877",
+      "nome": "Brinquedos e Hobbies - Miniaturas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457886",
+      "nome": "Agro - Ferramentas de Trabalho - Antenas de Conectividade",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457889",
+      "nome": "Acessórios para Veículos - Acessórios Náuticos - Antenas de Conectividade",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457893",
+      "nome": "Saúde - Cuidado da Saúde - Anteojos Pregraduados",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457894",
+      "nome": "Brinquedos e Hobbies - Bonecos e Bonecas - Bebês Reborn",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457908",
+      "nome": "Esportes e Fitness - Tiro Esportivo - Armas de Gel",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB457961",
+      "nome": "Acessórios para Veículos - Peças Náuticas - Discos de Embreagem",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458011",
+      "nome": "Esportes e Fitness - Cotoveleiras",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458033",
+      "nome": "Pet Shop - Sabonete",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458036",
+      "nome": "Pet Shop - Coleiras",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458037",
+      "nome": "Pet Shop - Escovas e Pentes",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458038",
+      "nome": "Pet Shop - Petiscos para Animais",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458040",
+      "nome": "Pet Shop - Fraldas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458041",
+      "nome": "Pet Shop - Capas de chuva",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458042",
+      "nome": "Pet Shop - Cintos de segurança",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458043",
+      "nome": "Pet Shop - Repelentes Ultrassônicos",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458045",
+      "nome": "Pet Shop - Recipiente para Ração",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458046",
+      "nome": "Pet Shop - Laços",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458048",
+      "nome": "Pet Shop - Roupas de Inverno",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458049",
+      "nome": "Pet Shop - Botas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458050",
+      "nome": "Pet Shop - Cortadores de Unhas",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458051",
+      "nome": "Pet Shop - Creme Dental",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458206",
+      "nome": "Instrumentos Musicais - Baterias e Percussão - Afoxés",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458207",
+      "nome": "Mais Categorias - Bundle",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458208",
+      "nome": "Acessórios para Veículos - Motos - Motos e Scooters Elétricos",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458270",
+      "nome": "Mais Categorias - Health",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB458706",
+      "nome": "Brinquedos e Hobbies - Veículos de Brinquedo - Capacetes em Escala",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB459238",
+      "nome": "Mais Categorias - Defletores de Vento",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB459330",
+      "nome": "Celulares e Telefones - Smartwatches e Acessórios - Anéis Inteligentes",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB459591",
+      "nome": "Celulares e Telefones - Óculos - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB459661",
+      "nome": "Alimentos e Bebidas - Bebidas - Aperitivas não Alcoólicas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB459667",
+      "nome": "Casa, Móveis e Decoração - Instalações de Móveis",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB459686",
+      "nome": "Eletrônicos, Áudio e Vídeo - Caixas de Sincronização HDMI",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB459697",
+      "nome": "Pet Shop - Limpadores Oculares",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB459698",
+      "nome": "Pet Shop - Cuidados com os Ouvidos",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB459705",
+      "nome": "Mais Categorias - Home",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB46237",
+      "nome": "Festas e Lembrancinhas - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB46243",
+      "nome": "Brinquedos e Hobbies - Anti-stress e Engenho - Cubo Mágico",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB48544",
+      "nome": "Celulares e Telefones - Peças para Celular - Alto-falantes Internos",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB4901",
+      "nome": "Eletrônicos, Áudio e Vídeo - Outros Eletrônicos",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB49092",
+      "nome": "Indústria e Comércio - Gastronomia e Hotelaria - Cafeteiras",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB49096",
+      "nome": "Indústria e Comércio - Equipamento para Escritórios - Baias de Escritório",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB50495",
+      "nome": "Eletrodomésticos - Fornos e Fogões - Coifas e Depuradores",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB50665",
+      "nome": "Brinquedos e Hobbies - Piscinas de Bolas e Infláveis - Acessórios",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB50874",
+      "nome": "Brinquedos e Hobbies - Fantoches e Marionetas - Fantoches e Marionetas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB5122",
+      "nome": "Joias e Relógios - Piercings",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB5124",
+      "nome": "Joias e Relógios - Relógios - De Bolso",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB5236",
+      "nome": "Ferramentas - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB5364",
+      "nome": "Bebês - Segurança para Bebê - Babá Eletrônica",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB5365",
+      "nome": "Bebês - Andadores e Mini Veículos - Andadores",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 1,
+        "gold_pro": 3
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB5457",
+      "nome": "Antiguidades e Coleções - Outras Antiguidades",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB57843",
+      "nome": "Informática - Estabilizadores e No Breaks - Baterias",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB5802",
+      "nome": "Acessórios para Veículos - Outros",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB6156",
+      "nome": "Bebês - Outros",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB6217",
+      "nome": "Música, Filmes e Seriados - Seriados",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB6284",
+      "nome": "Beleza e Cuidado Pessoal - Perfumes",
+      "gold_special": 12,
+      "gold_pro": 17,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB63312",
+      "nome": "Informática - Conectividade e Redes - Antenas",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB67485",
+      "nome": "Brinquedos e Hobbies - Ar Livre e Playground - Camas Elásticas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB67859",
+      "nome": "Esportes e Fitness - Patín e Skateboard - Longboards",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB6989",
+      "nome": "Câmeras e Acessórios - Filmadoras",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB7022",
+      "nome": "Calçados, Roupas e Bolsas - Malas e Bolsas - Bolsas",
+      "gold_special": 14,
+      "gold_pro": 19,
+      "desconto": {
+        "gold_special": 2,
+        "gold_pro": 4
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB70617",
+      "nome": "Beleza e Cuidado Pessoal - Maquiagem - Kit de Maquiagem",
+      "gold_special": 13,
+      "gold_pro": 17,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB72749",
+      "nome": "Instrumentos Musicais - Instrumentos de Sopro - Acordeões e Concertinas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB73046",
+      "nome": "Eletrodomésticos - Lavadores - Lava-Louças",
+      "gold_special": 11,
+      "gold_pro": 16,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB74116",
+      "nome": "Games - Fliperamas e Arcade - Outros",
+      "gold_special": 13,
+      "gold_pro": 18,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB76481",
+      "nome": "Eletrodomésticos - Refrigeração - Adegas Climatizadas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": {
+        "gold_special": 0,
+        "gold_pro": 2
+      },
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB85855",
+      "nome": "Pet Shop - Guias para Animais",
+      "gold_special": 12.5,
+      "gold_pro": 17.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    },
+    {
+      "id": "MLB9910",
+      "nome": "Esportes e Fitness - Basquete - Bolas",
+      "gold_special": 11.5,
+      "gold_pro": 16.5,
+      "desconto": null,
+      "data": "2026-10-17"
+    }
+  ]
+}

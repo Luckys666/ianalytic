@@ -1,8 +1,8 @@
 /* nucleo/fotos-da-busca.js — QUANTAS fotos vão buscar fornecedor, e quais
  *
  * POR QUE ISTO EXISTE
- * O roteiro que o painel grava em cada pedido (campo `instrucoes`) manda, no
- * item 6:
+ * O roteiro que o painel gravava em cada pedido até 01/10/2026 (campo
+ * `instrucoes`; hoje ele guarda só um registro) mandava, no item 6:
  *
  *     "Rodar de 3 a 4 fotos DIFERENTES do mesmo produto, PARA CADA PRODUTO —
  *      cada foto devolve um conjunto distinto de fornecedores, e é isso que

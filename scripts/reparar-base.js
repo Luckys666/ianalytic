@@ -41,6 +41,7 @@ var APLICAR = process.argv.indexOf("--aplicar") >= 0;
 
 var ARQ = path.join(RAIZ, "dados", "base", "produtos.jsonl");
 var CalculoML = require("../nucleo/calculo-ml.js");
+var ContaDoProduto = require("../nucleo/conta-do-produto.js");
 
 function lerJson(p, padrao) {
   try { return JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, "")); }
@@ -81,19 +82,24 @@ function fornecedoresDe(id) {
   });
 }
 
-var custos = lerJson(path.join(RAIZ, "config", "custos.json"), {});
-var pesos = (lerJson(path.join(RAIZ, "config", "pesos.json"), {}) || {}).pesos || {};
+var Custos = require("../nucleo/custos.js");
+var custos = Custos.lerCustos();
+var pesos = Custos.lerPesosInformados();
 var comissoes = (lerJson(path.join(RAIZ, "dados", "fila", "comissoes.json"), {}) || {}).itens || {};
-var pesoPadraoKg = CalculoML.taxas(custos).pesoKg;
 
 /* A MESMA conta do painel — inclusive a comissão real do anúncio. Se aqui
    usasse o percentual único, a coluna do histórico discordaria do card, e duas
-   telas com números diferentes para a mesma coisa é pior que uma coluna vazia. */
+   telas com números diferentes para a mesma coisa é pior que uma coluna vazia.
+
+   A comissão é a DA LINHA (`comissaoPct`, medida na busca dela — o laço abaixo
+   a completa a partir do comissoes.json antes de chegar aqui), que é a mesma
+   que o cartão do Histórico lê. Até 01/10/2026 esta função lia só o
+   comissoes.json, que é o da busca de AGORA: uma linha de busca antiga, com a
+   comissão já guardada, saía com o padrão da memória. Os parâmetros vêm do
+   nucleo/conta-do-produto.js, o mesmo do card e do relatório final. */
 function margemDe(linha) {
-  if (linha.precoVenda == null || linha.custoEfetivo == null) return null;
-  var cfg = Object.assign({}, custos, { pesoPadraoKg: pesos[linha.id] || pesoPadraoKg });
-  var c = comissoes[linha.id];
-  if (c && typeof c.pct === "number") cfg.comissaoMlPct = c.pct;
+  if (linha.precoVenda == null || ContaDoProduto.custoValido(linha.custoEfetivo) == null) return null;
+  var cfg = ContaDoProduto.parametros(custos, ContaDoProduto.medidoDo(linha, pesos[linha.id])).cfg;
   return CalculoML.avaliar(linha.precoVenda, linha.custoEfetivo, cfg).margemContribuicaoPct;
 }
 
@@ -127,14 +133,20 @@ linhas.forEach(function (linha) {
   /* A COMISSÃO MEDIDA, para as linhas que a base guardou antes de 27/08/2026.
      Sem ela, o cartão do Histórico refaz a margem com o padrão da Memória de
      custos e chega a outro número — a mesma linha aparecia com 73,6% na
-     tabela e 67,6% no cartão. Aqui só se copia o que já foi MEDIDO: se a
-     comissão daquele anúncio não foi medida (o arquivo de comissões nasce na
+     tabela e 67,6% no cartão. Taxa de tabela so completa um registro com o
+     mesmo preco usado na consulta: desconto de outra faixa nao cruza buscas.
+     Sem fonte compativel (o arquivo de comissões nasce na
      busca e não acompanha o pacote), o campo fica
      de fora, e a falta continua honesta. */
   if (p.comissaoPct == null) {
     var cm = comissoes[p.id];
-    if (cm && typeof cm.pct === "number") {
+    if (cm && typeof cm.pct === "number" &&
+        (cm.fonte !== "tabela-mercadolivre" || cm.precoBase === p.precoVenda)) {
       p.comissaoPct = cm.pct;
+      p.comissaoOrigem = cm.fonte || null;
+      p.comissaoTipo = cm.listingType || null;
+      p.comissaoData = cm.dataTabela || null;
+      p.comissaoAviso = cm.aviso || null;
       conta.comissao = (conta.comissao || 0) + 1; mexeu = true;
     } else conta.semFonte.comissao = (conta.semFonte.comissao || 0) + 1;
   }

@@ -82,27 +82,23 @@ function achado(o) {
       precoLider: o.preco,
       comissaoPct: o.comissaoPct || 14,
       comissaoTipo: "clássico",
-      visitas30d: o.visitas30d,
-      visitasTotal: o.visitas30d * 4,
-      indice: o.indice,
+      visitas30d: null,
+      visitasTotal: null,
+      indice: null,
       referencias: [],
       demanda: {
         anuncios: o.anuncios || 1,
         janelaDias: 30,
         inicio: "2026-07-14",
-        visitasPorDia: Math.round(o.visitas30d / 30),
-        visitasJanela: o.visitas30d,
-        avaliacoesTotal: o.avaliacoes || 0,
-        avaliacoesMedia: o.nota || 0,
-        estrelas: o.avaliacoes
-          ? { 1: Math.round(o.avaliacoes * 0.02), 2: Math.round(o.avaliacoes * 0.03),
-              3: Math.round(o.avaliacoes * 0.07), 4: Math.round(o.avaliacoes * 0.28),
-              5: Math.round(o.avaliacoes * 0.60) }
-          : {},
-        avaliacoesPorMes: o.avaliacoes
-          ? [{ mes: "2026-06", n: Math.round(o.avaliacoes * 0.4) },
-             { mes: "2026-07", n: Math.round(o.avaliacoes * 0.6) }]
-          : []
+        visitasPorDia: [],
+        visitasJanela: null,
+        avaliacoesTotal: null,
+        avaliacoesMedia: null,
+        estrelas: {},
+        avaliacoesPorMes: [],
+        aprovacao: "pendente",
+        visitasEstado: { estado: "indisponivel", motivo: "403", fonte: "mercado_livre", valor: null, pedido: "DEMONSTRACAO", quando: "2026-10-16T00:00:00Z" },
+        avaliacoesEstado: { estado: "indisponivel", motivo: "403", fonte: "mercado_livre", valor: null, pedido: "DEMONSTRACAO", quando: "2026-10-16T00:00:00Z" }
       }
     },
     custo: {
@@ -126,12 +122,12 @@ var DADOS = {
      quê"). Zerados, o demo mostraria só a metade bonita. */
   semCusto: 2,
   ocultadosSemMargem: 3,
-  ocultadosPoucaVisita: 5,
+  ocultadosPoucaVisita: 0,
   ocultadosVisaoReprovou: 1,
 
   rateio: null,
   semAfiliacao: false,
-  demandaMedida: true,
+  demandaMedida: false,
   destaquesNaoConferidos: 1,
   minVisitasDia: 5,
   abaixoDaDemanda: [],

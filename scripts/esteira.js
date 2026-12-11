@@ -12,8 +12,9 @@
 
    O painel inicial sobe em ~40s (ordem visual crua). O refino de VISÃO (Fable,
    ~3min, disparado pela coleta) re-monta o painel sozinho quando termina, com
-   os "✓ foto confere" / "⚠ foto difere". Rode as visitas/avaliações do ML em
-   paralelo à parte (visitas.js + avaliacoes.js) — não dependem da JoomPro.
+   os resultados de identidade. Visitas e avaliacoes devem terminar ANTES
+   da montagem; buscar.js/modo-foto.js garantem isso via demanda-ml.js.
+   A execucao direta usa apenas medicoes com provenance da fila atual.
    ============================================================ */
 var { execFileSync } = require("child_process");
 var path = require("path");
@@ -50,14 +51,9 @@ process.on("exit", function () {
      caminho de sucesso, aberto de novo pelo caminho de erro.
      Só passamos a posse se o processo estiver mesmo vivo — apontar a trava
      para um pid morto é pior que não travar, porque parece que travou. */
-  try {
-    var pv = JSON.parse(fs.readFileSync(Trava.ARQ, "utf8")).pidVisao || null;
-    if (pv && Trava.processoVivo(pv)) {
-      Trava.passarPara(pv, "refino de visão (a esteira caiu no meio)");
-      return;
-    }
-  } catch (e) { /* sem arquivo de trava legível: solta abaixo */ }
-  Trava.soltar();
+  /* A decisão (passar, soltar, ou avisar que não deu) mora no nucleo/trava.js,
+     onde o scripts/testar-trava.js a executa de verdade. */
+  Trava.encerrarDono("refino de visão (a esteira caiu no meio)");
 });
 
 var d = new Date();
@@ -68,8 +64,8 @@ var data = process.argv[2] || dataHoje;
 /* marca a busca como RODANDO desde o inicio (arquivo separado do progresso.json)
    p/ o painel esconder cards velhos ate a pipeline concluir. */
 try {
-  var _ult = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "dados", "pedidos", "ULTIMO.json"), "utf8").replace(/^﻿/, ""));
-  var _pp = path.join(__dirname, "..", "dados", "pedidos", _ult.id);
+  var _Pedido = require("../nucleo/pedido.js");
+  var _pp = _Pedido.pastaDe(_Pedido.ultimo());
   if (fs.existsSync(_pp)) fs.writeFileSync(path.join(_pp, "estado.json"),
     JSON.stringify({ fase: "rodando", em: new Date().toISOString() }, null, 2), "utf8");
 } catch (e) { /* cosmetico */ }
@@ -85,7 +81,8 @@ run("escolhas-da-funcao.js");
    Por isso as duas chamam a MESMA funcao — duas copias da mesma expressao
    booleana divergem no primeiro dia em que alguem mexe numa e esquece a outra,
    e foi assim que a chave da aba Regras passou a nao ligar nada. */
-var comVisao = require("../nucleo/regras.js").querVisao();
+var comVisao = require("../nucleo/regras.js").querVisao() &&
+  require("../nucleo/coleta-fornecedor.js").idsParaVisao(path.join(__dirname, "..")).length > 0;
 run("montar-data.js", comVisao ? [data] : [data, "--final"]);
 
 /* Etapa 3 (relatório HTML + PDF). Só aqui quando NÃO há visão — com visão, quem
@@ -98,19 +95,17 @@ if (!comVisao && process.env.JOOM_RELATORIO) run("relatorio-final.js");
    a janela em que as duas re-montagens se atropelam.
    Sem visão, acabou aqui mesmo. */
 if (comVisao) {
-  var pidVisao = null;
-  try {
-    pidVisao = JSON.parse(fs.readFileSync(Trava.ARQ, "utf8")).pidVisao || null;
-  } catch (e) { /* o coleta.js grava o pid do refino; sem ele, cai no TTL */ }
-  if (pidVisao) {
-    Trava.passarPara(pidVisao, "refino de visão");
-    passou = true;
-  }
-  /* Sem o pid do refino não dá para passar a posse: apontar a trava para este
+  /* O coleta.js anota o pid do refino. Só conta como passada a posse que
+     passou de verdade: se a troca do arquivo falhar, `passou` fica falso e a
+     saída do processo, acima, tenta de novo.
+     Sem o pid do refino não dá para passar a posse: apontar a trava para este
      processo, que está prestes a morrer, faria a checagem de processo vivo
      liberá-la na hora — pior que não travar, porque parece que travou. */
+  passou = Trava.passarParaVisao("refino de visão") === "passou";
 }
 
 console.log("\n✅ PAINEL " + (comVisao
-  ? "INICIAL pronto · o refino de VISÃO re-monta e CONCLUI sozinho em ~3min (background)"
+  ? (passou
+    ? "INICIAL pronto · o refino de VISÃO re-monta e CONCLUI sozinho em ~3min (background)"
+    : "INICIAL pronto")
   : "PRONTO · busca concluída (a aba Regras liga o refino de visão, ou JOOM_VISAO=1)"));

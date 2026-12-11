@@ -12,6 +12,12 @@ rem  mensagem que alguem precisa entender para se desbloquear.
 title IAnalytic
 cd /d "%~dp0"
 
+if exist "%~dp0runtime\node.exe" (
+  "%~dp0runtime\node.exe" "%~dp0abrir-portatil.js" %*
+  if errorlevel 1 pause
+  exit /b
+)
+
 where node >nul 2>nul
 if errorlevel 1 (
   echo.

@@ -1,0 +1,55 @@
+{
+ "_nota": "Resposta SINTÉTICA no formato de POST /main-api/products/prices: mesmas chaves, tipos e aninhamento medidos em 01/10/2026, com ids e preços inventados (ver o _nota da resposta de produto).",
+ "payload": {
+  "prices": [
+   {
+    "minPrice": 1.95,
+    "maxPrice": 89.9,
+    "ccy": "BRL",
+    "minQuantity": 45
+   }
+  ],
+  "minTotalQuantity": 90,
+  "variants": {
+   "be50000000000000000000c1": {
+    "variantId": "be50000000000000000000c1",
+    "quantity": 0,
+    "minQuantity": 45,
+    "price": {
+     "amount": 0,
+     "ccy": ""
+    },
+    "pricePerItem": {
+     "amount": 89.9,
+     "ccy": "BRL"
+    }
+   },
+   "be50000000000000000000c2": {
+    "variantId": "be50000000000000000000c2",
+    "quantity": 0,
+    "minQuantity": 45,
+    "price": {
+     "amount": 0,
+     "ccy": ""
+    },
+    "pricePerItem": {
+     "amount": 3.35,
+     "ccy": "BRL"
+    }
+   },
+   "be50000000000000000000c3": {
+    "variantId": "be50000000000000000000c3",
+    "quantity": 0,
+    "minQuantity": 45,
+    "price": {
+     "amount": 0,
+     "ccy": ""
+    },
+    "pricePerItem": {
+     "amount": 1.95,
+     "ccy": "BRL"
+    }
+   }
+  }
+ }
+}

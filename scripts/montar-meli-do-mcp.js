@@ -47,8 +47,9 @@ if (!bruto.columns || !bruto.data) {
   process.exit(1);
 }
 
-var ultimo = lerJson(path.join(RAIZ, "dados", "pedidos", "ULTIMO.json"));
-var pedidoJson = lerJson(path.join(RAIZ, "dados", "pedidos", ultimo.id, "pedido.json"));
+var Pedido = require("../nucleo/pedido.js");
+var ultimo = Pedido.ultimo();
+var pedidoJson = lerJson(path.join(Pedido.pastaDe(ultimo), "pedido.json"));
 
 var col = {};
 bruto.columns.forEach(function (c, i) { col[c] = i; });

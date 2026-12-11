@@ -1,0 +1,5 @@
+{
+  "_nota": "Peso do pacote que você escolheu no card, em kg. Sem entrada manual, a conta usa o peso declarado pelo fornecedor quando válido e compatível com a quantidade da venda; caso contrário, o padrão da Memória de custos com aviso. Pesos preenchidos automaticamente por versões anteriores deixam de valer; só o que você escolhe no card é guardado aqui.",
+  "pesos": {},
+  "_fontes": {}
+}

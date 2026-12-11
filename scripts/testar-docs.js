@@ -123,6 +123,26 @@ arquivos.forEach(function (arq) {
   }
 });
 
+/* A VARIÁVEL QUE A TELA CITA TEM DE ESTAR NO LEIA-ME (LUC-461).
+   A aba Regras e o aviso de custo dizem "ligada pela variável X" com o nome
+   que o servidor devolve em `_visaoVariavel`. A tela mandava procurar a
+   explicação em "Os ajustes" do LEIA-ME, e o `JOOM_SEM_VISAO` não estava lá:
+   quem lia o aviso não achava o que fazer. Cada nome que o server.js pode
+   devolver ali tem de ter a sua linha na tabela de variáveis do LEIA-ME. */
+(function () {
+  var server = fs.readFileSync(path.join(RAIZ, "server.js"), "utf8");
+  var leia = fs.readFileSync(path.join(RAIZ, "docs", "cliente", "LEIA-ME.md"), "utf8");
+  var bloco = server.match(/saida\._visaoVariavel\s*=[^;]*;/);
+  var nomes = bloco ? (bloco[0].match(/"JOOM_[A-Z_]+"/g) || []).map(function (n) { return n.slice(1, -1); }) : [];
+  if (!nomes.length) falhas.push("não achei no server.js os nomes que `_visaoVariavel` pode devolver — a trava perdeu o que medir");
+  nomes.forEach(function (n) {
+    if (!new RegExp("^\\|\\s*`" + n + "(=[^`]*)?`", "m").test(leia)) {
+      falhas.push("a tela pode citar a variável " + n + ", mas a tabela de variáveis do docs/cliente/LEIA-ME.md não a explica");
+    }
+  });
+  console.log("  variáveis da conferência no LEIA-ME: " + nomes.join(", "));
+})();
+
 console.log("  comandos `node ...` conferidos : " + Object.keys(vistosJs).length);
 console.log("  comandos `npm run ...`         : " + Object.keys(vistosNpm).length);
 console.log("");

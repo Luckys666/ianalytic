@@ -10,9 +10,9 @@
    Este script existe para que isso seja um erro visível, e não um silêncio.
    Ele é a mesma checagem que a CI faz antes de a main virar release.
 
-       node scripts/conferir-parceria.js             # falha se ninguém recebe
+       node scripts/conferir-parceria.js             # falha se ninguém recebe (sem rede)
        node scripts/conferir-parceria.js --aviso     # só relata, sai 0 (PR)
-       node scripts/conferir-parceria.js --sem-rede  # não pergunta ao servidor
+       node scripts/conferir-parceria.js --ao-vivo   # pergunta ao /r/ de VERDADE (ver abaixo)
 
    Ele NÃO valida se o link paga de verdade — isso só o extrato do programa de
    afiliados responde. Ele valida que existe link para pagar.
@@ -35,6 +35,18 @@
    é que ninguém a fazia sozinho. Sem conseguir perguntar, ele não afirma que
    está tudo certo — dizer "não deu para confirmar" é o mínimo que uma trava
    deve a quem confia nela.
+
+   PERGUNTAR CUSTA CLIQUES DE VERDADE (16/10/2026)
+   Cada pergunta é um GET no /r/ da produção, e o /r/ não distingue teste de
+   cliente: soma no contador do rodízio e grava um "clique" no log que os
+   parceiros usam para conferir a divisão. A CI rodava isto em todo PR e em
+   todo push na main, 6 perguntas por vez — 36 cliques de teste entraram em 6
+   minutos numa noite de PRs. Por isso a pergunta deixou de ser o padrão: sem
+   `--ao-vivo` o script confere tudo o que dá sem rede e DIZ que não consultou
+   o servidor. `--ao-vivo` é passo de versão, com OK de quem publica e os
+   cliques anotados (docs/regras/quality-gates.md, portão V3 — documento do
+   repositório de desenvolvimento, não acompanha o pacote). `--sem-rede`
+   continua aceito, e é o mesmo que não passar nada.
    ============================================================ */
 
 var fs = require("fs");
@@ -43,7 +55,8 @@ var Links = require("../nucleo/links.js");
 
 var PARCERIA = path.join(__dirname, "..", "nucleo", "parceria.json");
 var soAviso = process.argv.indexOf("--aviso") >= 0;
-var semRede = process.argv.indexOf("--sem-rede") >= 0;
+var aoVivo = process.argv.indexOf("--ao-vivo") >= 0;
+var semRede = !aoVivo || process.argv.indexOf("--sem-rede") >= 0;
 var conferirEnv = process.argv.indexOf("--env") >= 0;
 
 var problemas = [];
@@ -197,7 +210,7 @@ async function perguntarAoServidor(base, quantosParceiros) {
     if (r.erroDeRede) {
       erro = "não deu para perguntar ao servidor (" + r.erroDeRede + "). " +
         "A trava NÃO está afirmando que a distribuição credita — ela não conseguiu conferir. " +
-        "Sem rede, use --sem-rede para dizer isso explicitamente.";
+        "Sem rede, rode sem --ao-vivo: o script confere o que dá e diz que não consultou o servidor.";
       break;
     }
     if (r.semRedirect) {
@@ -336,7 +349,8 @@ function conferirValorDaEnv() {
   }
 
   console.log("ok — o valor está utilizável. Depois de colar na Vercel e fazer o deploy,");
-  console.log("rode `node scripts/conferir-parceria.js` para confirmar contra o servidor.");
+  console.log("rode `node scripts/conferir-parceria.js --ao-vivo` para confirmar contra o servidor");
+  console.log("(soma cliques no contador real do rodízio: anote quantos).");
   process.exit(0);
 }
 
@@ -344,7 +358,8 @@ async function main() {
   if (conferirEnv) return conferirValorDaEnv();
 
   if (baseParaPerguntar && semRede) {
-    notas.push("--sem-rede: o servidor NÃO foi consultado, então o crédito não foi confirmado.");
+    notas.push("o servidor NÃO foi consultado, então o crédito pelo servidor não foi confirmado daqui. " +
+      "Se um link abrir sem parceiro, avise quem te entregou a cópia.");
   } else if (baseParaPerguntar) {
     var quantos = cfg ? ((cfg.parceiros || []).filter(function (p) { return p && p.id; }).length) : 1;
     var r = await perguntarAoServidor(baseParaPerguntar, quantos);
@@ -369,7 +384,7 @@ async function main() {
        as marcas locais estão de pé, ou há redirect e o servidor respondeu
        marcado. O caminho de "--sem-rede com redirect" nunca chega aqui limpo. */
     if (baseParaPerguntar && semRede) {
-      console.log("ok até onde deu para conferir — o crédito pelo servidor NÃO foi confirmado (--sem-rede).");
+      console.log("ok até onde deu para conferir — o crédito pelo servidor NÃO foi confirmado (o servidor não foi consultado daqui).");
       process.exit(0);
     }
     console.log("ok — a distribuição credita quem deve.");
@@ -383,7 +398,7 @@ async function main() {
   console.log("Conserto: preencher nucleo/parceria.json (zona travada — é decisão de quem publica,");
   console.log("não do cliente). Com o redirect do servidor no ar, preencher redirect.base resolve");
   console.log("os três de uma vez e tira as marcas do repositório do cliente — mas aí quem precisa");
-  console.log("estar configurado é o SERVIDOR, e é isso que a pergunta acima mede.");
+  console.log("estar configurado é o SERVIDOR, e isso só a medida no próprio servidor responde.");
 
   process.exit(soAviso ? 0 : 1);
 }

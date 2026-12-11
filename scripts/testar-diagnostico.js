@@ -83,8 +83,16 @@ conferir("rede caída vale repetir",
   D.diagnosticar("FetchError: request failed, reason: ECONNRESET").quem, "sozinho");
 conferir("timeout também", D.diagnosticar("Error: timeout of 60000ms exceeded").quem, "sozinho");
 
-conferir("processo interrompido: pedir de novo é seguro",
-  D.diagnosticar("Iniciar a busca — ficou pela metade: o processo que a executava").quem, "sozinho");
+conferir("processo interrompido: conferir dados parciais antes de repetir",
+  D.diagnosticar("Iniciar a busca — ficou pela metade: o processo que a executava").quem, "pessoa");
+
+["HTTP 500", "ECONNRESET", "token expirado"].forEach(function (linha) {
+  var erro = { mensagem: "a tarefa foi interrompida ao encerrar o painel", linhas: [linha] };
+  conferir("interrupção explícita prevalece sobre log antigo: " + linha,
+    D.diagnosticar(erro).id, "interrompido");
+  conferir("interrupção com log antigo não recomenda repetir sozinho: " + linha,
+    D.daParaTentarSozinho(erro), false);
+});
 
 console.log("\no que ninguém resolve repetindo");
 

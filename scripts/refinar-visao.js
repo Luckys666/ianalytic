@@ -145,8 +145,12 @@ async function refinarProduto(id) {
      jogaria fora a própria resposta, calada. */
   (res.candidatos || []).forEach(function (c, i) { if (c.indice == null) c.indice = i; });
 
-  var cands = (res.candidatos || []).filter(function (c) { return !c.cortado && c.img; });
-  if (!cands.length) return { id: id, pulado: "sem candidato com imagem" };
+  /* quem uma pessoa já julgou pelo painel não vai ao modelo de novo — ver
+     julgadoPorPessoa no nucleo/visao.js */
+  var cands = (res.candidatos || []).filter(function (c) {
+    return !c.cortado && c.img && !Visao.julgadoPorPessoa(c);
+  });
+  if (!cands.length) return { id: id, pulado: "sem candidato com imagem que precise de nova conferência" };
 
   /* baixa alvo + imagens (400px) em paralelo */
   var dir = path.join(TMP, id);
@@ -193,6 +197,7 @@ async function refinarProduto(id) {
      tempo e só fazia sentido com o match frouxo do Haiku.) */
   var nMatch = 0, nDiff = 0, nInd = 0;
   (res.candidatos || []).forEach(function (c) {
+    if (Visao.julgadoPorPessoa(c)) return;     /* nem se o modelo citar o índice dela */
     if (match.has(c.indice)) { c.visaoMatch = true; c.visaoPor = MODELO; delete c.visaoRank; nMatch++; }
     else if (diff.has(c.indice)) { c.visaoMatch = false; c.visaoPor = MODELO; delete c.visaoRank; nDiff++; }
     else if (comImg.indexOf(c) >= 0) { nInd++; } /* visão não decidiu: deixa como está */
@@ -223,6 +228,17 @@ async function emParalelo(itens, n, tarefa) {
 }
 
 (async function () {
+  /* A trava nos dois caminhos — o mesmo do conferir-ficha.js (ver
+     tomarParaConferir em nucleo/trava.js): disparado pela coleta, herda a da
+     esteira e bate; sozinho (tarefa "refinar-visao", terminal), toma — e
+     recusa se houver busca rodando. Até 02/10/2026 este caminho rodava sem
+     trava, como o da conferência por ficha. */
+  var posse = { ok: true };
+  try { posse = require("../nucleo/trava.js").tomarParaConferir(); } catch (e) { /* sem trava legível: segue */ }
+  if (!posse.ok) {
+    console.error("\n⛔ " + posse.mensagem);
+    process.exit(1);
+  }
   var args = process.argv.slice(2);
   var ids;
   if (!args.length || args.indexOf("--todos") >= 0) {

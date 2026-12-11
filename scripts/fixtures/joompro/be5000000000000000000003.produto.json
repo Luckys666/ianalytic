@@ -1,0 +1,145 @@
+{
+ "_nota": "Resposta SINTÉTICA no formato de POST /main-api/products/<id>: mesmas chaves, tipos e aninhamento medidos na JoomPro em 01/10/2026, com ids, nomes, preços e imagens inventados. É o molde do data.demo.js — estrutura real, dado inventado —, porque arquivo versionado é arquivo distribuído (LICENSE, condição 2).",
+ "payload": {
+  "id": "be5000000000000000000003",
+  "name": "Esmerilhadeira angular de teste 127V",
+  "engName": "Test angle grinder 127V",
+  "description": "Produto de teste da trava testar-variantes.",
+  "mainImage": {
+   "id": "https://example.com/img/:esmerilhadeira-teste",
+   "images": [
+    {
+     "width": 100,
+     "height": 100,
+     "url": "https://example.com/img/esmerilhadeira-teste_100_100.webp"
+    },
+    {
+     "width": 400,
+     "height": 400,
+     "url": "https://example.com/img/esmerilhadeira-teste_400_400.webp"
+    }
+   ],
+   "extraImages": {
+    "jpeg": [
+     {
+      "width": 400,
+      "height": 400,
+      "url": "https://example.com/img/esmerilhadeira-teste_400_400.jpeg"
+     }
+    ]
+   }
+  },
+  "defaultVariantId": "be50000000000000000000c1",
+  "pricingCurrency": "RUB",
+  "inStock": true,
+  "attributes": [
+   {
+    "key": "Marca",
+    "value": "Marca de teste"
+   },
+   {
+    "key": "Peso líquido",
+    "value": "2.4"
+   },
+   {
+    "key": "Tensão da fonte de alimentação",
+    "value": "127"
+   }
+  ],
+  "variants": [
+   {
+    "id": "be50000000000000000000c1",
+    "productId": "be5000000000000000000003",
+    "mainImage": {
+     "id": "https://example.com/img/:esmerilhadeira-teste-1",
+     "images": [
+      {
+       "width": 100,
+       "height": 100,
+       "url": "https://example.com/img/esmerilhadeira-teste-1_100_100.webp"
+      },
+      {
+       "width": 800,
+       "height": 800,
+       "url": "https://example.com/img/esmerilhadeira-teste-1_original.webp"
+      }
+     ]
+    },
+    "mainAttribute": {
+     "id": "9001",
+     "key": "Especificações",
+     "value": "Máquina 127V"
+    },
+    "pricing": [
+     941
+    ],
+    "samplePrice": {
+     "amount": 941,
+     "ccy": "RUB"
+    }
+   },
+   {
+    "id": "be50000000000000000000c2",
+    "productId": "be5000000000000000000003",
+    "mainImage": {
+     "id": "https://example.com/img/:esmerilhadeira-teste-2",
+     "images": [
+      {
+       "width": 100,
+       "height": 100,
+       "url": "https://example.com/img/esmerilhadeira-teste-2_100_100.webp"
+      },
+      {
+       "width": 800,
+       "height": 800,
+       "url": "https://example.com/img/esmerilhadeira-teste-2_original.webp"
+      }
+     ]
+    },
+    "mainAttribute": {
+     "id": "9002",
+     "key": "Especificações",
+     "value": "Escova de carvão"
+    },
+    "pricing": [
+     35.6
+    ],
+    "samplePrice": {
+     "amount": 35.6,
+     "ccy": "RUB"
+    }
+   },
+   {
+    "id": "be50000000000000000000c3",
+    "productId": "be5000000000000000000003",
+    "mainImage": {
+     "id": "https://example.com/img/:esmerilhadeira-teste-3",
+     "images": [
+      {
+       "width": 100,
+       "height": 100,
+       "url": "https://example.com/img/esmerilhadeira-teste-3_100_100.webp"
+      },
+      {
+       "width": 800,
+       "height": 800,
+       "url": "https://example.com/img/esmerilhadeira-teste-3_original.webp"
+      }
+     ]
+    },
+    "mainAttribute": {
+     "id": "9003",
+     "key": "Especificações",
+     "value": "Disco 105*1.2mm"
+    },
+    "pricing": [
+     20.4
+    ],
+    "samplePrice": {
+     "amount": 20.4,
+     "ccy": "RUB"
+    }
+   }
+  ]
+ }
+}

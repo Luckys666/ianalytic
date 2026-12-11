@@ -70,10 +70,9 @@ var PARADAS = [
   {
     id: "token-mcp-sem-renovacao",
     casa: /renova[çc][ãa]o do token falhou|MCP joompulse recusou o token/i,
-    resumo: "o token do MCP da Joom Pulse venceu e não há refresh guardado nesta máquina",
+    resumo: "o registro descreve uma conexão antiga da Joom Pulse que precisa ser refeita no IAnalytic",
     quem: "pessoa",
-    conserto: "abra o Claude Code e use o MCP joompulse uma vez — ou, melhor, " +
-      "rode node scripts/conectar-joompulse.js --login e a busca passa a usar a sessão",
+    conserto: "rode node scripts/conectar-joompulse.js --login para conectar a Joom Pulse pelo IAnalytic",
     visto: "27/08/2026 — três paradas numa noite; o cofre do Claude Code não guarda refreshToken"
   },
   {
@@ -154,10 +153,10 @@ var PARADAS = [
   },
   {
     id: "interrompido",
-    casa: /ficou pela metade|processo que a executava|SIGTERM|SIGINT/i,
-    resumo: "o processo que executava a busca foi encerrado antes de terminar",
-    quem: "sozinho",
-    conserto: "pedir de novo — nada foi gravado pela metade",
+    casa: /ficou pela metade|processo que a executava|foi interrompida ao encerrar o painel|SIGTERM|SIGINT/i,
+    resumo: "a tarefa foi encerrada antes de terminar",
+    quem: "pessoa",
+    conserto: "confira no painel o andamento e os avisos da tarefa antes de repetir; podem existir dados parciais",
     esperaMs: 0,
     visto: "26/08/2026 — máquina desligada e janela fechada no meio"
   }
@@ -197,8 +196,14 @@ function diagnosticar(erro) {
   var texto = textoDe(erro);
   if (!texto.trim()) return Object.assign({}, DESCONHECIDA);
 
+  /* O estado explícito de encerramento prevalece sobre sintomas antigos do
+     log: repetir sozinho poderia misturar dados de uma tarefa interrompida. */
+  var mensagem = typeof erro === "string" ? erro : textoDe({ mensagem: erro.mensagem, message: erro.message });
+  var interrompida = PARADAS.some(function (p) {
+    return p.id === "interrompido" && p.casa.test(mensagem);
+  });
   for (var i = 0; i < PARADAS.length; i++) {
-    if (PARADAS[i].casa.test(texto)) {
+    if (PARADAS[i].casa.test(texto) && (!interrompida || PARADAS[i].id === "interrompido")) {
       var p = PARADAS[i];
       return {
         id: p.id,

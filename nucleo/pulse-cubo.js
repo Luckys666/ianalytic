@@ -1,8 +1,9 @@
 /* nucleo/pulse-cubo.js — o cubo da Joom Pulse pela sessão do navegador
  *
  * POR QUE ISTO EXISTE
- * O `scripts/mercado-joompulse.js` consulta o cubo pelo MCP, com um access
- * token lido do cofre do Claude Code (`~/.claude/.credentials.json`). Medido em
+ * Até 27/08/2026 o `scripts/mercado-joompulse.js` consultava o cubo só pelo
+ * MCP, com um access token lido do cofre do Claude Code
+ * (removido: logins de outros programas não são usados). Medido em
  * 27/08/2026, esse cofre:
  *
  *   · grava `expiresAt: 0` — o script tratava isso como "expirado" e nem
@@ -231,6 +232,42 @@ function emColunar(bruta) {
   };
 }
 
+/* "CONTINUE WAIT" É O CUBO AINDA CALCULANDO, NÃO RECUSA.
+   O CubeJS responde HTTP 200 com `{"error": "Continue wait"}` enquanto a
+   consulta não terminou: espera-se e pergunta-se de novo, com teto — sem teto,
+   um cubo travado segura a busca para sempre. Até 10/12/2026 só o
+   loja-pulse.js fazia isso; o consultar() desistia na primeira resposta, e a
+   busca de prova "escova churrasqueira" morreu na hora com "o cubo recusou a
+   consulta: Continue wait". A política mora AQUI, numa função só, e os dois
+   chamadores a usam: duas cópias do mesmo laço foi o que deixou um sem ele.
+
+   `pedir()` faz UMA ida ao cubo e devolve o JSON já lido (quem chama cuida de
+   HTTP e de sessão, que cada um diagnostica do seu jeito). Devolve o JSON da
+   primeira resposta que não é "Continue wait"; depois do teto, estoura. */
+var TENTATIVAS_ESPERA = 6;
+var ESPERA_INICIAL_MS = 1500;
+
+function eContinueWait(j) {
+  return !!(j && j.error && /continue wait/i.test(String(j.error)));
+}
+
+async function comEspera(pedir, opcoes) {
+  opcoes = opcoes || {};
+  var tentativas = opcoes.tentativas || TENTATIVAS_ESPERA;
+  var espera = opcoes.esperaInicialMs != null ? opcoes.esperaInicialMs : ESPERA_INICIAL_MS;
+  var dormir = opcoes.esperar || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  for (var t = 0; t < tentativas; t++) {
+    var j = await pedir();
+    if (!eContinueWait(j)) return j;
+    if (t + 1 < tentativas) {
+      await dormir(espera);
+      espera = Math.round(espera * 1.6);
+    }
+  }
+  throw new Error("a Joom Pulse ainda estava calculando os números depois de " +
+    tentativas + " tentativas — tente de novo em alguns minutos");
+}
+
 /* Uma sessão por chamada: o contexto do playwright-core é barato, e um contexto
    guardado entre chamadas envelhece junto com a sessão em disco — que o
    `conectar-joompulse.js` pode reescrever a qualquer momento. */
@@ -259,60 +296,65 @@ async function consultar(query) {
        um cubo só. Nos casos de dois cubos o prefixo fica, e aí ele fica com o
        nome do dashboard: aceitável, porque quem lê nome de coluna com prefixo
        está depurando, não montando painel. */
-    var res = await ctx.get(Links.cuboDaSessao(comNomesDoDashboard(query)), { timeout: 120000 });
-
-    /* 401/403 tem conserto próprio e conhecido, e dizer qual é o mínimo que se
-       deve a quem está esperando uma busca de vários minutos. */
-    /* 401 É RECUSA DE SESSÃO. 403 NEM SEMPRE.
-       Esta mensagem mandava rodar o `--login` nos dois casos, e em 27/08/2026
-       ela me fez pedir a alguém que refizesse um login que estava perfeito: o
-       `--testar` respondia "sessão VÁLIDA" no mesmo minuto. O 403 vinha de uma
-       consulta com 100 valores num filtro `equals` — a mesma consulta com 50
-       passa. Era tamanho de pedido, não credencial.
-
-       Um diagnóstico que aponta a causa errada custa mais que nenhum: ele
-       manda a pessoa consertar o que não está quebrado, e esconde o que está.
-       Agora o 403 diz as duas hipóteses, com a barata primeiro, e só o 401
-       afirma que a sessão caiu. */
-    if (res.status() === 401) {
-      throw new Error("a sessão da Joom Pulse caiu (HTTP 401) — " +
-        "rode: node scripts/conectar-joompulse.js --login");
-    }
-    if (res.status() === 403) {
-      var quantos = 0;
-      try {
-        (query.filters || []).forEach(function (f) {
-          quantos = Math.max(quantos, (f.values || []).length);
-        });
-      } catch (e) { /* consulta sem filtros: segue com zero */ }
-      throw new Error("a Joom Pulse recusou a consulta (HTTP 403)" +
-        (quantos >= 100
-          ? " — o filtro tem " + quantos + " valores, e acima de ~50 ela recusa; " +
-            "divida em lotes menores"
-          : " — pode ser tamanho do pedido ou cubo sem permissão; " +
-            "confira a sessão com: node scripts/conectar-joompulse.js --testar"));
-    }
-    if (!res.ok()) {
-      throw new Error("cubo respondeu HTTP " + res.status() + ": " +
-        (await res.text()).slice(0, 160).replace(/\s+/g, " "));
-    }
-    /* `res.json()` ESTOURA ANTES DE CHEGAR AO emColunar quando a resposta é
-       HTML com HTTP 200 — que é justamente o caso de página de login ou
-       proxy no meio, o cenário que a mensagem do emColunar nomeia. Quem
-       esperou minutos de busca via um `SyntaxError: Unexpected token '<'`
-       cru, em vez do recado que diz o conserto. Achado na auditoria de
-       27/08: só resposta JSON válida DE FORMA errada chegava lá. */
-    var corpo = await res.text();
-    var json;
-    try {
-      json = JSON.parse(corpo);
-    } catch (e) {
-      throw new Error("resposta do cubo não é JSON — veio HTML, erro de proxy " +
-        "ou página de login? Começa com: " + corpo.slice(0, 80).replace(/\s+/g, " "));
-    }
+    var json = await comEspera(function () { return umaIda(ctx, query); });
     return emColunar(json);
   } finally {
     try { await ctx.dispose(); } catch (e) { /* já foi */ }
+  }
+}
+
+/* UMA ida ao cubo: HTTP, sessão e JSON. O "Continue wait" volta como JSON e
+   quem decide perguntar de novo é o comEspera(). */
+async function umaIda(ctx, query) {
+  var res = await ctx.get(Links.cuboDaSessao(comNomesDoDashboard(query)), { timeout: 120000 });
+
+  /* 401/403 tem conserto próprio e conhecido, e dizer qual é o mínimo que se
+     deve a quem está esperando uma busca de vários minutos. */
+  /* 401 É RECUSA DE SESSÃO. 403 NEM SEMPRE.
+     Esta mensagem mandava rodar o `--login` nos dois casos, e em 27/08/2026
+     ela me fez pedir a alguém que refizesse um login que estava perfeito: o
+     `--testar` respondia "sessão VÁLIDA" no mesmo minuto. O 403 vinha de uma
+     consulta com 100 valores num filtro `equals` — a mesma consulta com 50
+     passa. Era tamanho de pedido, não credencial.
+
+     Um diagnóstico que aponta a causa errada custa mais que nenhum: ele
+     manda a pessoa consertar o que não está quebrado, e esconde o que está.
+     Agora o 403 diz as duas hipóteses, com a barata primeiro, e só o 401
+     afirma que a sessão caiu. */
+  if (res.status() === 401) {
+    throw new Error("a sessão da Joom Pulse caiu (HTTP 401) — " +
+      "rode: node scripts/conectar-joompulse.js --login");
+  }
+  if (res.status() === 403) {
+    var quantos = 0;
+    try {
+      (query.filters || []).forEach(function (f) {
+        quantos = Math.max(quantos, (f.values || []).length);
+      });
+    } catch (e) { /* consulta sem filtros: segue com zero */ }
+    throw new Error("a Joom Pulse recusou a consulta (HTTP 403)" +
+      (quantos >= 100
+        ? " — o filtro tem " + quantos + " valores, e acima de ~50 ela recusa; " +
+          "divida em lotes menores"
+        : " — pode ser tamanho do pedido ou cubo sem permissão; " +
+          "confira a sessão com: node scripts/conectar-joompulse.js --testar"));
+  }
+  if (!res.ok()) {
+    throw new Error("cubo respondeu HTTP " + res.status() + ": " +
+      (await res.text()).slice(0, 160).replace(/\s+/g, " "));
+  }
+  /* `res.json()` ESTOURA ANTES DE CHEGAR AO emColunar quando a resposta é
+     HTML com HTTP 200 — que é justamente o caso de página de login ou
+     proxy no meio, o cenário que a mensagem do emColunar nomeia. Quem
+     esperou minutos de busca via um `SyntaxError: Unexpected token '<'`
+     cru, em vez do recado que diz o conserto. Achado na auditoria de
+     27/08: só resposta JSON válida DE FORMA errada chegava lá. */
+  var corpo = await res.text();
+  try {
+    return JSON.parse(corpo);
+  } catch (e) {
+    throw new Error("resposta do cubo não é JSON — veio HTML, erro de proxy " +
+      "ou página de login? Começa com: " + corpo.slice(0, 80).replace(/\s+/g, " "));
   }
 }
 
@@ -322,5 +364,7 @@ module.exports = {
   validade: validade,
   comNomesDoDashboard: comNomesDoDashboard,
   emColunar: emColunar,
+  comEspera: comEspera,
+  TENTATIVAS_ESPERA: TENTATIVAS_ESPERA,
   consultar: consultar
 };

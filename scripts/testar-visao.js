@@ -22,7 +22,18 @@ var path = require("path");
 /* Um comando que não existe em máquina nenhuma: é a máquina sem o CLI, que é o
    estado normal de quem baixa o projeto. */
 process.env.JOOM_VISAO_CMD = "joom-cli-que-nao-existe-1a2b3c";
-process.env.JOOM_VISAO_TIMEOUT_MS = "4000";
+/* O prazo aqui só existe para a trava não pendurar se o comando, por acaso,
+   não terminar. Ele era de 4 s e reprovava com a máquina carregada: no
+   Windows quem diz "comando não existe" é o cmd.exe, que sob carga leva mais
+   que isso para subir, e a falha virava ESTOURO — reprovando "nenhum estouro"
+   e "repetiu antes de desistir" sem nada ter mudado na visão. 30 s não
+   afrouxa o que os casos provam: um comando ausente continua tendo de falhar
+   como FALHA (não como estouro), contada, repetida e avisada. O caso do
+   prazo de verdade tem o seu próprio, de 2 s, num processo à parte. */
+process.env.JOOM_VISAO_TIMEOUT_MS = "30000";
+/* Um teto baixo e diferente do padrão: prova que a variável manda, e deixa o
+   caso do paralelismo caber em poucas chamadas. */
+process.env.JOOM_VISAO_MAX_SIMULTANEAS = "3";
 
 var Visao = require("../nucleo/visao.js");
 
@@ -86,6 +97,29 @@ INVALIDOS.forEach(function (m) {
   await Visao.runClaude("outro", "claude-fable-5");
   conferir("duas falhas contadas", Visao.falhas() >= antes + 2, true);
   conferir("e nenhum estouro de prazo (falhou antes disso)", Visao.estouros(), 0);
+
+  /* ---- o teto de chamadas simultâneas ----
+     O projeto dispara a visão de dois lugares que não se conhecem: o
+     conferir-candidatos.js roda 6 produtos em paralelo e, dentro de cada um,
+     todos os lotes de candidatos de uma vez — 42 chamadas ao mesmo tempo numa
+     busca comum. Medido em 02/09/2026, a vazão do CLI para de crescer perto de
+     8: de 8 para 16 simultâneas ela sobe 8% e a latência DOBRA, empurrando
+     cada chamada para o prazo de 5 min. O que estoura o prazo é trabalho
+     jogado fora, não trabalho adiantado.
+
+     Aqui o teto é 3 (a variável foi posta no topo do arquivo) e disparamos 12
+     de uma vez: no máximo 3 podem ter rodado juntas. Sem o teto, o pico seria
+     12 — foi o que este caso mostrou antes de ele existir. */
+  console.log("\nteto de chamadas simultâneas — ninguém dispara mais que o combinado");
+
+  conferir("o teto veio da variável de ambiente", Visao.MAX_SIMULTANEAS, 3);
+  await Promise.all(Array.from({ length: 12 }, function () {
+    return Visao.runClaude("em paralelo", "claude-fable-5");
+  }));
+  conferir("12 pedidas, no máximo " + Visao.MAX_SIMULTANEAS + " juntas",
+    Visao.picoSimultaneas() <= Visao.MAX_SIMULTANEAS, true);
+  conferir("e o teto foi realmente usado (não ficou tudo em fila)",
+    Visao.picoSimultaneas() >= 2, true);
 
   console.log("\ntimeout — número inválido não pode disparar na hora");
 
@@ -257,6 +291,141 @@ INVALIDOS.forEach(function (m) {
     /prazo/i.test(String(saidaLenta.stderr || "")), true);
 
   try { fs.rmSync(dirLento, { recursive: true, force: true }); } catch (e) {}
+
+  /* ---------------------------------------------------------------------
+     A CHAMADA RODA ISOLADA DO AMBIENTE DE QUEM USA O PRODUTO
+
+     Medido em 01/10/2026 numa busca real: com 8 chamadas simultâneas, cada
+     `claude -p` subia o Claude Code inteiro da máquina (66 ganchos por
+     chamada, 147 ferramentas, 11 servidores MCP, ~121 mil tokens de entrada)
+     e as 8 estouraram o prazo de 300 s sem veredito nenhum. Isoladas, as
+     mesmas 8 responderam em 53-85 s, com 0 ganchos e ~15 mil tokens.
+
+     O CLI falso abaixo registra o que recebeu — argumentos, pasta de trabalho,
+     ambiente, e o CONTEÚDO dos dois arquivos de configuração — e responde no
+     formato da conferência. Cada caso roda num processo à parte, porque o
+     isolamento é decidido no require.
+     --------------------------------------------------------------------- */
+  console.log("\nisolamento — a chamada não carrega ganchos, MCPs nem CLAUDE.md de quem roda");
+
+  var NL = String.fromCharCode(10);
+  var dirFaux = fs.mkdtempSync(path.join(os.tmpdir(), "joom-faux-"));
+  var fauxJs = path.join(dirFaux, "faux-claude.js");
+  fs.writeFileSync(fauxJs, [
+    "var fs = require('fs');",
+    "var a = process.argv.slice(2);",
+    "function ler(op) { var i = a.indexOf(op); if (i < 0) return null;",
+    "  try { return JSON.parse(fs.readFileSync(a[i + 1], 'utf8')); } catch (e) { return 'ilegível: ' + a[i + 1]; } }",
+    "var reg = { args: a, cwd: process.cwd(),",
+    "  env: { mds: process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS, memoria: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY,",
+    "         trafego: process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, conta: process.env.JOOM_MARCA_DA_CONTA },",
+    "  mcp: ler('--mcp-config'), settings: ler('--settings') };",
+    "fs.appendFileSync(process.env.FAUX_LOG, JSON.stringify(reg) + String.fromCharCode(10));",
+    "var modo = process.env.FAUX_MODO;",
+    "if (modo === 'recusa-opcao' && a.indexOf('--tools') >= 0) {",
+    "  process.stderr.write(\"error: unknown option '--tools'\"); process.exit(1); }",
+    "if (modo === 'falha-outra') { process.stderr.write('API Error: 529 Overloaded'); process.exit(1); }",
+    "process.stdin.resume(); process.stdin.on('end', function () {",
+    "  process.stdout.write('#0 FALHA=[] DUVIDA=[] NOTA='); });"
+  ].join(NL));
+  var faux = fauxJs;
+  if (process.platform === "win32") {
+    faux = path.join(dirFaux, "faux-claude.cmd");
+    var aspas = String.fromCharCode(34);
+    fs.writeFileSync(faux, "@node " + aspas + fauxJs + aspas + " %*" + String.fromCharCode(13, 10));
+  } else {
+    fs.writeFileSync(fauxJs, "#!" + process.execPath + NL + fs.readFileSync(fauxJs, "utf8"));
+    fs.chmodSync(fauxJs, 0o755);
+  }
+
+  /* roda `chamadas` vezes a visão num processo novo e devolve o que o CLI
+     falso registrou, o que a visão devolveu e o que ela escreveu no stderr */
+  function rodarIsolamento(nome, envExtra, chamadas) {
+    var log = path.join(dirFaux, nome + ".jsonl");
+    var prog = "var V = require(" + JSON.stringify(modv) + ");" +
+      "(async function () { var r = [];" +
+      "  for (var i = 0; i < " + (chamadas || 1) + "; i++) r.push(await V.runClaude('o prompt', 'claude-fable-5'));" +
+      "  process.stdout.write(JSON.stringify({ respostas: r, isolada: V.isolada(), recusado: V.isolamentoRecusado()," +
+      "    falhas: V.falhas() }));" +
+      "})();";
+    var s = require("child_process").spawnSync(process.execPath, ["-e", prog], {
+      encoding: "utf8", cwd: path.join(__dirname, ".."),
+      env: Object.assign({}, process.env, {
+        JOOM_VISAO_CMD: faux, JOOM_VISAO_TIMEOUT_MS: "60000", JOOM_VISAO_TENTATIVAS: "2",
+        FAUX_LOG: log, JOOM_MARCA_DA_CONTA: "a-conta-de-quem-usa"
+      }, envExtra || {})
+    });
+    var saida = {};
+    try { saida = JSON.parse(s.stdout || "{}"); } catch (e) {}
+    var regs = [];
+    try {
+      regs = fs.readFileSync(log, "utf8").split(NL).filter(Boolean).map(function (l) { return JSON.parse(l); });
+    } catch (e) {}
+    return { saida: saida, regs: regs, stderr: String(s.stderr || "") };
+  }
+  function depois(args, op) { var i = args.indexOf(op); return i < 0 ? null : args[i + 1]; }
+
+  var iso = rodarIsolamento("padrao");
+  var c1 = iso.regs[0] || { args: [], env: {} };
+  conferir("a visão devolve a resposta do CLI", (iso.saida.respostas || [])[0], "#0 FALHA=[] DUVIDA=[] NOTA=");
+  conferir("só a ferramenta Read existe na chamada (--tools Read)", depois(c1.args, "--tools"), "Read");
+  conferir("e continua aprovada (--allowedTools Read)", depois(c1.args, "--allowedTools"), "Read");
+  conferir("o modelo vai como veio", depois(c1.args, "--model"), "claude-fable-5");
+  conferir("nenhum MCP: --strict-mcp-config", c1.args.indexOf("--strict-mcp-config") >= 0, true);
+  conferir("com uma configuração de MCP vazia", JSON.stringify(c1.mcp), JSON.stringify({ mcpServers: {} }));
+  conferir("nenhum gancho: --settings com disableAllHooks",
+    !!(c1.settings && c1.settings.disableAllHooks === true), true);
+  conferir("nenhuma skill: --disable-slash-commands", c1.args.indexOf("--disable-slash-commands") >= 0, true);
+  conferir("nenhuma sessão gravada no histórico de quem usa: --no-session-persistence",
+    c1.args.indexOf("--no-session-persistence") >= 0, true);
+  conferir("nem CLAUDE.md, nem memória, nem tráfego não essencial (as 3 variáveis)",
+    [c1.env.mds, c1.env.memoria, c1.env.trafego].join(","), "1,1,1");
+  conferir("a pasta de trabalho NÃO é a do projeto (o CLAUDE.md dele não é descoberto)",
+    path.resolve(c1.cwd || "") !== path.resolve(path.join(__dirname, "..")), true);
+  conferir("e não tem CLAUDE.md nem .claude/",
+    !!c1.cwd && !fs.existsSync(path.join(c1.cwd, "CLAUDE.md")) && !fs.existsSync(path.join(c1.cwd, ".claude")), true);
+  conferir("a conta não é afetada: o ambiente de quem chama vai inteiro", c1.env.conta, "a-conta-de-quem-usa");
+  conferir("sem --bare (ele não lê a conta por OAuth) e sem --setting-sources (pularia o env do usuário)",
+    c1.args.indexOf("--bare") < 0 && c1.args.indexOf("--setting-sources") < 0, true);
+
+  console.log("\nisolamento desligado de propósito (JOOM_VISAO_ISOLADA=0) — a chamada de antes, idêntica");
+  var sem = rodarIsolamento("desligado", { JOOM_VISAO_ISOLADA: "0" });
+  var c2 = sem.regs[0] || { args: [] };
+  conferir("os argumentos de antes, nem um a mais", JSON.stringify(c2.args),
+    /* + o envelope JSON (corte 7, 13/11/2026): é ele que traz o custo da chamada */
+    JSON.stringify(["-p", "--model", "claude-fable-5", "--output-format", "json", "--allowedTools", "Read"]));
+  conferir("na pasta de quem chamou", path.resolve(c2.cwd || ""), path.resolve(path.join(__dirname, "..")));
+
+  console.log("\nClaude Code que não conhece uma opção — degrada, não quebra, e avisa uma vez");
+  var rec = rodarIsolamento("recusa", { FAUX_MODO: "recusa-opcao" }, 2);
+  conferir("as duas chamadas devolvem a resposta", JSON.stringify(rec.saida.respostas),
+    JSON.stringify(["#0 FALHA=[] DUVIDA=[] NOTA=", "#0 FALHA=[] DUVIDA=[] NOTA="]));
+  conferir("a recusa não conta como falha da visão", rec.saida.falhas, 0);
+  conferir("só a primeira tentou isolada: isolada, de antes, de antes",
+    rec.regs.map(function (r) { return r.args.indexOf("--tools") >= 0 ? "isolada" : "antes"; }).join(","),
+    "isolada,antes,antes");
+  conferir("e diz o motivo", /recusou uma opção/.test(String(rec.saida.recusado)), true);
+  conferir("o aviso sai uma vez só", (rec.stderr.match(/SEM isolamento/g) || []).length, 1);
+
+  /* COM mensagem no stderr, de propósito: sem ela, uma visão que largasse o
+     isolamento em QUALQUER falha passaria verde aqui (motivo vazio não
+     dispara a volta) — foi o que o teste negativo mostrou na primeira versão. */
+  console.log("\nfalha que não é de opção (erro da API) — o isolamento continua");
+  var muda = rodarIsolamento("outra", { FAUX_MODO: "falha-outra" });
+  conferir("as duas tentativas foram isoladas (erro de API não é versão do Claude Code)",
+    muda.regs.map(function (r) { return r.args.indexOf("--tools") >= 0 ? "isolada" : "antes"; }).join(","),
+    "isolada,isolada");
+  conferir("e o isolamento não foi largado", muda.saida.isolada, true);
+
+  /* a chamada isolada roda em outra pasta: um JOOM_VISAO_CMD relativo tem de
+     ter virado absoluto antes, contra a pasta de quem chamou */
+  var rel = require("child_process").spawnSync(process.execPath,
+    ["-e", "process.stdout.write(require(" + JSON.stringify(modv) + ").CMD)"],
+    { encoding: "utf8", cwd: dirFaux, env: Object.assign({}, process.env, { JOOM_VISAO_CMD: path.join("bin", "claude") }) });
+  conferir("JOOM_VISAO_CMD relativo vira absoluto, contra a pasta de quem chamou",
+    String(rel.stdout || ""), path.join(fs.realpathSync(dirFaux), "bin", "claude"));
+
+  try { fs.rmSync(dirFaux, { recursive: true, force: true }); } catch (e) {}
 
   if (erros) {
     console.error("\n" + erros + " de " + casos + " casos falharam.");

@@ -6,6 +6,7 @@
   "use strict";
 
   var MAX_BYTES = 8 * 1024 * 1024;
+  var AVISO_INSTALACAO = "Falta concluir a instalação. Feche a janela preta IAnalytic (ou o Terminal no Mac/Linux) e abra novamente pelo atalho. Se abriu pelo agente, peça a ele para concluir a instalação e reiniciar o painel desta pasta.";
 
   var el = {
     drop:       document.getElementById("drop"),
@@ -28,6 +29,10 @@
   /* pilha de arquivos em memória — nada sai do computador */
   var shots = [];
   var seq = 0;
+  var conexoesAtuais = null;
+  var capacidadeVisao;
+  var AVISO_CLAUDE = "A conferência por foto precisa do Claude Code instalado e com sua conta conectada neste computador. Consome o uso pago da conta do Claude: assinatura ou créditos de API. Sem ele, os produtos ficam não conferidos; o filtro “só o mesmo produto”, que vem ligado no padrão, esconde os não conferidos. Depois de instalar e conectar o Claude Code, feche a janela preta IAnalytic (ou o Terminal no Mac/Linux) e abra novamente pelo atalho. Se abriu pelo agente, peça a ele para reiniciar o painel desta pasta.";
+  function avisoDaVisao() { return capacidadeVisao === undefined ? "Verificando se o Claude Code está instalado…" : capacidadeVisao ? AVISO_CLAUDE : "Não foi possível verificar a conferência por foto. Recarregue a página para tentar de novo."; }
 
   /* ─────────────  moeda e números  ───────────── */
 
@@ -38,6 +43,35 @@
      aqui: visitas, avaliação e vendas dependem de scripts opcionais.
      Traço é honesto; página morta não. */
   function num(n) { return typeof n === "number" && isFinite(n); }
+
+  // A validade vem do contrato comum, nunca da presença de um número.
+  function metricaDemanda(d, chave, valor, historico) {
+    var bruto = (d || {})[chave + "Estado"] || { valor: valor };
+    return window.Demanda.normalizar(bruto, historico ? {} : { pedido: (window.JOOM_DATA || {}).pedido || "busca-atual" });
+  }
+
+  function textoMetrica(m, nome) {
+    var fonte = window.Demanda.rotulo("fonte", m.fonte);
+    var estado = { medida: "medidas", parcial: "parciais — soma conhecida, não total completo",
+      indisponivel: "indisponíveis", ausente: "não medidas", stale: "históricas — não usadas na demanda atual" };
+    var c = m.cobertura || {};
+    var motivo = m.motivo ? window.Demanda.rotulo("motivo", m.motivo, m.fonte) : "";
+    var avisoML = m.fonte === "mercado_livre" && m.estado !== "medida" && m.estado !== "parcial" && motivo.indexOf("não informa mais") < 0;
+    return nome + " " + (estado[m.estado] || "não medidas") + " · " + fonte +
+      (avisoML ? " · o Mercado Livre não informa mais este dado" : "") +
+      (motivo ? " · " + motivo : "") +
+      (c.total > 0 ? " · " + "dados obtidos em " + c.medidos + " de " + c.total + " anúncios" : "") +
+      (window.Demanda.rotulo("escopo", m.escopo) ? " · " + window.Demanda.rotulo("escopo", m.escopo) : "") +
+      (m.quando ? " · " + window.Demanda.dataMedicao(m.quando) : "");
+  }
+
+  /* Só o estado, para a linha cuja frase inteira já está dita uma vez acima
+     da lista ("visitas indisponíveis"). Nunca um número: sem medição não há
+     zero a mostrar. */
+  function textoCurtoDaMetrica(m, nome) {
+    var estado = { indisponivel: "indisponíveis", ausente: "não medidas", stale: "históricas" };
+    return nome + " " + (estado[m.estado] || "não medidas");
+  }
 
   function brl(n) {
     if (!num(n)) return "—";
@@ -70,9 +104,137 @@
 
   /* pílula verde/coral da análise: verde = dentro da régua do
      Marketfacil (margem ≥ 10%, contribuição ≥ 20%, ROI ≥ 20%) */
+  /* A FOTO DE REFERÊNCIA DO PRODUTO. Numa busca por foto é a que a pessoa
+     enviou (`fotoReferencia`, gravada pelo montar-data.js); nas demais, a do
+     anúncio. Até 11/11/2026 o card de uma busca por foto mostrava a foto de um
+     anúncio do Mercado Livre no topo e ao lado de cada fornecedor — a busca na
+     JoomPro e a conferência tinham usado a foto enviada, e a tela dizia o
+     contrário. */
+  function fotoDoProduto(a) {
+    return (a && a.fotoReferencia && a.fotoReferencia.url) || (a && a.imagem) || null;
+  }
+  function referenciaEnviada(a) {
+    return !!(a && a.fotoReferencia && a.fotoReferencia.origem === "enviada" && a.fotoReferencia.url);
+  }
+
+  /* "Na JoomPro: a foto que você enviou trouxe 35 candidatos · foto de anúncio
+     35 · foto de anúncio 35 — 86 diferentes". Devolve null quando o dado não
+     existe (data.js antigo). Falha de consulta é dita com todas as letras:
+     "não respondeu" nunca vira zero. */
+  function textoDasBuscasPorFoto(a) {
+    var buscas = (a && a.custo && a.custo.buscas) || [];
+    if (!buscas.length) return null;
+    /* com mais de uma foto enviada, cada uma diz qual é ("a 1ª foto que você
+       enviou"): duas linhas iguais não dizem qual delas falhou */
+    var enviadas = buscas.filter(function (b) { return b.origem === "enviada"; });
+    var partes = buscas.map(function (b) {
+      var quem = b.origem !== "enviada" ? "foto de anúncio do Mercado Livre"
+        : enviadas.length > 1 ? "a " + (enviadas.indexOf(b) + 1) + "ª foto que você enviou" : "a foto que você enviou";
+      if (b.falhou) return quem + ": a consulta falhou";
+      /* vazia depois das tentativas não é "0 candidatos": a coleta trata como
+         resposta incompleta (a JoomPro pode não ter terminado de processar) */
+      if (b.vazio) return quem + ": a busca voltou vazia depois das tentativas — a JoomPro pode não ter terminado";
+      if (b.achados == null) return quem + ": resultado não informado";
+      return quem + ": " + int(b.achados) + (b.achados === 1 ? " candidato" : " candidatos");
+    });
+    var total = a.custo.candidatosUnicos;
+    return "Busca por imagem na JoomPro — " + partes.join(" · ") +
+      (num(total) && buscas.length > 1 ? " — " + int(total) + " diferentes no total" : "");
+  }
+  /* "todas" = nenhuma foto enviada foi consultada (os fornecedores vieram só
+     das fotos dos anúncios); "alguma" = parte delas falhou; null = nenhuma.
+     Conta a falha registrada e a busca que voltou vazia depois das tentativas
+     (resposta incompleta); resultado não informado não é falha. */
+  function falhaDasFotosEnviadas(a) {
+    var enviadas = ((a && a.custo && a.custo.buscas) || []).filter(function (b) { return b.origem === "enviada"; });
+    var falhas = enviadas.filter(function (b) { return b.falhou || b.vazio; }).length;
+    if (!falhas) return null;
+    return falhas === enviadas.length ? "todas" : "alguma";
+  }
+
+  /* A COR DA MARGEM (11/11/2026): verde quando boa, vermelho quando ruim,
+     neutra no resto. A faixa do número sai do nucleo/conta-do-produto.js
+     (faixaDaMargem), com as duas réguas que o projeto já tinha; aqui se decide
+     só se a cor PODE ir para a tela. Verde é uma afirmação: exige que alguém
+     tenha conferido a peça (`confirmada`). Vermelho não exige — margem ruim é
+     ruim com qualquer fornecedor. Sem conta, neutra. */
+  function corteDeMargem() {
+    /* a variável de ambiente vence o arquivo na esteira e no relatório; o
+       servidor a entrega em `_envAtiva`, e a cor tem de seguir o MESMO corte */
+    var env = window.JOOM_REGRAS && window.JOOM_REGRAS._envAtiva && window.JOOM_REGRAS._envAtiva.minContribuicaoPct;
+    if (typeof env === "number" && isFinite(env)) return env;
+    var r = window.JOOM_REGRAS && window.JOOM_REGRAS.minContribuicaoPct;
+    if (typeof r === "number" && isFinite(r)) return r;
+    var d = window.JOOM_DATA && window.JOOM_DATA.minContribuicaoPct;
+    return typeof d === "number" && isFinite(d) ? d : null;
+  }
+  /* Quando a conta ruim pode não ser ruim: a quantidade por pacote ou a medida
+     da variante estão a confirmar (o preço pode ser de outra coisa), ou os
+     custos e pesos de quem opera não carregaram. Aí o vermelho também espera. */
+  function custoIncertoDe(estado, fornecedor) {
+    return !!(estado && (estado.aConfirmarQuantidade || estado.aConfirmarMedida || estado.aConfirmarConfiguracao)) ||
+      /* a opção de compra que ninguém leu: o preço pode ser de outra coisa —
+         a mesma regra do relatório (pendenciasDaConta) */
+      ContaDoProduto.opcaoAConfirmar(fornecedor);
+  }
+  function corDaMargem(aval, confirmada, custoIncerto) {
+    var faixa = ContaDoProduto.faixaDaMargem(aval, corteDeMargem());
+    /* vermelho também é afirmação: com a quantidade por pacote a confirmar, o
+       custo pode ser o de um conjunto contra a venda de uma peça — a conta
+       ruim pode não ser ruim, e a cor fica neutra até alguém confirmar */
+    if (faixa === "ruim") return custoIncerto ? "neutra" : "ruim";
+    if (faixa === "boa" && confirmada) return "boa";
+    return "neutra";
+  }
+
+  /* A margem de uma linha do Histórico, com a mesma cor do card. A base guarda
+     o percentual pronto, não a conta: a faixa é refeita sobre ele com as
+     mesmas duas réguas. Verde só com a foto conferida no destaque e sem
+     quantidade a confirmar; margem recalculada depois (não medida no dia)
+     também não ganha verde. */
+  /* A opção de compra do destaque de uma linha do Histórico está pendente
+     quando ninguém leu o nome dela OU quando a linha é de antes de 11/11/2026
+     e a base nem guardou quantas opções havia — a mesma leitura que o card
+     reaberto faz (achadoDaBase → opcoesNaoRegistradas). Sem destaque não há
+     opção a julgar. */
+  function opcaoPendenteNoHistorico(d) {
+    if (!d || typeof d !== "object" || !Object.keys(d).length) return false;
+    return d.varianteDe == null || ContaDoProduto.opcaoAConfirmar(d);
+  }
+
+  function margemDoHistorico(p) {
+    /* p.destaque vem do nucleo/banco.js (copiarFornecedor) */
+    var conhecido = ContaDoProduto.custoValido(p.custoEfetivo) != null;
+    var m = conhecido && num(p.margemContribuicaoPct) ? p.margemContribuicaoPct : null;
+    var texto = pctFmt(m);
+    if (m == null) return texto;
+    var minimo = window.CalculoML ? CalculoML.RECOMENDADO.margemContribuicaoMinPct : null;
+    if (minimo == null) return texto;
+    var d = p.destaque || {};
+    /* A base não guarda com que peso a margem foi calculada. Na faixa em que o
+       vendedor paga o frete (a partir do frete grátis) o peso decide a margem,
+       e o card do mesmo produto fica "a confirmar": aqui a cor fica neutra,
+       para a tabela não dar uma resposta que o card recusa. O mesmo para a
+       medida da variante a confirmar. */
+    var limiteFrete = custosCfg ? Number(custosCfg.freteGratisAPartirDeRs) : NaN;
+    var pesoPodeDecidir = !(isFinite(limiteFrete) && limiteFrete > 0) || !(p.precoVenda < limiteFrete);
+    var medidaPendente = !!(d.medida && d.medida.status === "sem");
+    var quantidadePendente = !!ContaDoProduto.quantidadeDoFornecedor(d).aConfirmar;
+    var opcaoPendente = opcaoPendenteNoHistorico(d);
+    var cor = corDaMargem({ custoConhecido: true, margemContribuicaoPct: m, preco: p.precoVenda,
+      saudavel: { margemContribuicao: m >= minimo - 0.01 } },
+      /* linha gravada antes de 11/11/2026 não diz quantas opções o fornecedor
+         tinha: sem essa informação não há como afirmar, e a cor fica neutra */
+      d.visaoMatch === true && !p.margemRecalculada &&
+      (Number(d.varianteDe) === 1 || !!(d.varianteConferida && d.varianteConferida.status === "confirmada")) &&
+      !quantidadePendente && !medidaPendente && !pesoPodeDecidir,
+      quantidadePendente || medidaPendente || opcaoPendente);
+    return cor === "neutra" ? texto : '<span class="supp__margem--' + cor + '">' + texto + "</span>";
+  }
+
   function chip(texto, ok, numero) {
     var s = document.createElement("span");
-    s.className = "chip " + (ok ? "chip--ok" : "chip--alerta");
+    s.className = "chip " + (ok === "neutra" ? "chip--neutra" : ok ? "chip--ok" : "chip--alerta");
     s.textContent = texto;
     /* Mono é para número alinhar em coluna. A frase vai na fonte de texto e
        só o valor fica monoespaçado — antes a pílula inteira era .num, e
@@ -162,6 +324,37 @@
     }
     if (semRede) return "não consegui falar com o programa";
     return cru;
+  }
+
+  /* Uma resposta HTTP não prova que a leitura deu certo. O mesmo contrato
+     protege listas e formulários contra erro HTTP, JSON inválido e erro no corpo. */
+  function lerRespostaPainel(r) {
+    return r.json().then(function (d) {
+      if (!r.ok || !d || typeof d !== "object" || d.erro || d.ok === false) {
+        var erro = new Error("o programa não conseguiu carregar os dados");
+        if (d && ["CONFIG_ILEGIVEL", "BASE_INCOMPLETA", "DADOS_ILEGIVEIS"].indexOf(d.codigo) >= 0 &&
+            typeof d.erro === "string" && typeof d.orientacao === "string") {
+          erro.message = d.erro + " " + d.orientacao;
+          erro.persistente = true;
+        }
+        throw erro;
+      }
+      return d;
+    }, function () { throw new Error("o programa enviou uma resposta que não pôde ser lida"); });
+  }
+
+  function explicarFalhaLeitura(e, contexto) {
+    if (e && e.persistente) return contexto + " " + e.message;
+    if (/failed to fetch|networkerror|load failed/i.test((e && e.message) || "")) {
+      return contexto + " Não foi possível falar com o programa. Abra o IAnalytic pelo atalho e recarregue o painel.";
+    }
+    return contexto + " A resposta do programa não pôde ser usada. Recarregue para tentar de novo; se continuar, peça ao agente que confira essa leitura.";
+  }
+
+  function exigirCamposNumericos(d, campos) {
+    if (!d || !campos.every(function (k) { return num(d[k]); })) {
+      throw new Error("o programa enviou dados incompletos");
+    }
   }
 
 
@@ -329,7 +522,36 @@
     });
 
     el.clearFiles.hidden = shots.length === 0;
+    avisarFotoIgnorada();
   }
+
+  /* COM PALAVRA-CHAVE, A FOTO NÃO É USADA — e a tela calava.
+     Um pedido com termo vai pela palavra (Pedido.modoDe → scripts/buscar.js),
+     e só o modo-foto.js lê as fotos do pedido. Quem preenchia os dois campos
+     acreditava que a foto definia o produto — as regras do time diziam isso
+     (docs/time/REGRAS.md, que não acompanha o pacote) — e ela era descartada
+     sem uma palavra (medido em 01/10/2026).
+     Usar a foto junto com o termo é decisão de produto em aberto; até lá, a
+     busca não muda e a tela diz, ANTES do envio, o que vai acontecer. Não
+     bloqueia nada: buscar pela palavra com uma foto anexada é permitido. A
+     frase é a mesma que o registro do pedido grava (nucleo/pedido.js,
+     roteiroDe). */
+  function avisarFotoIgnorada() {
+    var alvo = document.getElementById("foto-ignorada");
+    if (!alvo) return;
+    if (!el.kw.value.trim() || !shots.length) {
+      alvo.hidden = true;
+      alvo.textContent = "";
+      return;
+    }
+    var uma = shots.length === 1;
+    alvo.textContent = "Com a palavra-chave preenchida, a busca é por palavra-chave e não usa " +
+      (uma ? "a foto" : "as fotos") + ". Para buscar " + (uma ? "pela foto" : "pelas fotos") +
+      ", deixe a palavra-chave em branco.";
+    alvo.hidden = false;
+  }
+
+  el.kw.addEventListener("input", avisarFotoIgnorada);
 
   el.input.addEventListener("change", function (e) {
     addFiles(e.target.files);
@@ -373,106 +595,12 @@
 
   /* ─────────────  PEDIDO DE BUSCA  ───────────── */
 
-  function buildBrief() {
-    var kw = el.kw.value.trim();
-    var lines = ["Buscar produto no fluxo Joom Pulse.", ""];
-
-    if (kw) lines.push("Palavra-chave: " + kw);
-
-    if (shots.length) {
-      lines.push("Fotos enviadas (" + shots.length + "): " +
-        shots.map(function (s) { return s.name; }).join(", "));
-      lines.push("→ já gravadas na pasta do pedido, junto deste arquivo.");
-    }
-
-    lines.push("");
-    lines.push("MODO DA BUSCA — o que veio define o critério, nunca misturar:");
-    if (shots.length && !kw) {
-      lines.push("→ MODO FOTO: o produto tem que ser EXATAMENTE o da foto.");
-      lines.push("  Sem o filtro de 120 dias / 20 vendas; a identidade manda.");
-      lines.push("  Costuma render 1 alvo.");
-    } else if (kw && !shots.length) {
-      lines.push("→ MODO PALAVRA-CHAVE: interpretar o termo (sinônimos, categorias,");
-      lines.push("  produtos semelhantes) e explorar a base com o FILTRO OBRIGATÓRIO:");
-      lines.push("     · daysInAd     ≤ 120 dias  (tempo do anúncio no ar)");
-      lines.push("     · orderCount1m ≥ 20        (vendas mensais)");
-      lines.push("  Consultar no GRÃO DO ANÚNCIO (incluir 'id' nas dimensions) — são");
-      lines.push("  medidas, e agrupar por categoria devolve vazio. Mostrar TODOS os");
-      lines.push("  que se encaixarem no filtro.");
-    } else {
-      lines.push("→ FOTO + PALAVRA-CHAVE: a foto manda no casamento (produto exato);");
-      lines.push("  a palavra-chave só ajuda a localizar no Mercado Livre.");
-    }
-    lines.push("");
-    lines.push("LADO DA VENDA — Mercado Livre, via MCP JoomPulse:");
-    lines.push("0. CONSULTAR EM LOTE GRANDE. A cota do MCP é diária e acaba rápido: 14");
-    lines.push("   subagentes consultando por conta própria queimaram 21% num pedido só.");
-    lines.push("   Fazer POUCAS consultas amplas, no grão do anúncio (id nas dimensions),");
-    lines.push("   com limite alto, cobrindo a categoria inteira de uma vez. Gravar o");
-    lines.push("   resultado bruto em disco. Subagente lê o ARQUIVO, nunca o MCP.");
-    lines.push("1. Levantar TODAS as categorias em que a palavra-chave aparece. Um mesmo");
-    lines.push("   termo se espalha por várias: 'caixa de som' cai em Áudio Portátil,");
-    lines.push("   Caixas Acústicas, Boomboxes e até Informática > Periféricos, com preços");
-    lines.push("   médios de R$ 395 a R$ 1.723. Buscar em uma só perde o mercado.");
-    lines.push("2. Descartar as categorias que não são o produto (ex.: 'Suportes para");
-    lines.push("   Caixas de Som', 'Cabos', 'Luminárias').");
-    lines.push("3. Conferir os anúncios pela imagem (campo productImage) antes de usar");
-    lines.push("   qualquer um como base. Mesma URL de imagem = mesmo produto — e NÃO");
-    lines.push("   existe segundo atalho. Anúncio com imagem diferente só entra depois");
-    lines.push("   de OLHAR a foto. Nome igual + especificação igual + preço parecido");
-    lines.push("   NÃO basta: foi essa exceção que juntou 4 marcas de disco diamantado");
-    lines.push("   num produto só e contaminou a busca inteira na JoomPro.");
-    lines.push("4. Preço = o MENOR detectado. Demanda = média mensal dos líderes");
-    lines.push("   comparáveis, excluindo variações que são outro produto.");
-    lines.push("");
-    lines.push("LADO DO CUSTO — JoomPro, SEMPRE POR IMAGEM (igual nos dois modos):");
-    lines.push("5. NUNCA buscar por palavra-chave na JoomPro. A busca textual dela é ruim");
-    lines.push("   e devolve produto errado. Usar só a busca por foto.");
-    lines.push("6. Rodar de 3 a 4 fotos DIFERENTES do mesmo produto, PARA CADA PRODUTO —");
-    lines.push("   cada foto devolve um conjunto distinto de fornecedores, e é isso que");
-    lines.push("   aumenta a chance de achar preço melhor. No modo palavra-chave são");
-    lines.push("   3-4 buscas POR PRODUTO (5 produtos = 15 a 20 buscas). Não cortar.");
-    lines.push("   Fotos: os productImage dos anúncios do MeLi já confirmados como o");
-    lines.push("   mesmo produto. Foto parecida contamina a busca inteira.");
-    lines.push("6b. Se houver imagens escolhidas em dados/fila/imagens-busca.json");
-    lines.push("    (até 3 por produto), a busca usa EXATAMENTE essas fotos — o");
-    lines.push("    scripts/coleta.js já faz a troca sozinho; não escolher outras");
-    lines.push("    no lugar delas.");
-    lines.push("7. Abrir cada candidato: o preço do card é o piso de uma faixa. Achar a");
-    lines.push("   VARIANTE equivalente e usar o preço dela no lote mínimo.");
-    lines.push("8. Conferir na foto. A esteira já faz isso em duas camadas: o LÉXICO");
-    lines.push("   (conferir-funcao.js) corta o que não é o mesmo tipo de produto, e a");
-    lines.push("   VISÃO (refinar-visao.js, com JOOM_VISAO=1) compara a foto do anúncio");
-    lines.push("   com a de cada candidato e reprova quem não é o MESMO MODELO —");
-    lines.push("   reprovado não vai ao painel. Produto tem que ser o MESMO, não");
-    lines.push("   parecido: pular a conferência já entregou 8 de 11 cards errados.");
-    lines.push("   Para conferir o resultado PUBLICADO lado a lado (alvo × referências");
-    lines.push("   × fornecedor escolhido), existe scripts/conferir-identidade.js — ele");
-    lines.push("   gera folhas em conferencia/ e é a única checagem do que já está no");
-    lines.push("   ar. Opcional, e vale a pena antes de decidir uma compra grande.");
-    lines.push("9. Até 3 fornecedores POR PRODUTO, ranqueados pelo preço real da");
-    lines.push("   variante. O limite de 3 é de fornecedores, nunca de produtos.");
-    lines.push("10. Sem custo confirmado, o produto não entra no painel.");
-    lines.push("");
-    lines.push("QUANTOS PRODUTOS:");
-    lines.push("10b. Publicar TODOS os produtos que passarem nas regras — não parar");
-    lines.push("     no primeiro bom achado. Uma busca rende de 1 a N produtos, cada");
-    lines.push("     um com seu card. Palavra-chave ampla deve gerar vários; foto");
-    lines.push("     costuma ter alvo único.");
-    lines.push("");
-    lines.push("SEMPRE:");
-    lines.push("11. Nunca parar por julgar a margem ruim — coletar, publicar, seguir.");
-    lines.push("    Decidir se compensa importar é do usuário.");
-    lines.push("12. Reescrever data.js por inteiro (uma busca por vez) e apagar as");
-    lines.push("    imagens de fornecedor da busca anterior em img/.");
-    lines.push("13. EXECUTAR DO ZERO, mesmo que este produto já tenha sido pesquisado.");
-    lines.push("    Não reaproveitar resultado, preço, fornecedor nem conclusão de");
-    lines.push("    busca anterior: o snapshot do MeLi é diário, o preço da JoomPro");
-    lines.push("    muda e a conclusão anterior pode ter sido errada. Refazer as 4");
-    lines.push("    buscas por imagem e reabrir cada candidato.");
-
-    return lines.join("\n");
-  }
+  /* O ROTEIRO SAIU DAQUI. Até 01/10/2026 esta seção montava ~90 linhas de
+     instrução (buildBrief) e as mandava no campo `instrucoes` de cada pedido —
+     o roteiro de quando um agente fazia a busca à mão. Ninguém mais o lia, e
+     ele descrevia regras que o código não aplica. O registro do pedido agora
+     nasce no servidor, da mesma regra que escolhe a tarefa (nucleo/pedido.js,
+     roteiroDe). */
 
   el.form.addEventListener("submit", function (e) {
     e.preventDefault();
@@ -491,6 +619,15 @@
       return;
     }
 
+    if (conexoesAtuais && ["joomPro", "joomPulse"].some(function (k) { return !(conexoesAtuais[k] || {}).ligado; })) {
+      aviso("Entre nas contas indicadas acima para liberar a busca.", "erro");
+      return;
+    }
+    if (shots.length && conexoesAtuais && conexoesAtuais.joomPulse && conexoesAtuais.joomPulse.foto && !conexoesAtuais.joomPulse.foto.ligado) {
+      aviso("A busca por foto precisa da sessão da Joom Pulse. Abra Conexões e use a ação oferecida para entrar.", "erro");
+      irParaAba("conexoes");
+      return;
+    }
     enviarPedido();
   });
 
@@ -503,8 +640,7 @@
     lerFotos(function (fotos) {
       var corpo = JSON.stringify({
         palavraChave: el.kw.value.trim(),
-        fotos: fotos,
-        instrucoes: buildBrief()
+        fotos: fotos
       });
 
       fetch("/api/pedido", {
@@ -560,6 +696,7 @@
            deixar a barra parada sem explicação — o pedido ficou gravado, e a
            pessoa precisa saber que ele espera a outra terminar. */
         if (!res.ok) aviso(res.corpo.erro || "não deu para iniciar a busca", "erro");
+        else mostrarAvisoDaBusca(null);
       })
       .catch(function () {
         /* o pedido está gravado; o aviso de "a busca não começou" assume daqui */
@@ -720,7 +857,14 @@
   /* o geral primeiro; as 6 métricas abrem no botão. A foto ao lado do
      anel é a do anúncio analisado: o índice fala DESTE anúncio. */
   function blocoPulse(pre, a) {
-    var p = pre.pulse;
+    var p = Object.assign({}, pre.pulse);
+    var vm = metricaDemanda(a.venda.demanda || {}, "visitas", a.venda.visitas30d, a.arquivado);
+    if (vm.estado !== "medida" || (a.venda.demanda || {}).aprovacao === "pendente") p.indice = null;
+    var am = metricaDemanda(a.venda.demanda || {}, "avaliacoes", (a.venda.demanda || {}).avaliacoesTotal, a.arquivado);
+    p.metricas = (p.metricas || []).map(function (m) {
+      var estado = m.chave === "visitas" ? vm : m.chave === "avaliacoes" ? am : null;
+      return estado && estado.estado !== "medida" ? Object.assign({}, m, { nota: null, detalhe: textoMetrica(estado, m.rotulo) }) : m;
+    });
     var wrap = document.createElement("div");
     wrap.className = "pulsebox";
 
@@ -777,7 +921,7 @@
     });
     var legenda = document.createElement("p");
     legenda.className = "pulsebox__legenda";
-    legenda.textContent = "Visitas medidas na API do MeLi; vendedores, sazonalidade e " +
+    legenda.textContent = "Cada métrica informa sua fonte e cobertura; índice incompleto não aprova demanda. Vendedores, sazonalidade e " +
       "dominância são leitura Joom Pulse da categoria. Passe o mouse para ver a medida crua.";
     grade.appendChild(legenda);
     wrap.appendChild(grade);
@@ -815,13 +959,26 @@
       return {
         nome: f.nome || "fornecedor",
         valor: f.valor,
-        custoEfetivo: f.custoEfetivo != null ? f.custoEfetivo : f.valor,
+        custoEfetivo: f.custoEfetivo != null ? f.custoEfetivo : ContaDoProduto.custoDoFornecedor(f),
         imagem: f.imagem || null,
         url: f.url || null,
         variante: f.variante != null ? f.variante : p.variante,
+        motivo: f.motivo || null, medida: f.medida || null,
+        quantidade: f.quantidade, kitSuspeito: f.kitSuspeito, multiplicador: f.multiplicador, entrega: f.entrega,
+        pesoDeclarado: f.pesoDeclarado || null,
         moqUn: f.moqUn != null ? f.moqUn : p.moqUn,
         conferencia: f.conferencia || null,
-        visaoMatch: f.visaoMatch
+        visaoMatch: f.visaoMatch,
+        /* a opção de compra: sem estes três o card reaberto pelo Histórico
+           perdia o "a confirmar" e podia pintar a margem de verde */
+        variantePos: f.variantePos != null ? f.variantePos : null,
+        varianteDe: f.varianteDe != null ? f.varianteDe : null,
+        varianteConferida: f.varianteConferida || null,
+        /* fornecedor que não listou as opções, com faixa de preço (LUC-508) */
+        opcoesSemLista: f.opcoesSemLista || null,
+        /* linha arquivada antes de 11/11/2026 não diz quantas opções havia:
+           o card reaberto trata a opção como a confirmar, e não fica verde */
+        opcoesNaoRegistradas: f.varianteDe == null && !f.opcoesSemLista
       };
     }
 
@@ -843,6 +1000,10 @@
         preco: p.precoVenda,
         visitas30d: p.visitas30d,
         comissaoPct: typeof p.comissaoPct === "number" ? p.comissaoPct : null,
+        comissaoOrigem: p.comissaoOrigem || null,
+        comissaoTipo: p.comissaoTipo || null,
+        comissaoData: p.comissaoData || null,
+        comissaoAviso: p.comissaoAviso || null,
         referencias: [],
         /* A DEMANDA DA BUSCA ARQUIVADA.
            Ficou `null` fixo enquanto a base não guardava avaliação nenhuma —
@@ -858,12 +1019,78 @@
           : null)
       },
       custo: {
+        coleta: p.coletaFornecedor || null,
         exigencias: p.exigencias || [],
         descartadosPorFuncao: p.recusadosQtd || 0,
         fornecedores: lista.map(comoFornecedor),
         descartados: (p.recusados || []).map(comoFornecedor)
       }
     };
+  }
+
+  /* DOIS CARDS COM O MESMO TÍTULO, CADA UM COM O SEU CUSTO.
+     O montar-meli-do-mcp.js agrupa anúncios pela URL da foto (regra 1.1 do
+     time: nome igual NÃO casa produto — já juntou quatro marcas de disco
+     diamantado num só). Quem anuncia a mesma peça duas vezes com fotos
+     diferentes — Clássico e Premium, tipicamente — vira dois produtos, e cada
+     um faz a própria busca por imagem na JoomPro. Medido em 01/10/2026 no
+     bruto real de "berloque separador": "Berloque Separador Stitch Baby",
+     mesmo vendedor, R$ 50 e R$ 47,50, fornecedor de topo a R$ 0,67 num e
+     R$ 1,47 no outro. Na tela, o "mesmo produto duas vezes, com custos e
+     margens diferentes" que um testador anotou em 27/08.
+
+     Juntar exigiria trocar a regra 1.1, e a decisão de 01/10/2026 foi não
+     juntar: o card diz que o outro existe e por que os números diferem.
+     "Mesmo título", nunca "mesmo produto" — quem afirma identidade é a foto.
+     O cubo dá o NOME do vendedor, não um id; por isso o par é pelo título, e
+     o vendedor entra só como informação. */
+  function tituloNormalizado(a) {
+    return String((a && a.nome) || "").toLowerCase().replace(/\s+/g, " ").trim();
+  }
+
+  function vendedorDoAnuncio(a) {
+    var id = String((a && a.id) || "").replace(/^MLB-?/, "");
+    var refs = (a && a.venda && a.venda.referencias) || [];
+    for (var i = 0; i < refs.length; i++) {
+      if (id && String(refs[i].url || "").indexOf("MLB-" + id + "-") >= 0) return refs[i].vendedor || null;
+    }
+    return null;
+  }
+
+  /* itens: [{ achado, card }] da MESMA busca. Devolve quantos cards marcou. */
+  function marcarTitulosRepetidos(itens) {
+    var grupos = {};
+    itens.forEach(function (it) {
+      var t = tituloNormalizado(it.achado);
+      if (t) (grupos[t] = grupos[t] || []).push(it);
+    });
+    var marcados = 0;
+    Object.keys(grupos).forEach(function (t) {
+      var grupo = grupos[t];
+      if (grupo.length < 2) return;
+      grupo.forEach(function (it) {
+        var meuVendedor = vendedorDoAnuncio(it.achado);
+        var outros = grupo.filter(function (o) { return o !== it; }).map(function (o) {
+          var v = vendedorDoAnuncio(o.achado);
+          return "o de " + brl(o.achado.venda && o.achado.venda.preco) +
+            (v && v === meuVendedor ? ", do mesmo vendedor (" + v + ")"
+              : v ? ", vendedor " + v : "");
+        });
+        var marca = document.createElement("p");
+        marca.className = "card__gemeo";
+        marca.textContent = (outros.length === 1
+            ? "Outro card desta busca tem o mesmo título: " + outros[0] + ". "
+            : "Outros " + outros.length + " cards desta busca têm o mesmo título: " +
+              listaEmPortugues(outros) + ". ") +
+          "Cada anúncio buscou fornecedor com a própria foto; por isso custo e margem podem diferir.";
+        var topo = it.card.querySelector(".card__top");
+        if (topo && topo.parentNode) {
+          topo.parentNode.insertBefore(marca, topo.nextSibling);
+          marcados++;
+        }
+      });
+    });
+    return marcados;
   }
 
   function makeCard(a) {
@@ -880,9 +1107,9 @@
     /* imagem */
     var shot = document.createElement("img");
     shot.className = "card__shot";
-    shot.alt = a.nome;
+    shot.alt = referenciaEnviada(a) ? "A foto que você enviou para esta busca" : a.nome;
     shot.loading = "lazy";
-    shot.src = a.imagem || placeholder();
+    shot.src = fotoDoProduto(a) || placeholder();
     shot.addEventListener("error", function () { shot.src = placeholder(); });
     card.appendChild(shot);
 
@@ -918,9 +1145,21 @@
     tag.textContent = CONF[a.confianca] || a.confianca;
 
     top.appendChild(h);
-    top.appendChild(tag);
+    /* Sem `confianca` (é o caso de todo card desde que o selo saiu da esteira)
+       a etiqueta nascia vazia, com a classe "tag--undefined", e ainda ocupava
+       o canto do título. Só entra quando tem o que dizer. */
+    if (a.confianca) top.appendChild(tag);
 
     body.appendChild(top);
+    if (a.custo && a.custo.coleta) {
+      var avisoColeta = document.createElement("p");
+      avisoColeta.className = "analise__pesoaviso";
+      avisoColeta.textContent = "Fornecedores: " + (a.custo.coleta.motivo ||
+        (a.custo.coleta.origem === "painel" ? "o painel não conseguiu ler todos os resultados." :
+          a.custo.coleta.origem === "anuncio" ? "não foi possível carregar uma foto do anúncio para a consulta." :
+          "a JoomPro não respondeu sobre todos os candidatos."));
+      body.appendChild(avisoColeta);
+    }
 
     /* Pulse Index da Etapa 1, quando ela rodou.
        Vem logo abaixo do título porque responde a pergunta que vem ANTES da
@@ -958,7 +1197,8 @@
     arrow.setAttribute("aria-hidden", "true");
     bridge.appendChild(arrow);
 
-    var costLeg = leg("cost", "seu custo seria", "—", "—");
+    var costLeg = leg("cost", "custo do produto", "—", "—");
+    costLeg.appendChild(cell("leg__sub", "Valor do fornecedor em reais. Não somamos frete internacional, imposto de importação nem câmbio a esse preço. Confirme com o fornecedor o que já está incluído no total."));
     var costVal = costLeg.querySelector(".leg__val");
     var costSub = costLeg.querySelector(".leg__sub");
     var costSub2 = document.createElement("p");
@@ -1022,16 +1262,40 @@
 
     var anaChips = document.createElement("div");
     anaChips.className = "analise__chips";
-    ana.appendChild(anaChips);
+    /* A MARGEM SOBE PARA A FAIXA DE CIMA, ao lado de "vendendo por" e "custo
+       do produto" (12/11/2026). Ela é a resposta do painel — "vale a pena?" —
+       e era o menor elemento do card: uma pílula de 13 px abaixo de dois
+       números de 29. O bloco é o mesmo (mesmos chips, mesmos avisos "a
+       confirmar", mesmo pick() preenchendo); só muda onde ele mora. */
+    bridge.appendChild(anaChips);
 
     /* conta aberta + peso do pacote — o frete muda por faixa de peso
        e dá um salto no frete grátis (R$ 79+); aqui dá para conferir
        cada parcela e corrigir o peso, que vai para config/pesos.json
        e vale também para a esteira */
-    var anaConta = document.createElement("p");
+    var anaConta = document.createElement("div");
     anaConta.className = "analise__conta";
+    /* A CONTA FICA DOBRADA EM "VER A CONTA" (12/11/2026, protótipo aprovado).
+       Aberta, ela era um parágrafo de duas linhas com parênteses dentro de
+       parênteses, entre a margem e a lista de fornecedores. O que NÃO pode
+       dobrar junto é de onde saíram a comissão e o peso — foi o que separou
+       73,6% de 67,6% no mesmo produto (ver "DE ONDE SAIU ESTA COMISSÃO",
+       abaixo) —, então a origem fica escrita ao lado do botão, sempre à
+       vista, e o seletor de peso continua fora da dobra: é nele que os avisos
+       "informe o peso no seletor abaixo" mandam mexer. */
+    var anaDobra = document.createElement("details");
+    anaDobra.className = "analise__dobra";
+    var anaDobraBtn = document.createElement("summary");
+    anaDobraBtn.className = "analise__vera";
+    anaDobraBtn.textContent = "Ver a conta";
     var anaContaTxt = document.createElement("span");
-    anaConta.appendChild(anaContaTxt);
+    anaContaTxt.className = "analise__parcelas";
+    anaDobra.appendChild(anaDobraBtn);
+    anaDobra.appendChild(anaContaTxt);
+    var anaOrigem = document.createElement("span");
+    anaOrigem.className = "analise__origem";
+    anaConta.appendChild(anaDobra);
+    anaConta.appendChild(anaOrigem);
 
     var pesoSel = null;
     var atualIdx = 0;
@@ -1084,6 +1348,36 @@
       refCap.textContent = refs.length + " anúncios de referência no Mercado Livre";
       refWrap.appendChild(refCap);
 
+      /* A FRASE DAS VISITAS, UMA VEZ SÓ (11/11/2026). Cada linha repetia
+         "Visitas indisponíveis · Mercado Livre · o Mercado Livre não informa
+         mais este dado · dados obtidos em 0 de 1 anúncios · data" — cinco
+         vezes a mesma frase, numa célula que não quebrava e empurrava a linha
+         para fora do card. Quando NENHUMA linha tem visita medida e todas dão
+         o mesmo motivo, a frase inteira sobe para cá (com a cobertura somada)
+         e a linha diz só o estado. A informação é a mesma; nada vira zero. */
+      var metricasRef = refs.map(function (rf) {
+        return metricaDemanda(rf.demanda || rf, "visitas", rf.visitas30d, a.arquivado);
+      });
+      var semMedicaoIgual = refs.length > 1 && metricasRef.every(function (m) {
+        var p = metricasRef[0];
+        return m.estado !== "medida" && m.estado !== "parcial" && m.estado === p.estado &&
+          m.motivo === p.motivo && m.fonte === p.fonte && m.escopo === p.escopo &&
+          /* a frase carrega a data da medição: só sobe se for a mesma em todas */
+          window.Demanda.dataMedicao(m.quando) === window.Demanda.dataMedicao(p.quando);
+      });
+      if (semMedicaoIgual) {
+        var soma = { medidos: 0, total: 0 };
+        metricasRef.forEach(function (m) {
+          var c = m.cobertura || {};
+          soma.medidos += Number(c.medidos) || 0;
+          soma.total += Number(c.total) || 0;
+        });
+        var notaRef = document.createElement("p");
+        notaRef.className = "supp__nota";
+        notaRef.textContent = textoMetrica(Object.assign({}, metricasRef[0], { cobertura: soma }), "Visitas");
+        refWrap.appendChild(notaRef);
+      }
+
       var refList = document.createElement("ul");
       refList.className = "supp__list";
 
@@ -1112,8 +1406,11 @@
         }
 
         rhead.appendChild(cell("supp__price num", brl(rf.preco)));
-        rhead.appendChild(cell("supp__moq",
-          rf.vendasMes != null ? int(rf.vendasMes) + "/mês" : "—"));
+        /* "14/mês" sozinho não dizia de quê: é a estimativa de vendas do anúncio */
+        var rvendas = cell("supp__moq",
+          rf.vendasMes != null ? plural(rf.vendasMes, "venda/mês", "vendas/mês") : "—");
+        if (rf.vendasMes != null) rvendas.title = "Estimativa de vendas por mês deste anúncio";
+        rhead.appendChild(rvendas);
         /* A contagem de avaliações e a nota vêm em campos separados do cubo, e
            uma pode chegar sem a outra — o avaliacoes-pulse.js já trata esse par
            assim. Guardar só pela contagem fazia `null.toFixed()` estourar DENTRO
@@ -1123,12 +1420,17 @@
            mesma queda já tinha acontecido com `vendasMes` em 19/07. */
         rhead.appendChild(cell("supp__star",
           rf.avaliacoes
-            ? (typeof rf.nota === "number" ? "★ " + rf.nota.toFixed(1) + " · " : "") + int(rf.avaliacoes)
+            /* vírgula decimal: "★ 4.1" aqui e "média 4,1" três linhas abaixo,
+               no mesmo card, eram o mesmo número escrito de dois jeitos */
+            ? (typeof rf.nota === "number" ? "★ " + rf.nota.toFixed(1).replace(".", ",") + " · " : "") +
+              plural(rf.avaliacoes, "avaliação", "avaliações")
             : "—"));
         /* visitas medidas na API — só quando o anúncio foi coletado,
            pra não encher a linha de traço */
-        if (rf.visitas30d != null)
-          rend.appendChild(cell("supp__visits", int(rf.visitas30d) + " visitas/30d"));
+        var rv = metricaDemanda(rf.demanda || rf, "visitas", rf.visitas30d, a.arquivado);
+        if (rv.estado === "medida") rend.appendChild(cell("supp__visits", int(rv.valor) + " visitas/30d medidas"));
+        else if (semMedicaoIgual) rend.appendChild(cell("supp__visits", textoCurtoDaMetrica(rv, "visitas")));
+        else rend.appendChild(cell("supp__visits", textoMetrica(rv, "Visitas")));
         if (rf.selo) rend.appendChild(cell("supp__flag", rf.selo));
 
         /* abrir ESTE anúncio no Mercado Livre — link por linha (a linha em si
@@ -1164,7 +1466,7 @@
 
     /* gráficos de demanda: visitas (interesse) × avaliações (compra
        que virou opinião) — lado a lado pra comparar as duas curvas */
-    if (a.venda.demanda) body.appendChild(blocoDemanda(a.venda.demanda, a.venda.visitas30d));
+    body.appendChild(blocoDemanda(a.venda.demanda || {}, a.venda.visitas30d, a.arquivado));
 
     /* lista de fornecedores — o menor preço nem sempre é a melhor
        escolha, então o MOQ e a entrada ficam visíveis lado a lado */
@@ -1197,6 +1499,26 @@
       }
       supWrap.appendChild(cap);
 
+      /* DE QUAL FOTO VEIO (11/11/2026) — quantos candidatos cada foto da busca
+         trouxe, e qual delas falhou. Ver textoDasBuscasPorFoto. */
+      var porFoto = textoDasBuscasPorFoto(a);
+      if (porFoto) supWrap.appendChild(cell("supp__nota supp__nota--fotos", porFoto));
+      var falhaFoto = falhaDasFotosEnviadas(a);
+      if (falhaFoto) {
+        var comoRefazer = " abra Buscar e envie a foto de novo — é uma busca nova: leva alguns minutos e, com a comparação de fotos ligada, consome o uso pago do Claude.";
+        supWrap.appendChild(cell("supp__alerta supp__alerta--foto", falhaFoto === "todas"
+          ? "A consulta à JoomPro com a foto que você enviou não trouxe resultado (falhou ou voltou vazia): os fornecedores abaixo vieram só das fotos dos anúncios. Para usar a sua foto," + comoRefazer
+          : "A consulta à JoomPro com uma das fotos que você enviou não trouxe resultado (falhou ou voltou vazia): os fornecedores abaixo vieram das outras fotos. Para usar também essa foto," + comoRefazer));
+      }
+      if (a.custo && a.custo.descartadosPorVariante) {
+        var descV = document.createElement("p");
+        descV.className = "supp__descartados";
+        descV.textContent = "🛈 " + plural(a.custo.descartadosPorVariante,
+          "fornecedor com a foto aprovada ficou de fora", "fornecedores com a foto aprovada ficaram de fora") +
+          ": nenhuma opção de compra foi confirmada como o produto (só peça avulsa, refil ou nome que não deixa decidir)";
+        supWrap.appendChild(descV);
+      }
+
       /* transparencia da conferencia funcional: quantos foram descartados
          por serem OUTRO tipo de produto (miniatura no lugar da caixa de som,
          cabo no lugar do eixo flexivel). Nao cortar em silencio. */
@@ -1209,6 +1531,19 @@
         desc.title = "A conferência funcional removeu resultados cuja função não bate " +
           "com o anúncio (a busca por imagem acha a forma, mas mistura funções).";
         supWrap.appendChild(desc);
+      }
+
+      /* O KIT É DO ANÚNCIO, ENTÃO O AVISO É UM SÓ.
+         `kitSuspeito` sai do título do anúncio (escolhas-da-funcao.js,
+         Kit.unidadesPorVenda(p.nome)) e é o mesmo para todos os fornecedores
+         do card. O aviso morava em cada linha: num "Kit 50 mini" de 01/10/2026
+         a mesma frase aparecia 35 vezes, uma por fornecedor. Fica aqui, acima
+         da lista, com o mesmo texto. */
+      var kitDoAnuncio = (fornecedores.filter(function (f) { return f.kitSuspeito; })[0] || {}).kitSuspeito;
+      if (kitDoAnuncio) {
+        supWrap.appendChild(cell("supp__alerta supp__alerta--kit",
+          "O título do anúncio menciona " + kitDoAnuncio +
+          " peças; veja o custo e a quantidade da variante selecionada"));
       }
 
       /* AS EXIGÊNCIAS VIRAM COLUNAS.
@@ -1228,26 +1563,49 @@
          que serve para comparar um fornecedor com outro. */
       var celulasMargem = [];
 
-      function margemCell(valor) {
-        var m = margemDe(valor);
-        var c = cell("supp__margem num", m == null ? "—" : pctFmt(m));
-        celulasMargem.push({ el: c, valor: valor });
-        return c;
+      /* `recusado` = linha da lista dos que não servem. A margem dela é de
+         outro produto: aparece, e fica sem cor. Nas demais, verde só com a foto
+         conferida e a opção de compra confirmada; vermelho sempre que a conta
+         for ruim (ver corDaMargem). */
+      function pintarMargem(c) {
+        var aval = avalDe(c.valor, c.fornecedor);
+        var m = aval ? aval.margemContribuicaoPct : null;
+        c.el.textContent = m == null ? "—" : pctFmt(m);
+        var f = c.fornecedor || {};
+        /* a MESMA pergunta do chip do topo (estadoDaMargem): foto conferida e
+           nada a confirmar — peso, quantidade, medida, opção de compra. Uma
+           linha verde ao lado de um chip âmbar seriam duas respostas para o
+           mesmo fornecedor. */
+        var cor = c.recusado || !aval ? "neutra"
+          : corDaMargem(aval, estadoDaMargem(aval, f, pesoDoProduto(a.id, a, f), a.venda.preco).verde,
+              custoIncertoDe(estadoDaMargem(aval, f, pesoDoProduto(a.id, a, f), a.venda.preco), f));
+        c.el.classList.toggle("supp__margem--boa", cor === "boa");
+        c.el.classList.toggle("supp__margem--ruim", cor === "ruim");
+        var recomendadoPct = CalculoML.RECOMENDADO.margemContribuicaoMinPct;
+        c.el.title = cor === "boa"
+            ? (corteDeMargem() != null
+              ? "Margem boa: no mínimo a sua Contribuição mínima (Regras da busca), com a foto conferida e nada a confirmar."
+              : "Margem boa: no mínimo os " + recomendadoPct + "% recomendados pela calculadora, com a foto conferida e nada a confirmar.")
+          : cor === "ruim"
+            ? (corteDeMargem() != null
+              ? "Margem ruim: abaixo da sua Contribuição mínima (Regras da busca) e dos " + recomendadoPct + "% recomendados pela calculadora."
+              : "Margem ruim: abaixo dos " + recomendadoPct + "% recomendados pela calculadora.")
+          : "";
       }
 
-      repintarMargens = function () {
-        celulasMargem.forEach(function (c) {
-          var m = margemDe(c.valor);
-          c.el.textContent = m == null ? "—" : pctFmt(m);
-        });
-      };
+      function margemCell(valor, fornecedor, recusado) {
+        var c = { el: cell("supp__margem num", "—"), valor: valor, fornecedor: fornecedor, recusado: !!recusado };
+        pintarMargem(c);
+        celulasMargem.push(c);
+        return c.el;
+      }
 
-      function margemDe(valor) {
-        if (!window.CalculoML || valor == null || !a.venda || !a.venda.preco) return null;
-        var pesoKg = (a.id && pesosPorId[a.id]) || CalculoML.taxas(custosCfg).pesoKg;
-        var cfg = Object.assign({}, custosCfg || {}, { pesoPadraoKg: pesoKg });
-        if (a.venda && typeof a.venda.comissaoPct === "number") cfg.comissaoMlPct = a.venda.comissaoPct;
-        try { return CalculoML.avaliar(a.venda.preco, valor, cfg).margemContribuicaoPct; }
+      repintarMargens = function () { celulasMargem.forEach(pintarMargem); };
+
+      function avalDe(valor, fornecedor) {
+        if (!window.CalculoML || ContaDoProduto.custoValido(valor) == null || !a.venda || !a.venda.preco) return null;
+        var cfg = contaDoCard(a, fornecedor).cfg;
+        try { return CalculoML.avaliar(a.venda.preco, valor, cfg); }
         catch (e) { return null; }
       }
 
@@ -1300,8 +1658,8 @@
            no topo do card — e foi assim que um "ear cuff de zircônia" passou
            por "argola de prata 925 com cruz". As duas ampliam no hover. */
         if (f.imagem) {
-          head.appendChild(parDeFotosEl(a.imagem, f.imagem,
-            { vazioVisivel: true, produtoId: a.id, fornecedorUrl: f.url }));
+          head.appendChild(parDeFotosEl(fotoDoProduto(a), f.imagem,
+            { vazioVisivel: true, produtoId: a.id, fornecedorUrl: f.url, enviada: referenciaEnviada(a) }));
         }
 
         head.appendChild(cell("supp__price num", brl(f.valor) + (un > 1 ? "/un." : "")));
@@ -1313,14 +1671,24 @@
            relatório em PDF: sumia justamente na tela onde a compra é decidida.
            Medido em 13/08/2026 na busca "berloque separador": os 9 produtos
            publicados tinham entrada mínima entre R$ 1.078 e R$ 1.685. */
-        head.appendChild(cell("supp__moq", int(f.moqUn) + " peças" +
-          (f.moqValor ? " · " + brlRound(f.moqValor) : "")));
-        /* nota do fornecedor nem sempre é coletada — traço é honesto,
-           número inventado não é */
-        head.appendChild(cell("supp__star",
-          typeof f.notaFornecedor === "number"
-            ? "★ " + f.notaFornecedor.toFixed(1)
-            : "—"));
+        /* "600 peças · R$ 10.998" não dizia o que era: é o pedido mínimo e
+           quanto ele custa no total (12/11/2026) */
+        /* Lote implausível (piso de valor da JoomPro, 10/12/2026) não sai como
+           pedido mínimo: a decisão é do ContaDoProduto.pedidoMinimo, a mesma do
+           relatório. */
+        var pedMin = ContaDoProduto.pedidoMinimo(f);
+        var celMoq = cell("supp__moq", pedMin.texto || "pedido mínimo: —");
+        if (pedMin.motivo) celMoq.title = pedMin.motivo;
+        head.appendChild(celMoq);
+        /* A NOTA DO FORNECEDOR NÃO É COLETADA HOJE: nenhum passo da esteira
+           grava `notaFornecedor`. A célula mostrava um "—" solto em toda linha
+           de todo card, sem dizer de quê. Escrever "sem nota" seria pior —
+           afirmaria que o fornecedor não tem avaliação, quando é o painel que
+           nunca mediu. Enquanto ninguém coletar, a célula não entra; no dia em
+           que o dado existir, ela aparece sozinha. */
+        if (typeof f.notaFornecedor === "number") {
+          head.appendChild(cell("supp__star", "★ " + f.notaFornecedor.toFixed(1).replace(".", ",")));
+        }
         if (f.selo) end.appendChild(cell("supp__flag", f.selo));
         /* badge de conferência removido do card a pedido do cliente (22/07):
            não mostra mais "✓ exato" / "variação" (léxico) nem "✓ foto confere" /
@@ -1351,7 +1719,7 @@
            depois das faixas de largura total (variante, degraus, motivo) e o
            grid as jogaria para uma segunda linha, desalinhadas do cabeçalho. */
         if (exigencias.length) {
-          btn.appendChild(margemCell(f.custoEfetivo != null ? f.custoEfetivo : f.valor));
+          btn.appendChild(margemCell(ContaDoProduto.custoDoFornecedor(f, un), f));
           exigencias.forEach(function (nome) {
             btn.appendChild(celulaExigencia(nome, f.conferencia));
           });
@@ -1377,20 +1745,26 @@
           achar.appendChild(cell("find__pos",
             f.variantePos
               ? f.variantePos + "ª de " + f.varianteDe
-              : "única opção"));
+              : "variação encontrada neste fornecedor"));
           btn.appendChild(achar);
         }
         if (f.degraus)  btn.appendChild(cell("supp__tier", f.degraus));
 
-        /* O anúncio parece vender kit e a conta assume 1 peça por venda.
+        /* A quantidade é lida no anúncio e na variante selecionada.
            Dizer isso na tela é o oposto de esconder: sem o aviso, o custo sai
            subestimado nessa proporção e a margem parece boa. O número certo
            depende de quantas peças o fornecedor entrega, que só a página dele
-           responde — por isso é aviso, não correção automática. */
-        if (f.kitSuspeito) {
+           responde — quando a quantidade é compatível nas duas pontas, a conta corrige o custo; nos demais casos, mantém aviso. */
+        /* Por fornecedor, porque a resposta é dele: a variante de um diz "800
+           pieces/box" (a conta fecha) e a de outro não diz nada (a conta fica a
+           confirmar). Até 01/10/2026 o mesmo aviso saía em toda linha, igual. */
+        var qtdLinha = ContaDoProduto.quantidadeDoFornecedor(f);
+        if (qtdLinha.aConfirmar) {
+          /* "quantidade a confirmar" sozinho não dizia de quantas peças é o
+             preço ao lado: o Kit 3 da prova de 10/12/2026 mostrava R$ 4,58 */
+          var legQtd = ContaDoProduto.legendaDaQuantidade(f);
           btn.appendChild(cell("supp__alerta",
-            "⚠ o anúncio parece entregar " + f.kitSuspeito +
-            " un. por venda · a conta assume 1, confira na página do fornecedor"));
+            "quantidade a confirmar" + (legQtd ? ": " + legQtd : "")));
         }
 
         /* O QUE FALTOU NESTE FORNECEDOR.
@@ -1445,10 +1819,17 @@
 
           var h = document.createElement("span");
           h.className = "supp__head supp__head--forn";
-          if (d.imagem) h.appendChild(parDeFotosEl(a.imagem, d.imagem,
-            { vazioVisivel: true, produtoId: a.id, fornecedorUrl: d.url }));
-          h.appendChild(cell("supp__price num", brl(d.valor)));
-          if (d.moqUn) h.appendChild(cell("supp__moq", int(d.moqUn) + " peças"));
+          if (d.imagem) h.appendChild(parDeFotosEl(fotoDoProduto(a), d.imagem,
+            { vazioVisivel: true, produtoId: a.id, fornecedorUrl: d.url, enviada: referenciaEnviada(a) }));
+          var custoRecusado=ContaDoProduto.custoDoFornecedor(d,un);
+          h.appendChild(cell("supp__price num", brl(custoRecusado)));
+          var pedMinRecusado = ContaDoProduto.pedidoMinimo({ moqUn: d.moqUn, moqValor: d.moqValor, valor: d.valor });
+          if (pedMinRecusado.un) {
+            var celMoqRecusado = cell("supp__moq", pedMinRecusado.confiavel
+              ? "pedido mínimo: " + plural(d.moqUn, "peça", "peças") : pedMinRecusado.texto);
+            if (pedMinRecusado.motivo) celMoqRecusado.title = pedMinRecusado.motivo;
+            h.appendChild(celMoqRecusado);
+          }
           linha.appendChild(h);
 
           /* MESMAS COLUNAS DOS APROVADOS, inclusive a margem.
@@ -1457,15 +1838,20 @@
              exigência que ele não cumpre é mais honesto que esconder a conta —
              a margem existe, ela só é de outro produto. */
           if (exigencias.length) {
-            linha.appendChild(margemCell(d.valor));
+            linha.appendChild(margemCell(custoRecusado, d, true));
             exigencias.forEach(function (nome) {
               linha.appendChild(celulaExigencia(nome, d.conferencia));
             });
           }
+          var quantidadeRecusada=ContaDoProduto.quantidadeDoFornecedor(d);
+          if(quantidadeRecusada.aConfirmar)linha.appendChild(cell("supp__alerta","quantidade a confirmar — "+quantidadeRecusada.aConfirmar));
 
+          /* `motivo` vem quando o corte não foi da foto: o fornecedor que
+             só vende OUTRA medida ("medidas não confirmadas para 115 mm (variantes lidas: 107 e 125 mm)") */
           linha.appendChild(cell("supp__falta",
-            "não serve: " + (((d.conferencia || {}).falhou) || ["não confere com o anúncio"]).join(" · ") +
-            ((d.conferencia && d.conferencia.nota) ? " (" + d.conferencia.nota + ")" : "")));
+            "não serve: " + (d.motivo ||
+              (((d.conferencia || {}).falhou) || ["não confere com o anúncio"]).join(" · ") +
+              ((d.conferencia && d.conferencia.nota) ? " (" + d.conferencia.nota + ")" : ""))));
           li3.appendChild(linha);
           ulRec.appendChild(li3);
         });
@@ -1477,14 +1863,15 @@
         var maisBtn = document.createElement("button");
         maisBtn.type = "button";
         maisBtn.className = "supp__mais";
-        var rotulo = "ver os outros " + quantos + " resultados da busca" +
-          (recusados.length ? " (" + recusados.length + " que não servem)" : "");
+        var outros = quantos === 1 ? "o outro resultado" : "os outros " + quantos + " resultados";
+        var rotulo = "ver " + outros + " da busca" +
+          (recusados.length ? " (" + recusados.length + (recusados.length === 1 ? " que não serve)" : " que não servem)") : "");
         maisBtn.textContent = rotulo;
         maisBtn.addEventListener("click", function () {
           var abrindo = ulRec ? ulRec.hidden : escondidos[0].hidden;
           escondidos.forEach(function (li2) { li2.hidden = !abrindo; });
           if (ulRec) ulRec.hidden = !abrindo;
-          maisBtn.textContent = abrindo ? "esconder os outros " + quantos : rotulo;
+          maisBtn.textContent = abrindo ? "esconder " + outros : rotulo;
         });
         supWrap.appendChild(maisBtn);
       }
@@ -1498,33 +1885,52 @@
          por unidade num anúncio de 25) precisa do seu. O un do produto
          só serve para dado antigo, gravado antes do campo existir. */
       var mult = f.multiplicador != null ? f.multiplicador : un;
-      var efetivo = f.custoEfetivo != null ? f.custoEfetivo : f.valor * mult;
+      var efetivo = ContaDoProduto.custoDoFornecedor(f, un);
 
       costVal.textContent = brl(efetivo);
-      costSub.textContent = mult > 1
-        ? brl(f.valor) + " × " + (Math.round(mult * 100) / 100) + " un." +
-          (f.entrega > 1 ? " (fornecedor entrega " + int(f.entrega) + " por peça)" : "")
-        : "";
+      /* DE ONDE SAIU O CUSTO QUANDO A VENDA É KIT — as duas pontas, por extenso:
+         "R$ 1,45 por peça × 50 peças por venda", ou "R$ 3,20 o conjunto de 9 ×
+         5,56 (50 peças por venda)". Sem isto o número grande mudaria de escala
+         sem dizer por quê. */
+      var kitAnuncio = Number(f.kitSuspeito);
+      costSub.textContent = mult !== 1 && f.entrega >= 1 && kitAnuncio > 1
+        ? (f.entrega > 1
+          ? brl(f.valor) + " o conjunto de " + int(f.entrega) + " × " +
+            (Math.round(mult * 100) / 100).toLocaleString("pt-BR") + " (" + int(kitAnuncio) + " peças por venda)"
+          : brl(f.valor) + " por peça × " + int(kitAnuncio) + " peças por venda")
+        : mult > 1
+          ? brl(f.valor) + " × " + (Math.round(mult * 100) / 100) + " un." +
+            (f.entrega > 1 ? " (fornecedor entrega " + int(f.entrega) + " por peça)" : "")
+          : "";
+      /* sem as duas pontas, o número grande é o preço de UMA peça (ou de um
+         conjunto) contra uma venda de kit — e diz isso embaixo dele */
+      if (!costSub.textContent) costSub.textContent = ContaDoProduto.legendaDaQuantidade(f) || "";
+      if (f.medida && f.medida.status === "sem") costSub.textContent += " · medida da variante a confirmar";
       costSub2.textContent = "";
 
       if (window.CalculoML) {
         atualIdx = idx;
 
-        /* o frete deste produto sai do peso DELE (config/pesos.json),
-           não do padrão da memória */
-        var pesoKg = (a.id && pesosPorId[a.id]) || CalculoML.taxas(custosCfg).pesoKg;
-        var cfgProd = Object.assign({}, custosCfg || {}, { pesoPadraoKg: pesoKg });
+        /* o frete deste produto sai do peso DELE (config/pesos.json) quando
+           alguém o informou; sem isso, do padrão da memória — e a tela diz
+           qual dos dois entrou (ver pesoDoProduto) */
+        var peso = pesoDoProduto(a.id, a, f);
+        var pesoKg = peso.kg;
         /* Comissão REAL deste anúncio, quando a esteira mediu (API oficial do
            ML, que cobra por categoria e tipo de anúncio). O percentual único da
            memória de custos é o fallback: medido em 08/08, a comissão vai de
-           12% a 19% na mesma busca, então um número só erra nos dois sentidos. */
-        if (a.venda && typeof a.venda.comissaoPct === "number") {
-          cfgProd.comissaoMlPct = a.venda.comissaoPct;
-        }
+           12% a 19% na mesma busca, então um número só erra nos dois sentidos.
+           Quem decide medido x padrão é o nucleo/conta-do-produto.js — o MESMO
+           que o relatório final e o corte do montar-data usam (ver contaDoCard). */
+        var conta = contaDoCard(a, f);
+        var cfgProd = conta.cfg;
 
         var aval = CalculoML.avaliar(a.venda.preco, efetivo, cfgProd);
+        var margemConhecida=aval.custoConhecido?aval.margemContribuicaoPct:null;
+        var estado = estadoDaMargem(aval, f, peso, a.venda.preco);
 
         anaChips.textContent = "";
+        var corChip = corDaMargem(aval, estado.verde, custoIncertoDe(estado, f));
         var chipMargem = chip("margem de contribuição",
           /* VERDE É UMA AFIRMAÇÃO, e ela não cabe numa margem que ninguém
              conferiu. Um auditor pegou o par em 28/08/2026: "não conferido" é
@@ -1535,9 +1941,18 @@
 
              Saudável AQUI passa a exigir as duas coisas: a margem bate o corte
              E alguém confirmou que é a peça certa. Sem confirmação a pílula
-             fica neutra — não é reprovada, é desconhecida. */
-          aval.saudavel.margemContribuicao && (f && f.visaoMatch === true),
-          pctFmt(aval.margemContribuicaoPct));
+             fica neutra — não é reprovada, é desconhecida. Desde 01/10/2026,
+             uma terceira: na faixa em que o vendedor paga o frete, o peso
+             também tem de ter sido informado (ver estadoDaMargem). */
+          /* TRÊS CORES DESDE 11/11/2026 (ver corDaMargem): verde = boa e
+             conferida; vermelho = ruim; neutra = o resto (boa sem conferência,
+             entre as duas réguas, ou sem custo). Antes o "não verde" era um só,
+             e uma margem boa que ninguém conferiu saía com a cor de uma ruim. */
+          corChip === "boa" ? true : corChip === "ruim" ? false : "neutra",
+          pctFmt(margemConhecida));
+        /* é esta pílula que o styles.css desenha como o número grande do card;
+           a do "outro extremo" do kit (chipKit) continua pílula */
+        chipMargem.className += " chip--margem";
 
         /* TRÊS ESTADOS, E EU TINHA FEITO DOIS — o silêncio virou promessa.
            Marcar só o "não conferido" transformou a AUSÊNCIA da marca numa
@@ -1573,7 +1988,82 @@
           chipMargem.className += " chip--conferido";
           chipMargem.title = "A comparação de fotos confirmou que este fornecedor é o produto do anúncio.";
         }
+
+        /* PESO A CONFIRMAR — a margem é boa com um peso que ninguém mediu, numa
+           faixa de preço em que o peso decide o frete (ver estadoDaMargem). Âmbar,
+           e não coral: não é margem ruim conhecida, é margem que depende de um
+           número que falta. Some no momento em que alguém escolhe o peso no
+           seletor, porque aí ele deixa de ser estimado. */
+        if (estado.aConfirmarPeso) {
+          chipMargem.className += " chip--pesoaconfirmar";
+          chipMargem.title += " O frete desta venda depende do peso, e o usado (" +
+            CalculoML.rotuloPeso(pesoKg) + ") é o padrão da Memória de custos: com o pacote " +
+            "mais pesado, a margem cai. Informe o peso do pacote no seletor abaixo.";
+        }
+        if (estado.aConfirmarConfiguracao) {
+          chipMargem.className += " chip--pesoaconfirmar";
+          chipMargem.title += " Não foi possível carregar seus custos ou pesos. Confira essa configuração antes de decidir com base na margem.";
+          anaChips.appendChild(cell("analise__pesoaviso", "Margem a confirmar: não foi possível carregar seus custos ou pesos. Confira essa configuração antes de decidir com base na margem."));
+        }
+        /* OPÇÃO DE COMPRA A CONFIRMAR (11/11/2026). A foto aprova o fornecedor;
+           o custo é o de UMA opção dele, e quando ninguém leu o nome dela a
+           escolha foi só pelo preço — foi assim que uma esponja avulsa de
+           R$ 18,33 respondeu por um aparelho de R$ 106. O mesmo âmbar do peso:
+           a margem depende de um dado que falta conferir. */
+        if (ContaDoProduto.opcaoAConfirmar(f)) {
+          if (corChip !== "ruim") chipMargem.className += " chip--pesoaconfirmar";
+          var faixaSemLista = f.opcoesSemLista && !f.opcoesNaoRegistradas ? f.opcoesSemLista : null;
+          /* "de R$ 20,00 a R$ 40,00", ou "a partir de R$ 20,00" quando a JoomPro não deu o teto */
+          var textoDaFaixa = faixaSemLista ? (faixaSemLista.max != null
+            ? "de " + brl(faixaSemLista.min) + " a " + brl(faixaSemLista.max)
+            : "a partir de " + brl(faixaSemLista.min)) : "";
+          chipMargem.title += f.opcoesNaoRegistradas
+            ? " Esta busca foi arquivada antes de o painel guardar quantas opções de compra o fornecedor tinha: confira na página dele se a opção é o produto."
+            : faixaSemLista
+            ? " A JoomPro não listou as opções de compra deste fornecedor, e o preço é " + textoDaFaixa +
+              ": a conta usa o menor, que pode ser o de uma peça avulsa."
+            : f.variante
+            ? " A opção de compra deste fornecedor (" + f.variante +
+              ") foi escolhida sem ninguém ler o nome dela: se for uma peça avulsa, esta margem é de uma peça avulsa."
+            : " Este fornecedor tem mais de uma opção de compra e não informa o nome delas: confira na página dele qual é o produto.";
+          anaChips.appendChild(cell("analise__pesoaviso", f.opcoesNaoRegistradas
+            ? "a confirmar: esta busca é de antes de o painel conferir a opção de compra — confira na página do fornecedor se o preço é o do produto, e não o de uma peça avulsa"
+            : faixaSemLista
+            ? "a confirmar: a JoomPro não listou as opções deste fornecedor (" + textoDaFaixa +
+              ") — a conta usa o menor preço; confira na página dele qual opção é o produto"
+            : "a confirmar: a opção de compra deste fornecedor foi escolhida sem ninguém ler o nome dela" +
+            (f.variante ? " (“" + f.variante + "”" + (f.varianteDe ? ", uma de " + f.varianteDe : "") + ")" : "") +
+            " — confira na página dele se é o produto, e não uma peça avulsa"));
+        }
+        if (estado.aConfirmarMedida) {
+          if (aval && aval.saudavel && aval.saudavel.margemContribuicao) chipMargem.className += " chip--pesoaconfirmar";
+          chipMargem.title += " A medida da variante precisa de confirmação; a foto não garante o tamanho.";
+          anaChips.appendChild(cell("analise__pesoaviso", "a confirmar: confira a medida da variante antes de comprar"));
+        }
+        /* QUANTIDADE A CONFIRMAR — o mesmo âmbar do peso, pelo mesmo motivo: a
+           margem depende de um número que ninguém leu. Aqui é quantas peças
+           cada ponta do kit entrega (ver estadoDaMargem). */
+        var qtd = ContaDoProduto.quantidadeDoFornecedor(f);
+        if (estado.aConfirmarQuantidade) {
+          chipMargem.className += " chip--pesoaconfirmar";
+          chipMargem.title += " A quantidade por pacote não está confirmada: " + qtd.aConfirmar +
+            ". Confira na página do fornecedor quantas peças vêm em cada unidade.";
+        }
         anaChips.appendChild(chipMargem);
+        if(!aval.custoConhecido){
+          chipMargem.className+=" chip--pesoaconfirmar";
+          chipMargem.title+=" Custo do fornecedor a confirmar.";
+          anaChips.appendChild(cell("analise__pesoaviso","Custo a confirmar: confira o preço no fornecedor antes de comparar a margem."));
+        }
+        if (estado.aConfirmarPeso) {
+          anaChips.appendChild(cell("analise__pesoaviso",
+            "a confirmar: o frete depende do peso, e o usado (" + CalculoML.rotuloPeso(pesoKg) +
+            ") é estimado — informe o do pacote no seletor abaixo"));
+        }
+        if (estado.aConfirmarQuantidade) {
+          anaChips.appendChild(cell("analise__pesoaviso",
+            "a confirmar: quantas peças vêm em cada unidade do fornecedor — " + qtd.aConfirmar));
+        }
 
         /* O OUTRO EXTREMO DA CONTA, QUANDO O ANÚNCIO VENDE KIT.
            O `kitSuspeito` já era dito — mas lá embaixo, numa linha de
@@ -1583,20 +2073,23 @@
            anúncio parece entregar 7 un. por venda · a conta assume 1". A conta
            está certa para UMA peça; a venda entrega sete.
 
-           Continua sendo aviso, não correção — quantas peças o fornecedor
-           manda por unidade só a página dele responde, e essa decisão de
-           desenho não muda. O que muda é onde a dúvida aparece: ao lado do
+           Quando falta uma quantidade, continua sendo aviso; com as duas
+           pontas compatíveis, o custo já foi corrigido. O que muda é onde a dúvida aparece: ao lado do
            número que decide, e com o outro extremo calculado, porque "pode
            estar subestimado" não se compara com nada e "18,6% se forem sete"
            sim. Quem lê os dois sabe que precisa abrir a página do fornecedor
            antes de comprar — que é exatamente a conclusão certa. */
-        var kit = Number(f && f.kitSuspeito);
-        if (isFinite(kit) && kit > 1 && efetivo != null) {
+        /* Desde 01/10/2026 o outro extremo vem pronto do nucleo/conta-do-produto.js
+           (`alternativa`), e só existe quando a quantidade está a confirmar:
+           quando as duas pontas falaram, o custo acima JÁ é o do kit, e
+           multiplicá-lo de novo aqui dobraria a conta. */
+        var alt = qtd.alternativa;
+        if (alt && ContaDoProduto.custoValido(alt.custo) != null && efetivo != null) {
           try {
-            var avalKit = CalculoML.avaliar(a.venda.preco, efetivo * kit, cfgProd);
+            var avalKit = CalculoML.avaliar(a.venda.preco, alt.custo, cfgProd);
             var pctKit = avalKit.margemContribuicaoPct;
-            var chipKit = chip("se a venda levar " + kit + " peças",
-              avalKit.saudavel.margemContribuicao, pctFmt(pctKit));
+            var chipKit = chip(alt.rotulo, false, pctFmt(pctKit));
+            chipKit.className = "chip chip--pesoaconfirmar";
 
             /* MARGEM NEGATIVA NÃO PODE TER A MESMA COR DE UMA BOA.
                Quem auditou em 27/08/2026 pegou "−162,1%" com exatamente a cor
@@ -1606,9 +2099,9 @@
                oportunidade, e a tela precisa parecer o que diz. */
             if (pctKit != null && pctKit < 0) chipKit.className += " chip--prejuizo";
 
-            chipKit.title = "O título do anúncio diz " + kit + " unidades e a conta ao lado " +
-              "usa o preço de uma. Este é o outro extremo: " + kit + "× o custo do fornecedor. " +
-              "O número certo está entre os dois, e depende de quantas peças ele manda por unidade.";
+            chipKit.title = "A quantidade por pacote não está confirmada: " + qtd.aConfirmar +
+              ". Este é o outro extremo da conta (" + alt.rotulo + "). O número certo depende " +
+              "de quantas peças cada ponta entrega — confira na página do fornecedor.";
             anaChips.appendChild(chipKit);
           } catch (e) { /* sem conta possível: o aviso do fornecedor já está lá */ }
         }
@@ -1631,15 +2124,23 @@
            Dizer a origem custa quatro palavras e resolve os dois casos: quem
            vê "medida neste anúncio" sabe que o número é dali; quem vê
            "padrão da memória" sabe que pode conferir no próprio anúncio. */
-        var comissaoMedida = a.venda && typeof a.venda.comissaoPct === "number";
-        var pctUsado = comissaoMedida ? a.venda.comissaoPct
-          : (CalculoML.taxas(custosCfg).ml * 100);
+        var comissaoMedida = conta.comissaoMedida;
+        var pctUsado = conta.comissaoPct;
         anaContaTxt.textContent = "frete ML " + brl(aval.frete) +
-          " (" + CalculoML.rotuloPeso(pesoKg) + " · " + CalculoML.rotuloFaixaPreco(a.venda.preco) + ")" +
+          " (" + textoDoPeso(peso) + " · " + CalculoML.rotuloFaixaPreco(a.venda.preco) + ")" +
           " · comissão " + brl(aval.comissaoMl - aval.frete) +
           " (" + pctFmt(pctUsado) + ", " +
-          (comissaoMedida ? "medida neste anúncio" : "padrão da memória de custos") + ")" +
+          ContaDoProduto.rotuloComissao(a) + ")" +
           " · imposto " + brl(aval.impostos);
+        /* o que fica à vista com a conta dobrada: a origem dos dois números
+           que mais mexem na margem */
+        /* o MESMO rótulo da conta aberta (rotuloComissao): "medida" junta a
+           comissão lida no anúncio e a da tabela do ML, que vem com data, tipo
+           de anúncio e às vezes um aviso ("confira o valor cobrado") — resumir
+           por conta própria perdia justamente essas duas origens */
+        var rotuloDaComissao = ContaDoProduto.rotuloComissao(a);
+        anaOrigem.textContent = (/^comissão/.test(rotuloDaComissao) ? "" : "comissão ") + rotuloDaComissao +
+          " (" + pctFmt(pctUsado) + ") · pacote " + textoDoPeso(peso);
 
         /* A MARGEM DE AGORA, ONDE ALGUÉM DE FORA CONSEGUE LER.
            Quem sabe a margem deste card é este bloco, e só ele: ela depende
@@ -1648,9 +2149,14 @@
            que diverge da primeira no primeiro ajuste. Publicar aqui é o que
            deixa o paintResults comparar com o corte SEM refazer nada — e é
            reescrito a cada troca de fornecedor, que é quando ela muda. */
-        card.dataset.margem = String(aval.margemContribuicaoPct);
+        card.dataset.margem = margemConhecida==null?"":String(margemConhecida);
 
-        if (pesoSel) pesoSel.value = String(pesoKg);
+        if (pesoSel) {
+          pesoSel.value = String(pesoKg);
+          /* o seletor é onde se corrige — e é ali que o "estimado" tem de aparecer */
+          pesoSel.classList.toggle("analise__pesosel--estimado", peso.estimado || peso.fonte === "declarado");
+          pesoSel.title = dicaDoPeso(peso);
+        }
       }
 
       supRows.forEach(function (b, i) {
@@ -1923,7 +2429,8 @@
     opcoes = opcoes || {};
     var par = document.createElement("span");
     par.className = "supp__par supp__par--clicavel";
-    par.title = "esquerda: anúncio no Mercado Livre · direita: fornecedor na JoomPro — clique para ver grande";
+    par.title = (opcoes.enviada ? "a foto que você enviou" : "anúncio no Mercado Livre") +
+      " × fornecedor na JoomPro — clique para ver grande";
     par.setAttribute("role", "button");
     par.setAttribute("tabindex", "0");
     /* de quem é este par — a lupa precisa disso para oferecer o veredito, e
@@ -1962,7 +2469,8 @@
     seta.textContent = "×";
     seta.setAttribute("aria-hidden", "true");
 
-    par.appendChild(foto(urlML, "supp__pic--ml", "Foto do anúncio no Mercado Livre"));
+    par.appendChild(foto(urlML, "supp__pic--ml",
+      opcoes.enviada ? "A foto que você enviou para esta busca" : "Foto do anúncio no Mercado Livre"));
     par.appendChild(seta);
     par.appendChild(foto(urlForn, "supp__pic--forn", "Foto do produto deste fornecedor na JoomPro"));
     return par;
@@ -1985,7 +2493,7 @@
     var duvida = julgado && (veredito.duvida || []).indexOf(nome) >= 0;
 
     var estado = !julgado ? "sem" : falhou ? "nao" : duvida ? "duvida" : "ok";
-    var marca  = { sem: "–", nao: "✗", duvida: "?", ok: "✓" }[estado];
+    var marca  = { sem: "Não conferido", nao: "✗", duvida: "?", ok: "✓" }[estado];
     var porque = {
       sem: ": não foi conferido",
       nao: ": não cumpre",
@@ -1995,6 +2503,9 @@
 
     var c = cell("supp__req supp__req--" + estado, marca);
     c.title = nome + porque;
+    /* no celular o cabeçalho das exigências some (quebrava no meio da palavra:
+       "Elé-trica rota-tiva") e cada marca leva o nome ao lado — styles.css */
+    c.setAttribute("data-exigencia", nome);
     return c;
   }
 
@@ -2237,96 +2748,46 @@
      corte. Entra como segundo argumento em vez de o bloco receber a venda
      inteira: o resto desta função só conhece a demanda, e ampliar o que ela
      enxerga é convidar a próxima confusão entre as duas janelas. */
-  function blocoDemanda(d, visitas30d) {
-    d = Object.assign({}, d, { visitas30d: (typeof visitas30d === "number" ? visitas30d : null) });
+  function blocoDemanda(d, visitas30d, historico) {
+    d = Object.assign({}, d);
+    var v = metricaDemanda(d, "visitas", visitas30d, historico);
+    var av = metricaDemanda(d, "avaliacoes", d.avaliacoesTotal, historico);
     var wrap = document.createElement("div");
     wrap.className = "demanda";
-
-    var cap = document.createElement("p");
-    cap.className = "supp__cap";
-    cap.textContent = "Demanda medida no Mercado Livre";
-    wrap.appendChild(cap);
-
+    wrap.appendChild(cell("supp__cap", historico ? "Demanda arquivada" : "Demanda e cobertura"));
+    [ [v, "Visitas"], [av, "Avaliações"] ].forEach(function (item) {
+      var nota = cell("demanda__estado demanda__estado--" + item[0].estado, textoMetrica(item[0], item[1]));
+      nota.setAttribute("role", "status");
+      wrap.appendChild(nota);
+    });
+    if (v.estado !== "medida" || d.aprovacao === "pendente") {
+      wrap.appendChild(cell("demanda__nota", "A margem não comprova demanda. Valide o interesse pelo produto antes de decidir a compra."));
+    }
     var grade = document.createElement("div");
     grade.className = "demanda__grade";
     wrap.appendChild(grade);
-
-    if (d.visitasPorDia && d.visitasPorDia.length && d.visitasJanela > 0) {
-      /* DUAS JANELAS, DOIS NÚMEROS, E O CARD MOSTRAVA O QUE O CORTE NÃO USA.
-         Esta caixa já teve dois defeitos seguidos, e o segundo fui eu quem pôs:
-
-         1) O título dizia "por dia" e o número em destaque era o TOTAL da
-            janela — "Visitas por dia · 209.160" num produto de ~1.400/dia.
-         2) Consertado com a média da janela (visitasJanela ÷ janelaDias), que
-            é honesta e é a janela ERRADA: a janela tem 150 dias, e o corte de
-            demanda da esteira usa `visitas30d ÷ 30`, os últimos 30 dias.
-
-         Os dois números discordam bastante, e não sempre no mesmo sentido —
-         é o produto subindo ou caindo. Medido em 27/08/2026: 284 visitas/30d
-         (9/dia recente) contra 4,7/dia de média em 150 dias; e um card com
-         8.896 visitas/30d (297/dia) mostrando 814/dia. Quem lia o card via um
-         produto reprovado no corte com "4/dia" dentro do painel, e a tarja dos
-         cortados — que sempre dividiu certo — dizia outra coisa ainda.
-
-         O número em destaque passa a ser o MESMO que decide o corte. A média
-         da janela some do destaque e vira contexto, porque é o gráfico que já
-         mostra o formato dos 150 dias. Ter um número só que decide é mais
-         importante do que ter dois números certos. */
-      var porDia = (d.visitas30d != null && d.visitas30d >= 0) ? d.visitas30d / 30 : null;
-      var mediaDia = d.janelaDias > 0 ? d.visitasJanela / d.janelaDias : null;
-      var destaque, contexto;
-      if (porDia != null) {
-        destaque = int(Math.round(porDia)) + "/dia";
-        contexto = int(d.visitas30d) + " nos últimos 30 dias";
-        /* Só diz a média longa quando ela CONTA outra história. Repetir o mesmo
-           número com outro rótulo é ruído; a diferença é que informa, e ela
-           quer dizer uma coisa só: o produto mudou de patamar. */
-        if (mediaDia != null && Math.abs(mediaDia - porDia) > Math.max(1, porDia * 0.2)) {
-          contexto += " · média de " + int(Math.round(mediaDia)) + "/dia nos " +
-            d.janelaDias + " dias do gráfico";
-        }
-      } else {
-        destaque = mediaDia != null ? int(Math.round(mediaDia)) + "/dia" : int(d.visitasJanela);
-        contexto = int(d.visitasJanela) + " em " + d.janelaDias + " dias";
-      }
-      var pv = painelGrafico("Visitas por dia",
-        destaque + " <span>" + contexto + "</span>", null);
+    if ((v.estado === "medida" || v.estado === "parcial") && num(v.valor)) {
+      var pv = painelGrafico("Visitas por dia", int(Math.round(v.valor / 30)) + "/dia <span>" +
+        int(v.valor) + " nos últimos 30 dias" + (v.estado === "parcial" ? " · soma conhecida" : " · medido") + "</span>", null);
       grade.appendChild(pv);
-      var dv = function () { desenharVisitas(pv._svg, d); };
-      desenhos.push(dv);
-      requestAnimationFrame(dv);
+      if (d.visitasPorDia && d.visitasPorDia.length) {
+        var dv = function () { desenharVisitas(pv._svg, d); };
+        desenhos.push(dv); requestAnimationFrame(dv);
+      } else { pv._svg.remove(); }
     }
-
-    /* A avaliação aparece se HOUVER avaliação — o gráfico é que depende da
-       série mensal. Enquanto os dois estavam na mesma condição, um produto com
-       2.128 avaliações e nota 4,6 saía SEM NADA na tela só porque a fonte não
-       entrega histórico por mês (é o caso do cubo da JoomPulse, que virou a
-       fonte desde que /reviews/item passou a devolver 403). Número medido que
-       não chega na tela é o mesmo que não ter medido. */
-    if (d.avaliacoesTotal > 0) {
-      var meses = (d.avaliacoesPorMes && d.avaliacoesPorMes.length)
-        ? mesesParaGrafico(d.avaliacoesPorMes) : null;
-      var pa = painelGrafico("Avaliações",
-        int(d.avaliacoesTotal) + " <span>no total · média " +
-          (d.avaliacoesMedia != null ? d.avaliacoesMedia.toFixed(1).replace(".", ",") : "—") +
-          " ★</span>",
-        null);
+    if ((av.estado === "medida" || av.estado === "parcial") && num(av.valor)) {
+      var pa = painelGrafico("Avaliações", int(av.valor) + " <span>no total · média " +
+        (num(d.avaliacoesMedia) ? d.avaliacoesMedia.toFixed(1).replace(".", ",") : "—") + " ★</span>", null);
       grade.appendChild(pa);
+      var meses = d.avaliacoesPorMes && d.avaliacoesPorMes.length ? mesesParaGrafico(d.avaliacoesPorMes) : null;
       if (meses) {
         var da = function () { desenharAvaliacoes(pa._svg, meses); };
-        desenhos.push(da);
-        requestAnimationFrame(da);
-      } else if (pa._svg) {
-        /* sem série, o quadro do gráfico viraria um retângulo vazio sem
-           explicação — dizer por que é melhor do que deixar em branco */
+        desenhos.push(da); requestAnimationFrame(da);
+      } else {
         pa._svg.remove();
-        var semSerie = document.createElement("p");
-        semSerie.className = "grafico__vazio";
-        semSerie.textContent = "sem histórico por mês nesta fonte";
-        pa.appendChild(semSerie);
+        pa.appendChild(cell("grafico__vazio", "sem histórico por mês nesta fonte"));
       }
     }
-
     return wrap;
   }
 
@@ -2415,10 +2876,35 @@
      "Avaliações" — a visão geral por barras saiu do painel em 22/07. As
      visitas seguem no gráfico "Visitas por dia" de cada card.) */
 
+  /* FALHA NÃO VIRA "NENHUMA BUSCA" (LUC-411). O servidor entrega a
+     demonstração quando ainda não houve busca, então JOOM_DATA ausente quer
+     dizer que o data.js não chegou ou não pôde ser lido — e sem este aviso a
+     tela ficava vazia, como se não houvesse busca. Some sozinho quando o data.js
+     volta (recarregarDadosNoLugar repinta por aqui). */
+  function avisarDadosAusentes() {
+    var aviso = document.getElementById("dados-falha");
+    if (aviso) aviso.hidden = typeof window.JOOM_DATA !== "undefined";
+  }
+
   function paintResults() {
     var d = window.JOOM_DATA;
+    avisarDadosAusentes();
+    var resumo = document.getElementById("demanda-resumo");
+    if (resumo) {
+      var rd = (d || {}).resumoDemanda;
+      resumo.textContent = rd ? "Demanda: " + window.Demanda.rotulo("estado", rd.estado) + " · " + rd.cobertura.medidos + "/" + rd.cobertura.total +
+        " anúncios medidos · " + plural(rd.pendentes, "métrica pendente", "métricas pendentes") + ". Falta de medição não significa zero vendas." : "";
+      resumo.hidden = !rd;
+    }
     el.cards.textContent = "";
     esconderTip();
+    if (custosFalharam || pesosFalharam) {
+      var erroConta = document.createElement("p");
+      erroConta.className = "prevoo prevoo--alerta";
+      erroConta.textContent = [custosFalhaMensagem, pesosFalhaMensagem].filter(Boolean).join(" ") +
+        " As margens estão a confirmar; confira seus custos e pesos antes de decidir.";
+      el.cards.appendChild(erroConta);
+    }
 
     /* sem custo na JoomPro o achado não ajuda a decidir importar — não entra */
     var lista = (d && d.achados ? d.achados : []).filter(function (a) {
@@ -2440,6 +2926,9 @@
       if (!d || !d.pedido) {
         titulo.textContent = "Nenhuma busca ativa.";
         corpo = "Envie uma foto do produto ou uma palavra-chave acima.";
+      } else if (d.falhasFornecedor && d.falhasFornecedor.length) {
+        titulo.textContent = "A consulta de fornecedores ficou incompleta.";
+        corpo = "Não foi possível concluir a leitura de todos os fornecedores. Veja o motivo abaixo e tente de novo. " + resumoDosCortes(d);
       } else {
         titulo.textContent = "Nenhum produto foi encontrado.";
         /* Dizer só "não passou nos filtros" transfere para o cliente o trabalho
@@ -2450,6 +2939,7 @@
           : "A busca terminou, mas nenhum produto passou nos filtros.";
       }
 
+      if (d && d.pedido && resumoDeTitulos(d)) corpo += " " + resumoDeTitulos(d);
       blank.appendChild(titulo);
       blank.appendChild(document.createTextNode(corpo));
 
@@ -2515,20 +3005,25 @@
         '</p>' +
         '<p class="prevoo__lead">O fornecedor em destaque foi escolhido pelo preço, ' +
         'não por alguém ter confirmado que é o mesmo produto do anúncio — ' +
-        'a margem pode ser de outra peça. A aba <em>Regras da busca</em> liga o refino de visão.</p>';
+        'a margem pode ser de outra peça. A conferência por foto vem ligada no padrão para novas buscas, mas depende do Claude Code instalado e conectado. Veja as opções na aba <em>Regras da busca</em>.</p>';
       el.cards.appendChild(faixa);
     }
 
+    var postos = [];
     lista.forEach(function (a, i) {
       var card = makeCard(a);
       card.style.animationDelay = Math.min(i * 55, 400) + "ms";
       el.cards.appendChild(card);
+      postos.push({ achado: a, card: card });
     });
+    var repetidos = marcarTitulosRepetidos(postos);
 
     desenharCortados(d);
     avisarCardAbaixoDoCorte(lista.length);
 
-    el.meta.textContent = resumoDosCortes(d || {});
+    el.meta.textContent = [resumoDosCortes(d || {}), resumoDeTitulos(d || {}),
+      repetidos ? repetidos + " cards têm o mesmo título de outro card desta busca — a marca está em cada um." : ""
+    ].filter(Boolean).join(" ");
     tituloDaBusca(d);
     pintarEnriquecer(d);
     atualizarResultados();
@@ -2617,6 +3112,7 @@
      Agora esta função roda nos dois caminhos — com card e sem card. O corte
      não mudou: muda o que dá para ver. */
   function desenharCortados(d) {
+    desenharFalhasFornecedor(d);
     /* OS CORTADOS POR IDENTIDADE VÊM PRIMEIRO, e não é ordem alfabética: eles
        são os únicos cujo conserto é um clique, e num painel que ficou vazio
        por causa deste corte eles são a tela inteira. Os outros dois cortes
@@ -2704,6 +3200,79 @@
           : "";
       }
     });
+
+    listaSemConta({
+      lista: (d && d.semVariante) || [],
+      titulo: function (n) {
+        return n === 1 ? "1 anúncio sem opção de compra confirmada como o produto"
+                       : n + " anúncios sem opção de compra confirmada como o produto";
+      },
+      nota: "a foto do fornecedor conferiu, mas nenhuma das opções que ele vende foi confirmada como o produto — só peça avulsa, refil, ou nome que não deixa decidir. O preço de um refil não responde pelo do produto.",
+      detalhe: function (x) {
+        var n = x.candidatosSemOpcao || 0;
+        return n ? n + " fornecedor" + (n === 1 ? "" : "es") + " com a foto aprovada e sem opção confirmada" : "";
+      }
+    });
+
+    listaSemConta({
+      lista: (d && d.semMedida) || [],
+      titulo: function (n) {
+        return n === 1 ? "1 anúncio sem custo confirmado para sua medida"
+                       : n + " anúncios sem custo confirmado para suas medidas";
+      },
+      nota: "as variantes lidas dos candidatos restantes não permitiram confirmar a medida do anúncio — disco de 107 mm não responde por um de 115.",
+      detalhe: function (x) {
+        var n = x.candidatosForaDaMedida || 0;
+        return (x.medidaDoAnuncio ? "o anúncio é de " + x.medidaDoAnuncio : "") +
+          (n ? (x.medidaDoAnuncio ? " · " : "") + n + " fornecedor" + (n === 1 ? "" : "es") + " sem custo utilizável para a medida" : "");
+      }
+    });
+  }
+
+  function desenharFalhasFornecedor(d) {
+    var falhas = (d && d.falhasFornecedor) || [];
+    if (!falhas.length) return;
+    var caixa = document.createElement("div");
+    caixa.className = "prevoo prevoo--alerta";
+    caixa.id = "falhas-fornecedor";
+    caixa.setAttribute("role", "status");
+    var titulo = document.createElement("p");
+    titulo.className = "prevoo__titulo";
+    titulo.textContent = plural(falhas.length, "produto com consulta incompleta", "produtos com consulta incompleta");
+    caixa.appendChild(titulo);
+    falhas.forEach(function (x) {
+      var linha = document.createElement("p");
+      linha.className = "semconta__item";
+      var motivo = x.motivo || (x.origem === "painel" ? "O painel não conseguiu ler o resultado dos fornecedores." :
+        x.origem === "anuncio" ? "Não foi possível carregar uma foto do anúncio para a consulta." :
+        x.estado === "parcial" ? "A JoomPro não respondeu sobre todos os candidatos." : "A JoomPro não respondeu à consulta.");
+      linha.textContent = (x.nome || x.id || "Produto") + ": " + motivo +
+        (x.temFornecedor ? " Os fornecedores já lidos foram preservados." : " O custo ainda não foi confirmado.");
+      caixa.appendChild(linha);
+    });
+    var conexao = falhas.some(function (x) { return x.acao === "conectar-joompro"; });
+    var foto = falhas.some(function (x) { return x.acao === "informar-foto"; });
+    var ajustar = falhas.some(function (x) { return x.acao === "ajustar-busca"; });
+    var botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "btn btn--ghost";
+    botao.textContent = conexao ? "Verificar conexão da JoomPro" : foto ? "Buscar por outra foto" : ajustar ? "Ajustar a busca" : "Tentar a busca novamente";
+    botao.addEventListener("click", function () {
+      if (conexao) { irParaAba("conexoes"); return; }
+      irParaAba("buscar");
+      if (foto) {
+        if (el.kw) { el.kw.value = ""; el.kw.dispatchEvent(new Event("input", { bubbles: true })); }
+        if (el.drop) { el.drop.scrollIntoView({ behavior: "smooth", block: "center" }); el.drop.focus(); }
+        aviso("Envie outra foto do produto e clique em Buscar. A palavra foi retirada para que a busca use a foto.");
+        return;
+      }
+      if (d.consulta && el.kw) el.kw.value = d.consulta;
+      if (el.form) el.form.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (el.kw) el.kw.focus();
+      aviso(ajustar ? "Use uma palavra mais específica para buscar menos produtos, ou envie a foto de um produto. Repetir a mesma palavra pode deixar os mesmos produtos pendentes." : d.consulta ? "Confira a palavra e clique em Buscar para tentar de novo." : "Envie a foto e clique em Buscar para tentar de novo.");
+    });
+    caixa.appendChild(botao);
+    el.cards.appendChild(caixa);
   }
 
   /* Uma barra só, servindo aos dois cortes que têm card. Duas cópias deste
@@ -2869,11 +3438,13 @@
      painel vazio, zero explicação.
      Some quando não há corte nenhum: informação só aparece quando informa. */
   /* ── ENRIQUECER: ligar a comparação de fotos DEPOIS ──
-     O refino de visão vem desligado (custa ~30-40 s por produto e consome
-     crédito da conta de IA de quem usa), e até aqui só dava para ligá-lo
-     ANTES: pela aba Regras, valendo para a próxima busca, ou com JOOM_VISAO=1
-     na linha de comando. Quem olhava uma busca pronta e queria confirmar as
-     fotos tinha de refazer a busca inteira.
+     O refino de visão custa (~30-40 s por produto, no crédito de IA de quem
+     usa), e quem o tivesse desligado só podia religá-lo ANTES: pela aba
+     Regras, valendo para a próxima busca, ou com JOOM_VISAO=1 na linha de
+     comando. Quem olhava uma busca pronta e queria confirmar as fotos tinha de
+     refazer a busca inteira. (Este comentário dizia "vem desligado" — verdade
+     até 27/08/2026, quando o padrão virou ligado. A tela continua precisando
+     do caminho de religar porque a regra é da máquina de quem usa.)
 
      O `refinar-visao.js` sempre soube rodar sobre uma busca já feita — ele lê
      dados/resultados/, julga as fotos e remonta o painel sozinho. O que
@@ -2888,20 +3459,12 @@
        Quem ficou de fora por falta de confirmação é justamente quem a
        conferência resolveria, então ele entra na conta. Os cortados por
        margem e por demanda não: conferir a foto não muda o preço nem a
-       demanda deles. */
-    var achados = (dados && dados.achados) || [];
-    var aConferir = achados.concat((dados && dados.semIdentidade) || []);
-    if (!aConferir.length) return null;
-    var julgados = 0;
-    aConferir.forEach(function (a) {
-      var custo = a.custo || {};
-      var forn = custo.fornecedores || [];
-      var temVeredito = forn.some(function (f) { return f.visaoMatch === true || f.visaoMatch === false; });
-      /* descartadosPorVisao conta quem a comparação REPROVOU: se existe, ela
-         rodou neste produto mesmo que nenhum aprovado tenha sobrado. */
-      if (temVeredito || custo.descartadosPorVisao) julgados++;
-    });
-    return { total: aConferir.length, julgados: julgados, faltam: aConferir.length - julgados };
+       demanda deles.
+
+       A CONTA MORA NO nucleo/a-conferir.js desde 02/10/2026, e é a mesma que
+       a tarefa usa para escolher os ids. Antes cada lado contava o seu: o
+       botão disse "29 produtos" e a tarefa percorreu 122 fichas (T28). */
+    return window.AConferir ? window.AConferir.aConferir(dados) : null;
   }
 
   /* O painel se repinta sozinho (o polling do andamento recarrega o data.js e
@@ -2912,11 +3475,34 @@
   var enriqAberto = false;
   var enriqVigiando = null;
 
+  /* "ESTA BUSCA CUSTOU ~X" (corte 7, 13/11/2026). O montar-data soma o que o
+     nucleo/custo-ia.js registrou, chamada por chamada, e manda a frase pronta.
+     Sem chamada de IA nenhuma não há frase: a linha some (busca sem IA não
+     "custou US$ 0,00", ela não usou IA). */
+  function pintarCustoIA(dados) {
+    var linha = document.getElementById("custo-ia");
+    if (!linha) return;
+    var c = dados && dados.custoIA;
+    if (!c || !c.frase || dados.pedido === "DEMONSTRACAO") { linha.hidden = true; return; }
+    linha.textContent = c.frase.charAt(0).toUpperCase() + c.frase.slice(1) +
+      " (preço equivalente na API; na assinatura, sai do limite do plano).";
+    linha.hidden = false;
+  }
+
   function pintarEnriquecer(dados) {
+    /* Sem o data.js (o pedido dele falhou no carregamento) não há dados, e
+       ler `dados.pedido` derrubava a pintura inteira: a resposta de custos,
+       que repinta os cards, caía no .catch e deixava o Salvar da Memória de
+       custos desabilitado com os custos tendo chegado inteiros (12/11/2026). */
+    dados = dados || {};
+    var demoAviso = document.getElementById("demo-aviso");
+    if (demoAviso) demoAviso.hidden = dados.pedido !== "DEMONSTRACAO";
+    pintarCustoIA(dados);
     if (!el.enriquecer || !el.enriqCaixa) return;
+    if (enriqVigiando && telaDaTarefa === TELA_ENRIQUECER) return;
     var est = estadoDaVisao(dados);
 
-    if (!est) {
+    if (!est || dados.pedido === "DEMONSTRACAO" || !capacidadeVisao || !capacidadeVisao.disponivel) {
       el.enriquecer.hidden = true;
       el.enriqCaixa.hidden = true;
       enriqAberto = false;
@@ -2977,8 +3563,8 @@
       'candidato e responde se é o <strong>mesmo modelo</strong>, não só a mesma ' +
       'categoria. É o que separa margem real de margem falsa — sem ela, um ear cuff ' +
       'de zircônia responde por uma argola de prata 925.</p>' +
-      '<p class="enriquecer__lead">Leva cerca de <strong>30 a 40 segundos por produto</strong>, ' +
-      'gasta crédito da sua conta de IA e roda sobre esta busca, sem refazê-la. ' +
+      '<p class="enriquecer__lead">Pode levar <strong>alguns minutos por produto</strong>, ' +
+      'consome o uso pago da sua conta do Claude (assinatura ou créditos de API) e roda sobre esta busca, sem refazê-la. ' +
       'O painel se atualiza sozinho quando terminar.</p>' +
       '<div class="enriquecer__acao">' +
       '<button type="button" class="btn btn--go" id="enriquecer-ir">Conferir agora</button>' +
@@ -3007,15 +3593,24 @@
     mostrarUltimoEstado();
   }
 
+  function mostrarAvisoDaBusca(estado) {
+    var alvo = document.getElementById("busca-resultado-aviso");
+    if (!alvo) return;
+    var avisoBusca = estado && /^buscar(?:-foto)?$/.test(estado.id) && estado.aviso;
+    alvo.hidden = !avisoBusca;
+    alvo.textContent = avisoBusca ? estado.mensagem : "";
+  }
+
   function mostrarUltimoEstado() {
     fetch("/api/tarefa")
       .then(function (r) { return r.json(); })
       .then(function (j) {
         var e = j.estado;
+        mostrarAvisoDaBusca(e);
         var alvo = document.getElementById("enriquecer-estado");
-        if (!e || !alvo) return;
+        if (!e || !alvo || e.id !== "conferir-ficha" || !capacidadeVisao || !capacidadeVisao.disponivel) return;
         alvo.className = "enriquecer__estado enriquecer__estado--" +
-          (e.situacao === "erro" ? "erro" : e.situacao === "pronto" ? "ok" : "");
+          (e.situacao === "erro" || e.aviso ? "erro" : e.situacao === "pronto" ? "ok" : "");
         alvo.textContent = e.mensagem || e.situacao;
         /* ainda rodando (outra aba pediu, ou a página recarregou no meio):
            volta a acompanhar em vez de deixar a mensagem congelada */
@@ -3025,7 +3620,7 @@
           telaDaTarefa = TELA_ENRIQUECER;
           var ir = document.getElementById("enriquecer-ir");
           if (ir) { ir.disabled = true; ir.textContent = "Conferindo…"; }
-          acompanharTarefa(ir);
+          acompanharTarefa(ir, "conferir-ficha");
         }
       })
       .catch(function () { /* sem estado, a caixa fica como estava */ });
@@ -3052,6 +3647,7 @@
     denovo: "Conferir de novo"
   };
   var telaDaTarefa = TELA_ENRIQUECER;
+  var tarefaPedindo = false;
 
   /* O QUE A TAREFA CUSTA, DITO ANTES DO CLIQUE.
      A regra 8 exige que o botão diga o preço antes — e o preço não é só
@@ -3152,6 +3748,17 @@
   }
 
   function pedirTarefa(id, botao, tela) {
+    if (enriqVigiando || tarefaPedindo) {
+      var destino = document.getElementById((tela || TELA_ENRIQUECER).estado);
+      if (destino) destino.textContent = "Já há uma tarefa em andamento. Se abriu uma janela de login, termine nela antes de continuar.";
+      return;
+    }
+    if (/^(conferir-ficha|refinar-visao)$/.test(id) && (!capacidadeVisao || !capacidadeVisao.disponivel)) {
+      var aviso = document.getElementById((tela || TELA_ENRIQUECER).estado);
+      if (aviso) aviso.textContent = avisoDaVisao();
+      return;
+    }
+    tarefaPedindo = true;
     telaDaTarefa = tela || TELA_ENRIQUECER;
 
     if (botao) { botao.disabled = true; botao.textContent = telaDaTarefa.rodando; }
@@ -3164,28 +3771,33 @@
     })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, corpo: j }; }); })
       .then(function (res) {
+        tarefaPedindo = false;
         if (!res.ok) {
           if (botao) { botao.disabled = false; botao.textContent = telaDaTarefa.rotulo; }
           recado(res.corpo.erro || "não deu para pedir", "erro");
           return;
         }
         recado("na fila…");
-        acompanharTarefa(botao);
+        acompanharTarefa(botao, id);
       })
       .catch(function () {
+        tarefaPedindo = false;
         if (botao) { botao.disabled = false; botao.textContent = telaDaTarefa.rotulo; }
         recado("o painel perdeu contato com o servidor", "erro");
       });
   }
 
-  function acompanharTarefa(botao) {
+  function acompanharTarefa(botao, id) {
     var esperas = 0;
+    var inicio = Date.now();
+    var login = /^conectar-/.test(id);
+    if (enriqVigiando) clearInterval(enriqVigiando);
     enriqVigiando = setInterval(function () {
       fetch("/api/tarefa")
         .then(function (r) { return r.json(); })
         .then(function (j) {
-          var e = j.estado;
-          var aindaPedido = !!j.pedido;
+          var e = j.estado && j.estado.id === id ? j.estado : null;
+          var aindaPedido = !!(j.pedido && j.pedido.id === id);
           esperas++;
 
           /* NÃO ESPERE 40 SEGUNDOS PARA DIZER O QUE JÁ SE SABE.
@@ -3197,12 +3809,13 @@
              pegar. E o pior caso nem essas 20 voltas revelavam: um vigia vivo
              com o laço travado ficava para sempre em "na fila…", porque o
              pedido era consumido do disco e nunca executado. */
+          var orientacaoReiniciar = 'Feche a janela preta IAnalytic (ou o Terminal no Mac/Linux) e abra novamente pelo atalho. Se abriu pelo agente, peça a ele para reiniciar o painel desta pasta. Sem agente nem janela preta, reinicie o computador.';
           var v = j.vigia;
           if (aindaPedido && v && v.dePe === false) {
             pararDeAcompanhar(botao, telaDaTarefa.rotulo);
             recado("ninguém vai pegar este pedido — " +
               (v.motivo || "não há vigia nesta máquina") +
-              ". Reabra o painel pelo atalho para subir um.", "erro");
+              ". " + orientacaoReiniciar, "erro");
             return;
           }
 
@@ -3211,13 +3824,24 @@
              continuam significando que ninguém pegou. */
           if (aindaPedido && esperas > 20) {
             pararDeAcompanhar(botao, telaDaTarefa.rotulo);
-            recado("ninguém pegou o pedido — o vigia não está rodando nesta máquina", "erro");
+            recado("ninguém pegou o pedido — o programa que executa os botões não está rodando nesta máquina. " + orientacaoReiniciar, "erro");
             return;
           }
-          if (!e) return;
-
-          recado(e.mensagem || e.situacao,
-            e.situacao === "erro" ? "erro" : e.situacao === "pronto" ? "ok" : "");
+          if (aindaPedido) return;
+          if (!e) {
+            if (esperas > 20) { pararDeAcompanhar(botao, "Tentar de novo"); recado("A tarefa não começou. " + orientacaoReiniciar, "erro"); }
+            return;
+          }
+          if (login && e.situacao === "rodando") {
+            var desde = Date.parse(e.desde) || inicio;
+            if (Date.now() - desde > 5 * 60000) {
+              pararDeAcompanhar(botao, telaDaTarefa.rotulo);
+              recado("O login passou de 5 minutos. Se a janela não abriu, feche a janela preta IAnalytic (ou o Terminal no Mac/Linux) e abra novamente pelo atalho. Se abriu, conclua o login nela e recarregue esta página.", "erro");
+              return;
+            }
+          }
+          recado(login && e.situacao === "rodando" ? "Entre com e-mail e senha na janela aberta. Ela fecha sozinha. Se não apareceu, feche a janela preta IAnalytic (ou o Terminal no Mac/Linux) e abra novamente pelo atalho." : e.mensagem || e.situacao,
+            e.situacao === "erro" || e.aviso ? "erro" : e.situacao === "pronto" ? "ok" : "");
 
           if (e.situacao === "pronto") {
             /* O QUE FAZER COM O RESULTADO depende de quem pediu: a busca e a
@@ -3228,7 +3852,7 @@
             var acabou = telaDaTarefa.aoTerminar || recarregarDadosNoLugar;
             pararDeAcompanhar(botao, telaDaTarefa.denovo);
             acabou();
-          } else if (e.situacao === "erro") {
+          } else if (e.situacao === "erro" || e.situacao === "parado") {
             pararDeAcompanhar(botao, "Tentar de novo");
             var alvo = alvoDaTarefa();
             if (alvo && e.linhas && e.linhas.length) {
@@ -3239,7 +3863,12 @@
             }
           }
         })
-        .catch(function () { /* uma volta perdida não é motivo para desistir */ });
+        .catch(function () {
+          if (Date.now() - inicio > 40000) {
+            pararDeAcompanhar(botao, "Tentar de novo");
+            recado("Não foi possível acompanhar a tarefa. Confira se a janela do IAnalytic está aberta e recarregue esta página.", "erro");
+          }
+        });
     }, 2000);
   }
 
@@ -3247,13 +3876,27 @@
     if (enriqVigiando) { clearInterval(enriqVigiando); enriqVigiando = null; }
     if (botao) { botao.disabled = false; botao.textContent = texto; }
   }
+  function resumoDeTitulos(dados) {
+    var n = dados.candidatosSemTitulo || 0;
+    var texto = n ? "Não conseguimos ler o nome de " + n + (n === 1 ? " fornecedor encontrado nesta busca." : " fornecedores encontrados nesta busca.") : "";
+    if (dados.arquivosDeCandidatosNaoLidos) texto += (texto ? " " : "") + "A contagem de nomes não lidos pode estar incompleta porque alguns resultados não puderam ser abertos.";
+    return texto;
+  }
   function resumoDosCortes(dados) {
     var partes = [];
+    var semConsulta = (dados.falhasFornecedor || []).filter(function (f) { return !f.temFornecedor; }).length;
+    if (semConsulta) partes.push(semConsulta + " com falha na consulta de fornecedores");
     if (dados.semCusto) {
       partes.push(dados.semCusto + " sem fornecedor na JoomPro");
     }
     if (dados.ocultadosVisaoReprovou) {
       partes.push(dados.ocultadosVisaoReprovou + " em que a foto do fornecedor não confere");
+    }
+    if (dados.ocultadosSemMedida) {
+      partes.push(dados.ocultadosSemMedida + " sem custo confirmado para a medida do anúncio");
+    }
+    if (dados.ocultadosSemVariante) {
+      partes.push(dados.ocultadosSemVariante + " sem opção de compra confirmada como o produto");
     }
     if (dados.ocultadosSemMargem) {
       partes.push(dados.ocultadosSemMargem + " abaixo de " + (dados.minContribuicaoPct || 25) + "% de margem");
@@ -3285,17 +3928,16 @@
        quem fez uma busca ruim. */
     var semId = dados.ocultadosSemIdentidade || 0;
     if (semId) {
-      return "Esses " + semId + " têm preço e demanda medidos — o que falta é " +
+      return "Esses " + semId + " têm preço medido — o que falta é " +
         "alguém confirmar que o fornecedor achado é a mesma peça do anúncio. " +
-        "O botão “Conferir as fotos”, logo acima, faz isso nos produtos desta busca. " +
+        (capacidadeVisao && capacidadeVisao.disponivel ? "O botão “Conferir as fotos”, logo acima, faz isso nos produtos desta busca. " : avisoDaVisao() + " ") +
         "Para ver os " + semId + " sem essa confirmação, desligue “só o mesmo produto” " +
         "na aba Regras da busca — sabendo que a margem deles pode ser de outra peça.";
     }
     var n = dados.ocultadosPoucaVisita || 0;
     if (!n) return "";
-    return "Esses " + n + " têm custo medido — o que faltou foi demanda de " +
-      (dados.minVisitasDia || 10) + " visitas/dia por anúncio. Em nicho pequeno " +
-      "esse corte derruba a busca inteira: a aba \"Regras da busca\" ajusta o mínimo.";
+    return "Esses " + n + " têm custo medido e ficaram abaixo do mínimo nas visitas medidas. " +
+      "Confira os registros da busca; a margem não comprova demanda.";
   }
 
   /* a seçao "Resultados" só aparece quando a TELA mostra o resultado do pedido
@@ -3309,13 +3951,54 @@
      `p` = estado do servidor (/api/progresso). Sem `p` (chamada do paintResults
      no load), decide só pelo data.js; o 1o poll ajusta em seguida.
      (hidden = display:none pela UA; .results nao tem display proprio) */
+  /* O QUE A TELA PODE AFIRMAR SOBRE A BUSCA — uma decisão só, para a seção de
+     resultados e a barra de andamento não dizerem coisas opostas.
+
+     Na busca real de 01/10/2026 elas disseram: a barra virou 100% "concluída"
+     por uma salvaguarda de 12 min de página aberta, enquanto os 29 cards do
+     painel inicial ficavam escondidos porque o pedido seguia "rodando" — e a
+     pessoa lia "terminou, nada encontrado" com a conferência trabalhando há
+     40 min. Morta a conferência, a tela ficava assim para sempre.
+
+     Agora o servidor diz, pela trava, se a conferência de identidade está
+     "rodando" ou "interrompida" (p.conferencia). Nos dois casos o painel deste
+     pedido já existe e APARECE — é o resultado do léxico, que o AGENTS.md
+     promete na tela em ~40 s. "Concluída" só quando o servidor diz; nunca por
+     tempo de página aberta. */
+  /* A FRASE DO "SEM-CONFIRMAR" (LUC-511). Só fala dos cards quando o painel
+     DESTE pedido existe, e só promete o prazo que a trava devolveu (o TTL se
+     configura; o número não mora aqui). Pura: o testar-trava a executa. */
+  function fraseSemConfirmar(conf, agora) {
+    conf = conf || {};
+    var n = conf.painelInicial ? Number(conf.cards) || 0 : 0;
+    var vence = Number(conf.venceEm);
+    var min = isFinite(vence) && vence > 0 ? Math.max(1, Math.ceil((vence - agora) / 60000)) : null;
+    return "Não deu para confirmar se a conferência das fotos terminou. " +
+      (n ? (n === 1 ? "1 card abaixo é" : n + " cards abaixo são") + " do painel inicial, sem a conferência. "
+         : conf.painelInicial ? "O painel inicial desta busca ficou sem cards. " : "O painel desta busca não está disponível agora. ") +
+      "A próxima busca confere se ela terminou antes de começar" +
+      (min !== null ? "; no pior caso, a vez é liberada sozinha em até " + min + " min." : ".");
+  }
+
+  function situacaoDaBusca(p, d) {
+    var rodando = !!(p && p.fase === "rodando");
+    var doPedido = !!(p && p.pedido && d && d.pedido === p.pedido);
+    var conf = rodando && p.conferencia ? p.conferencia.situacao || null : null;
+    return {
+      conferencia: conf,
+      esconderCards: doPedido && rodando && !conf,
+      emAndamento: rodando && conf !== "interrompida",
+      concluida: !rodando
+    };
+  }
+
   function atualizarResultados(p) {
     if (!el.results) return;
     var d = window.JOOM_DATA;
     var temResultado = !!(d && d.pedido);   // uma busca produziu tela (foto ou keyword)
     var temCard = el.cards.querySelectorAll(".card").length > 0;
     var stale   = !!(p && p.pedido && d && d.pedido && p.pedido !== d.pedido);
-    var rodando = !!(p && p.pedido && d && d.pedido === p.pedido && p.fase === "rodando");
+    var rodando = situacaoDaBusca(p, d).esconderCards;
     /* apos "Limpar tudo" o data.js em memoria ainda tem o pedido (so zera no
        reload), mas ele fica DISPENSADO no localStorage — nao pode reaparecer.
        (pedidoDispensado e' declaracao hoisted no mesmo escopo → chamavel aqui) */
@@ -3381,6 +4064,7 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (pre) {
         var achou = false;
+        if (!pre || pre.pedido !== (window.JOOM_DATA || {}).pedido) return false;
         ((pre && pre.anuncios) || []).forEach(function (an) {
           if (an && !an.erro && an.pulse) { pulsePorId[an.id] = an; achou = true; }
         });
@@ -3394,6 +4078,7 @@
       .then(function (r) { return r.text(); })
       .then(function (txt) {
         try { (0, eval)(txt); } catch (e) { location.reload(); return; }  // sem os dados, reload
+        preverDemanda();
         /* antes de pintar: descola o Pulse da busca anterior */
         var pulse = carregarPulse();
         try { paintResults(); } catch (e) { /* repinta no próximo poll — NÃO recarrega (sem flash) */ }
@@ -3452,9 +4137,39 @@
      Tudo o que falta já vinha do servidor: cada etapa tem título e detalhe. O
      tempo NA ETAPA é o que transforma a frase em informação — "há 4 minutos
      nesta etapa" é a diferença entre esperar tranquilo e achar que travou. */
-  function frasePorEtapa(p, rodando) {
+  function frasePorEtapa(p, rodando, conferencia) {
     var el = document.getElementById("andamento-agora");
     if (!el) return;
+
+    /* A CONFERÊNCIA DE IDENTIDADE NÃO É UMA DAS ETAPAS — e é a mais longa.
+       Na busca de 01/10/2026 ela levou 47 min depois de todas as etapas terem
+       tique, e a frase dizia "fechando o painel — os cards estão sendo
+       montados" o tempo todo. Os cards já estavam montados; o que rodava era a
+       comparação das fotos. */
+    if (conferencia === "rodando") {
+      el.textContent = "";
+      el.appendChild(document.createTextNode("Agora: "));
+      var fc = document.createElement("strong");
+      fc.textContent = "conferindo a identidade pelas fotos";
+      el.appendChild(fc);
+      var desdeConf = Date.parse((p.conferencia && p.conferencia.desde) || "") ||
+        Number(p.conferencia && p.conferencia.desde) || NaN;
+      var minConf = isFinite(desdeConf) ? Math.round((Date.now() - desdeConf) / 60000) : null;
+      var n = p.conferencia && p.conferencia.cards;
+      el.appendChild(document.createTextNode(
+        (minConf != null && minConf >= 1 ? " — há " + minConf + " min" : "") +
+        ". " + (n ? plural(n, "card abaixo é", "cards abaixo são") + " do painel inicial (léxico); " : "") +
+        "a ordem dos fornecedores pode mudar quando ela terminar."));
+      el.hidden = false;
+      return;
+    }
+    /* a busca saiu sem conseguir confirmar que a conferência das fotos
+       terminou: a vez segue presa, e nada que se saiba está rodando */
+    if (conferencia === "sem-confirmar") {
+      el.textContent = fraseSemConfirmar(p.conferencia, Date.now());
+      el.hidden = false;
+      return;
+    }
 
     var atual = null;
     for (var i = 0; i < p.etapas.length; i++) {
@@ -3554,22 +4269,34 @@
        incluso) NAO terminou → esconde os cards e a barra nao chega a 100%.
        "concluido" = terminou → recarrega sozinho se o data.js carregado for de
        OUTRO pedido (pega os cards finais, sem F5). Sem fase = legado (normal). */
-    var rodando = p.fase === "rodando";
-    /* salvaguarda cosmética: se travar em "rodando" (ex.: Fable nao subiu), libera a
-       barra em 12min. NÃO dispara reload (esse só sai com fase==="concluido"). */
-    if (rodando) {
-      pintarAndamento.desde = pintarAndamento.desde || {};
-      if (!pintarAndamento.desde[p.pedido]) pintarAndamento.desde[p.pedido] = Date.now();
-      if (Date.now() - pintarAndamento.desde[p.pedido] > 12 * 60000) rodando = false;
-    }
+    /* A SALVAGUARDA DE 12 MIN SAIU (01/10/2026). Ela soltava a barra para 100%
+       quando a fase ficava "rodando" por mais de 12 min de página aberta —
+       pensada para "o Fable não subiu", ela disparava também com a conferência
+       viva, e a barra afirmava "concluída" com 40 min de trabalho pela frente.
+       Os dois casos agora vêm do servidor (situacaoDaBusca): conferência
+       rodando continua em andamento; parada, a tela diz que parou. */
+    var sit = situacaoDaBusca(p, window.JOOM_DATA);
+    var rodando = sit.emAndamento;
 
-    if (rodando && pct >= 100) pct = 99;
+    if (!sit.concluida && pct >= 100) pct = 99;
     and.pct.textContent = pct + "%";
     and.fill.style.width = pct + "%";
     /* o aria-valuenow anda junto com a largura: atributo que não acompanha o
        desenho é pior do que atributo nenhum, porque afirma um número errado */
     if (and.barra) and.barra.setAttribute("aria-valuenow", String(Math.round(pct)));
-    and.box.classList.toggle("is-completo", pct === 100 && !rodando);
+    and.box.classList.toggle("is-completo", pct === 100 && sit.concluida);
+    /* Busca terminada: a cena dos escritórios recolhe (styles.css, pela classe
+       acima) e o botão que a reabre aparece. Rodando, o botão some e a cena
+       volta sozinha — ninguém precisa clicar para ver a busca trabalhar. */
+    var btEtapas = document.getElementById("andamento-etapas");
+    if (btEtapas) {
+      btEtapas.hidden = !(pct === 100 && sit.concluida);
+      if (btEtapas.hidden) {
+        and.box.classList.remove("is-etapas-abertas");
+        btEtapas.setAttribute("aria-expanded", "false");
+        btEtapas.textContent = "Ver as etapas da busca";
+      }
+    }
     /* A BARRA PRECISA DIZER DE QUE BUSCA ELA É, E DE QUANDO.
        Terminada, ela ficava em 100% com as dez etapas em verde, para sempre —
        e quem abrisse o painel depois encontrava um relatório pronto de algo que
@@ -3583,7 +4310,7 @@
        é por TEMPO e não por sessão de propósito — quem deixou o painel aberto
        durante a busca continua vendo o resultado dela. */
     var quandoBusca = Date.parse(p.recebidoEm || "");
-    var terminada = !rodando && pct >= 100;
+    var terminada = sit.concluida && pct >= 100;
     if (terminada && isFinite(quandoBusca) && Date.now() - quandoBusca > 2 * 3600 * 1000) {
       and.box.hidden = true;
       return;
@@ -3598,11 +4325,15 @@
            String(quando.getHours()).padStart(2, "0") + "h" +
            String(quando.getMinutes()).padStart(2, "0"))
         : "";
-      tit.textContent = (rodando ? "Buscando " : "Busca ") + (alvo || "") + hora;
+      /* presa pela dúvida: nada que se saiba roda, então não é "Buscando" */
+      var semConfirmar = sit.conferencia === "sem-confirmar";
+      tit.textContent = (rodando && !semConfirmar ? "Buscando " : "Busca ") + (alvo || "") + hora +
+        (sit.conferencia === "interrompida" ? " · conferência interrompida" :
+         semConfirmar ? " · conferência sem confirmação" : "");
     }
 
 
-    frasePorEtapa(p, rodando);
+    frasePorEtapa(p, rodando, sit.conferencia);
     pintarAlertaAndamento(p, prontas, pct);
 
     /* a visibilidade da seçao Resultados ja foi resolvida por atualizarResultados(p)
@@ -3708,6 +4439,31 @@
 
     if (p.fase === "concluido" || pct >= 100) return calado();
 
+    /* Com a conferência de identidade TRABALHANDO (o dono dela bate na trava),
+       "a busca não avança… recomeçar não perde o trabalho" é falso nas duas
+       metades: ela avança, e recomeçar atropelaria a conferência. Parada, a
+       tela diz que parou e o que ficou — em vez do mesmo alarme de sempre. */
+    if (p.fase === "rodando" && p.conferencia && p.conferencia.situacao === "rodando") return calado();
+    /* presa pela dúvida: a frase do andamento já diz o que houve; o alarme
+       "não avança… recomeçar" a desmentiria ao lado (LUC-511) */
+    if (p.fase === "rodando" && p.conferencia && p.conferencia.situacao === "sem-confirmar") return calado();
+    if (p.fase === "rodando" && p.conferencia && p.conferencia.situacao === "interrompida") {
+      var nCards = p.conferencia.cards || 0;
+      /* o botão só é oferecido se estiver na tela: ele aparece quando ainda
+         há produto sem veredito, e prometer um botão ausente é outra afirmação
+         sem medida */
+      var temBotao = !!(el.enriquecer && !el.enriquecer.hidden);
+      escreverAlerta(
+        "<strong>A conferência das fotos parou antes de terminar</strong> — o processo dela não está mais rodando. " +
+        (nCards
+          ? plural(nCards, "card abaixo é", "cards abaixo são") + " do painel inicial (léxico), sem a conferência de identidade."
+          : "O painel inicial (léxico) ficou sem cards.") +
+        (temBotao
+          ? '<span class="andamento__alerta-sub">O botão “Conferir as fotos”, acima dos cards, refaz a parte que faltou.</span>'
+          : ""));
+      return;
+    }
+
     var mexeu = Date.parse(p.atualizadoEm || "");
     if (!mexeu) return calado();
     var parado = Date.now() - mexeu;
@@ -3753,19 +4509,14 @@
          copiar — então, para quem não abre terminal, o produto simplesmente
          não produzia nada. Era o primeiro sintoma que o Lucas apontou.
 
-         A EXCEÇÃO CONTINUA, e é honesta: num clone sem `npm install` não há o
-         que clicar. O botão chamaria um script que estoura em
-         MODULE_NOT_FOUND no primeiro require, e um botão que quebra gasta
-         mais confiança que um comando que funciona. O servidor diz se falta
-         instalar; só nesse caso a tela ainda manda alguém ao terminal. */
+         Sem dependências, a pessoa reabre pelo atalho: abrir-painel.js prepara
+         a instalação antes de servir a tela. Não oferecemos uma busca que
+         falharia antes de começar. */
       if (p.precisaInstalar) {
         escreverAlerta(
-          "<strong>O pedido foi registrado, mas falta instalar as dependências.</strong> " +
-          "Esta cópia do painel ainda não tem a pasta <code>node_modules</code> — " +
-          "sem ela a busca para no primeiro passo. Uma vez só, no terminal:" +
-          '<code class="conex__cmd">npm install</code>' +
-          '<span class="andamento__alerta-sub">Depois disso o botão de iniciar a ' +
-          "busca aparece aqui, e o terminal não faz mais falta.</span>");
+          "<strong>O pedido foi registrado, mas a busca ainda não pode começar.</strong> " +
+          AVISO_INSTALACAO + " Depois de reabrir, acompanhe o andamento. " +
+          "Se a busca não começar, use o botão de iniciar a busca.");
         return;
       }
 
@@ -3813,7 +4564,7 @@
        acusa de parada uma busca que está andando. */
     fetch("/api/tarefa", { cache: "no-store" })
       .then(function (r) { return r.json(); })
-      .then(function (j) { ultimaTarefa = (j && j.estado) || null; })
+      .then(function (j) { ultimaTarefa = (j && j.estado) || null; mostrarAvisoDaBusca(ultimaTarefa); })
       .catch(function () { /* sem resposta: o alerta volta a decidir sozinho */ })
       .then(function () {
         return fetch("/api/progresso", { cache: "no-store" })
@@ -3857,6 +4608,10 @@
      /api/custos; até chegarem (ou sem servidor), valem os padrões do
      calculo-ml.js — os mesmos números do arquivo. */
   var custosCfg = null;
+  var custosFalharam = false;
+  var pesosFalharam = false;
+  var custosFalhaMensagem = "";
+  var pesosFalhaMensagem = "";
 
   var cfgEl = {
     form:        document.getElementById("custos-form"),
@@ -3869,6 +4624,7 @@
     salvar:      document.getElementById("custos-salvar"),
     msg:         document.getElementById("custos-msg")
   };
+  if (cfgEl.salvar) cfgEl.salvar.disabled = true;
 
   /* QUANTO ESSA ESCOLHA CUSTA, EM REAIS, ANTES DE SALVAR.
      A tabela de frete do ML tem 29 faixas de peso por 8 de preço — ninguém
@@ -3888,7 +4644,9 @@
     });
     cfgEl.fretePrevia.textContent = "Com " +
       String(peso).replace(".", ",") + " kg, esta tabela cobra de você: " +
-      partes.join(" · ") + ". (Tabela de Envios do ML, março/2026.)";
+      partes.join(" · ") + (cat === "default" ?
+        ". (Tabela de Envios do ML, 24/08/2026; reputação verde ou sem reputação.)" :
+        ". (Modalidade com tabela de março/2026; valores não atualizados.)");
   }
 
   /* O NOME QUE A PESSOA VÊ NA TELA, para a recusa poder apontar o campo.
@@ -3905,7 +4663,9 @@
   };
 
   function preencherCustos(cfg) {
+    exigirCamposNumericos(cfg, ["impostoPct", "comissaoMlPct", "pesoPadraoKg", "margemLucroMinimaPct"]);
     custosCfg = cfg;
+    if (cfgEl.salvar) cfgEl.salvar.disabled = false;
     if (cfgEl.imposto) cfgEl.imposto.value = cfg.impostoPct;
     if (cfgEl.comissao) cfgEl.comissao.value = cfg.comissaoMlPct;
     if (cfgEl.peso) cfgEl.peso.value = cfg.pesoPadraoKg;
@@ -3932,28 +4692,135 @@
     }
   }
 
+  function atualizarCardsDaConta() {
+    paintResults();
+    /* O Histórico pode ter aberto antes de custos ou pesos responderem.
+       Reusa o estado guardado: falha no histórico continua sendo falha. */
+    if (buscaAberta) pintarHistorico(null);
+  }
+
   fetch("/api/custos", { cache: "no-store" })
-    .then(function (r) { return r.json(); })
+    .then(lerRespostaPainel)
     .then(function (cfg) {
       preencherCustos(cfg);
-      paintResults();   /* os cards recalculam com a memória gravada */
+      atualizarCardsDaConta();
     })
-    .catch(function () { /* servidor fora do ar: seguem os padrões */ });
+    .catch(function (e) {
+      custosFalharam = true;
+      [cfgEl.imposto, cfgEl.comissao, cfgEl.peso, cfgEl.margemMin].forEach(function (campo) {
+        if (campo) campo.value = "";
+      });
+      if (cfgEl.fretePrevia) cfgEl.fretePrevia.textContent = "";
+      custosFalhaMensagem = explicarFalhaLeitura(e, "Não foi possível carregar a memória de custos.");
+      avisoCustos(custosFalhaMensagem, "erro");
+      if (cfgEl.salvar) cfgEl.salvar.disabled = true;
+      atualizarCardsDaConta();
+    });
 
   /* peso do pacote por produto — config/pesos.json via /api/pesos */
   var pesosPorId = {};
 
+  /* DE ONDE SAIU O PESO DESTE PRODUTO — e se alguém o mediu.
+     O frete do ML muda por faixa de peso, e o frete entra na margem. Produto
+     sem peso em config/pesos.json (o seletor do card grava lá) cai no padrão
+     da Memória de custos — e até 01/10/2026 a conta dizia "até 300 g" com a
+     mesma cara para os dois casos. Naquele dia, 100% dos cards usavam o
+     padrão: a coleta não captura o peso do fornecedor e o arquivo estava
+     vazio. Uma margem com peso chutado saía com a confiança de uma medida.
+
+     A escolha em si — informado ganha do padrão, e só número positivo vale —
+     é do nucleo/conta-do-produto.js, para o card nunca discordar do relatório
+     nem do corte. Aqui só se diz ao módulo o que o painel sabe. */
+  function pesoDoProduto(id, registro, fornecedor) {
+    var p = ContaDoProduto.parametros(custosCfg, ContaDoProduto.medidoDo(registro, id ? pesosPorId[id] : null, fornecedor));
+    return { kg: p.pesoKg, estimado: p.pesoEstimado, fonte: p.pesoFonte, ignorado: p.pesoDeclaradoIgnorado, declaradoKg: p.pesoDeclaradoKg };
+  }
+
+  /* O QUE ENTRA NA CONTA DESTE CARD: a memória de custos, o peso que alguém
+     informou e a comissão medida no anúncio (venda.comissaoPct, que o
+     montar-data põe no data.js). A conta aberta, o chip e a coluna de margem
+     dos fornecedores partem daqui. Até 01/10/2026 o card montava isso à mão e
+     o relatório final montava de outro jeito — a manilha dava 59,6% aqui e
+     55,1% lá, porque o relatório tinha esquecido a comissão medida. */
+  function contaDoCard(a, fornecedor) {
+    return ContaDoProduto.parametros(custosCfg, ContaDoProduto.medidoDo(a, a && a.id ? pesosPorId[a.id] : null, fornecedor));
+  }
+
+  /* o peso como a conta aberta o escreve — com a marca quando é chute */
+  function dicaDoPeso(peso) {
+    if (peso.fonte === "declarado") return "Peso do produto declarado pelo fornecedor; a faixa do pacote foi estimada. Escolha o peso real do pacote para corrigir.";
+    if (peso.estimado) return "Peso estimado: padrão da Memória de custos. Escolha o peso do pacote." + (peso.ignorado ? " O peso declarado não pôde ser usado: " + peso.ignorado + "." : "");
+    return "Peso do pacote informado por você.";
+  }
+  function textoDoPeso(peso) {
+    return CalculoML.rotuloPeso(peso.kg) +
+      (peso.fonte === "declarado" ? ", peso do fornecedor (produto: " + ContaDoProduto.rotuloDoPesoDeclarado(peso.declaradoKg) + "; pacote estimado)" : peso.estimado ? ", peso estimado — padrão da Memória de custos" : ", peso informado por você");
+  }
+
+  /* O CHIP DE MARGEM PODE FICAR VERDE?
+     Verde é afirmação: a margem bate o corte E a foto confirmou a peça (ver o
+     comentário do chip em pick()). Aqui entra a terceira condição, decidida
+     em 01/10/2026: a partir do limite do frete grátis quem paga o frete é o
+     vendedor, e ali o peso decide a margem — R$ 289 com custo R$ 60 dá 48,5% a
+     300 g e 24,2% a 20 kg, atravessando o corte. Abaixo do limite o peso quase
+     não mexe (R$ 43,90: 59,6% a 300 g, 58,7% a 2 kg).
+
+     Peso estimado nessa faixa deixa a margem "a confirmar": não sai verde,
+     nem vermelha — o corte do painel não muda, ninguém some por isso. O
+     limite vem da memória (`freteGratisAPartirDeRs`); sem ele não há como
+     dizer que o peso não importa, e a margem fica a confirmar também. */
+  /* E A QUANTIDADE POR PACOTE (01/10/2026): quando só uma ponta do kit falou —
+     o anúncio diz "kit 10" e a variante não diz quantas peças manda, ou o
+     fornecedor vende conjunto e o anúncio não diz quantas peças entrega —, o
+     custo da conta é o de uma das pontas e a margem também fica a confirmar.
+     Aqui não depende de a margem ser boa: o outro extremo pode ser melhor. A
+     decisão é do nucleo/conta-do-produto.js, a mesma do montar-data. */
+  function estadoDaMargem(aval, f, peso, precoVenda) {
+    /* BOA = a faixa do nucleo/conta-do-produto.js, com a "Contribuição mínima"
+       das Regras da busca (decisão de 12/11/2026: o verde segue as Regras, não
+       os 20% fixos). Sem as Regras carregadas vale a recomendação da
+       calculadora, que era a régua de antes. */
+    var boa = typeof corteDeMargem === "function" && aval && typeof aval.margemContribuicaoPct === "number"
+      ? ContaDoProduto.faixaDaMargem(aval, corteDeMargem()) === "boa"
+      : !!(aval && aval.saudavel && aval.saudavel.margemContribuicao);
+    var aConfirmarMedida = !!(f && f.medida && f.medida.status === "sem");
+    var limite = custosCfg ? Number(custosCfg.freteGratisAPartirDeRs) : NaN;
+    var pesoDecide = !(isFinite(limite) && limite > 0) || precoVenda >= limite;
+    /* o aviso do peso vale para toda margem que fecha pela recomendação da
+       calculadora, mesmo abaixo do corte das Regras — é o comportamento de
+       antes, e o peso continua decidindo se ela passa ou não */
+    var recomendada = !!(aval && aval.saudavel && aval.saudavel.margemContribuicao);
+    var aConfirmarPeso = (boa || recomendada) && !!(peso && peso.estimado) && pesoDecide;
+    var aConfirmarConfiguracao = custosFalharam || pesosFalharam;
+    var aConfirmarQuantidade = !!ContaDoProduto.quantidadeDoFornecedor(f).aConfirmar;
+    /* a opção de compra escolhida só pelo preço também tira o verde (11/11/2026);
+       quem escreve o aviso na tela pergunta ao ContaDoProduto.opcaoAConfirmar */
+    var aConfirmarVariante = ContaDoProduto.opcaoAConfirmar(f);
+    return {
+      verde: boa && !!(f && f.visaoMatch === true) && !aConfirmarPeso && !aConfirmarQuantidade && !aConfirmarMedida && !aConfirmarConfiguracao && !aConfirmarVariante,
+      aConfirmarConfiguracao: aConfirmarConfiguracao,
+      aConfirmarPeso: aConfirmarPeso,
+      aConfirmarQuantidade: aConfirmarQuantidade,
+      aConfirmarMedida: aConfirmarMedida
+    };
+  }
+
   fetch("/api/pesos", { cache: "no-store" })
-    .then(function (r) { return r.json(); })
+    .then(lerRespostaPainel)
     .then(function (mapa) {
       pesosPorId = mapa || {};
-      paintResults();
+      atualizarCardsDaConta();
     })
-    .catch(function () { /* sem servidor: padrão para todos */ });
+    .catch(function (e) {
+      pesosFalharam = true;
+      pesosFalhaMensagem = explicarFalhaLeitura(e, "Não foi possível carregar os pesos informados.");
+      atualizarCardsDaConta();
+    });
 
   if (cfgEl.form) {
     cfgEl.form.addEventListener("submit", function (e) {
       e.preventDefault();
+      if (!custosCfg || cfgEl.salvar.disabled) return;
       cfgEl.salvar.disabled = true;
       avisoCustos("Salvando…");
 
@@ -3987,7 +4854,7 @@
       })
       .then(function (cfg) {
         preencherCustos(cfg);
-        paintResults();
+        atualizarCardsDaConta();
 
         /* "SALVO" SOBRE UM VALOR QUE NÃO ENTROU É A PIOR MENSAGEM POSSÍVEL.
            O servidor sempre recusou número fora da faixa — e recusava calado,
@@ -4024,11 +4891,11 @@
 
            Vale para a queda do servidor pelo mesmo motivo: se não salvou, o
            que está valendo é o de antes. */
-        preencherCustos(custosCfg || {});
+        if (custosCfg) preencherCustos(custosCfg);
         avisoCustos("Não salvou: " + porqueFalhou(e) +
           ". Os campos voltaram para o que está valendo.", "erro");
       })
-      .then(function () { cfgEl.salvar.disabled = false; });
+      .then(function () { cfgEl.salvar.disabled = !custosCfg; });
     });
   }
 
@@ -4052,7 +4919,16 @@
     Array.prototype.forEach.call(document.querySelectorAll(".nav__aba"), function (b) {
       var ativa = b.dataset.aba === nome;
       b.classList.toggle("is-ativa", ativa);
-      if (ativa) b.setAttribute("aria-current", "page");
+      if (ativa) {
+        b.setAttribute("aria-current", "page");
+        /* no celular as abas rolam de lado numa linha só (styles.css): a
+           escolhida vem para dentro da tela. Só o eixo horizontal — mexer no
+           vertical faria a página pular a cada troca de aba. */
+        var faixa = b.parentNode;
+        if (faixa && faixa.scrollWidth > faixa.clientWidth) {
+          faixa.scrollLeft = b.offsetLeft - (faixa.clientWidth - b.offsetWidth) / 2;
+        }
+      }
       else b.removeAttribute("aria-current");
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-aba]"), function (el) {
@@ -4080,10 +4956,9 @@
        O que a pessoa digitou e não salvou se perde de propósito: entre
        preservar um rascunho e garantir que a tela nunca minta sobre a conta,
        a segunda ganha. */
-    /* A aba Conexões passa a se remedir sozinha enquanto está aberta — e a
-       remedir NA HORA em que se entra nela, porque o dado pode ter mudado
-       desde a última vez que alguém olhou. */
-    acompanharConexoes(nome === "conexoes");
+    /* Entrar na aba Conexões remede NA HORA, porque o dado pode ter mudado
+       desde a última medida. O ritmo de 15 s vale em todas as abas (ver
+       acompanharConexoes): o estado das contas está no topo de todas. */
     if (nome === "conexoes") medirConexoes();
 
     if (nome === "memoria" && custosCfg) preencherCustos(custosCfg);
@@ -4168,11 +5043,42 @@
     linhas.forEach(function (l) {
       h += "<tr>";
       l.forEach(function (celula, i) {
-        h += '<td class="' + (colunas[i].num ? "num" : "") + '">' + celula + "</td>";
+        /* o título da coluna vai junto na célula: no celular a tabela vira
+           uma lista de blocos e o cabeçalho some — cada valor leva o rótulo
+           (styles.css). Em 390 px ela tinha 608 px de largura. */
+        h += '<td class="' + (colunas[i].num ? "num" : "") + '" data-rotulo="' + esc(colunas[i].titulo || "") + '">' + celula + "</td>";
       });
       h += "</tr>";
     });
     return h + "</tbody></table></div>";
+  }
+
+  /* AS TRÊS LISTAS DO HISTÓRICO SÃO CORTADAS, E AS TRÊS DIZEM.
+     O servidor manda o começo de cada uma (40 buscas, 60 medições de palavra,
+     30 produtos) e o total. Em 27/08/2026 a de produtos passou a avisar o
+     corte; as outras duas continuaram cortando caladas — o conserto não chegou
+     às irmãs. Uma função só, para a próxima lista nascer avisando. */
+  function notaDoRecorte(alvo, texto) {
+    if (!alvo || !texto) return;
+    var nota = document.createElement("p");
+    nota.className = "hist__legenda";
+    nota.textContent = texto;
+    alvo.appendChild(nota);
+  }
+
+  /* Quantos produtos da BASE INTEIRA casam com a palavra — mesma régua de
+     "contém" do filtro. Vem do `_porPalavra` do servidor; sem ele (servidor
+     antigo), conta no que chegou, que é o que a tela fazia antes. */
+  function quantosDaPalavra(d, palavra) {
+    var alvo = String(palavra || "").toLowerCase();
+    if (d && d._porPalavra) {
+      return Object.keys(d._porPalavra).reduce(function (soma, chave) {
+        return chave.indexOf(alvo) >= 0 ? soma + d._porPalavra[chave] : soma;
+      }, 0);
+    }
+    return ((d && d.melhores) || []).filter(function (m) {
+      return String(m.palavra || "").toLowerCase().indexOf(alvo) >= 0;
+    }).length;
   }
 
   /* Links. Um id de anúncio sem link é um id que o operador tem que copiar,
@@ -4204,7 +5110,18 @@
   function pintarHistorico(d) {
     if (!histEl.buscas) return;
     if (d) histDados = d;
-    d = histDados || { buscas: [], palavras: [], melhores: [] };
+    d = histDados;
+    if (!d || d.erro || !Array.isArray(d.buscas) || !Array.isArray(d.palavras) || !Array.isArray(d.melhores) ||
+        !d.resumo || !["buscas", "produtosDistintos", "palavrasDistintas"].every(function (k) { return num(d.resumo[k]); })) {
+      var avisoHistorico = !d ? "Carregando histórico e pesquisa…" :
+        (typeof d.erro === "string" ? d.erro : explicarFalhaLeitura(null, "Não foi possível carregar o histórico e a pesquisa."));
+      if(histEl.meta)histEl.meta.textContent=avisoHistorico;
+      var pesqEstado = document.getElementById("pesq-meta");
+      if (pesqEstado) { pesqEstado.textContent = avisoHistorico; pesqEstado.title = ""; }
+      if (histEl.meta) histEl.meta.title = "";
+      [histEl.buscas,histEl.produtos,histEl.palavras].forEach(function(el){if(el)el.textContent=avisoHistorico;});
+      return;
+    }
 
     /* Plural de verdade e sem o caminho da pasta: "base em dados\base" é
        endereço de disco — informação de suporte, não de uso — e ainda vazava
@@ -4235,22 +5152,38 @@
        { titulo: "" }],
       (d.buscas || []).map(function (b) {
         var oc = b.ocultados || {};
-        var soma = (oc.semCusto || 0) + (oc.semMargem || 0) + (oc.poucaVisita || 0) + (oc.visaoReprovou || 0);
+        var falhasFornecedor = b.falhasFornecedor || [];
+        var semConsulta = falhasFornecedor.filter(function (f) { return !f.temFornecedor; }).length;
+        /* o portão da identidade é corte como os outros: sem ele aqui, a aba
+           Buscar dizia 13 fora do painel e esta linha, 9 (medido em 01/10/2026) */
+        var soma = (oc.semCusto || 0) + (oc.semMargem || 0) + (oc.poucaVisita || 0) +
+          (oc.visaoReprovou || 0) + (oc.semIdentidade || 0) + (oc.semMedida || 0) + (oc.semVariante || 0) + semConsulta;
         var detalhe = [];
+        if (oc.semIdentidade) detalhe.push(oc.semIdentidade + " sem identidade confirmada");
         if (oc.semCusto) detalhe.push(oc.semCusto + " sem custo");
         if (oc.semMargem) detalhe.push(oc.semMargem + " sem margem");
         if (oc.poucaVisita) detalhe.push(oc.poucaVisita + " pouca visita");
         if (oc.visaoReprovou) detalhe.push(oc.visaoReprovou + " visão reprovou");
+        if (oc.semMedida) detalhe.push(oc.semMedida + " sem custo confirmado para a medida");
+        if (oc.semVariante) detalhe.push(oc.semVariante + " sem opção de compra confirmada");
+        if (semConsulta) detalhe.push(semConsulta + " com falha na consulta de fornecedores");
         return [
           dataCurta(b.quando),
-          esc(b.consulta || "(por foto)"),
+          /* busca arquivada pelo painel inicial cuja conferência não fechou:
+             o --final ainda vai substituí-la, ou não vem mais */
+          esc(b.consulta || "(por foto)") + (b.conferenciaSituacao
+            ? ' <span class="hist__sub">· conferência ' + esc(b.conferenciaSituacao) +
+              proximoPassoDaConferencia(b, (window.JOOM_DATA || {}).pedido) + "</span>"
+            : "") + (falhasFornecedor.length
+            ? ' <span class="hist__sub">· consulta de fornecedores incompleta</span>' : ""),
           esc(b.modo || "—"),
           /* O número vira porta. A base sempre soube QUAIS produtos cada busca
              publicou — faltava um caminho da contagem até eles, e sem isso
              "24 publicados" era um número que não levava a lugar nenhum. */
           b.publicados
             ? '<button class="hist__vinculo hist__abrirbusca" data-quando="' + esc(b.quando) +
-              '" data-consulta="' + esc(b.consulta || "(por foto)") + '">' +
+              '" data-consulta="' + esc(b.consulta || "(por foto)") +
+              '" data-publicados="' + esc(b.publicados) + '">' +
               int(b.publicados) + " ↗</button>"
             : int(b.publicados),
           /* o total sozinho esconde a razão do corte, que é a informação que
@@ -4263,6 +5196,13 @@
       }),
       "Nenhuma busca fechou nesta máquina ainda."
     );
+    var tetoB = (d._teto || {}).buscas, totalB = (d._total || {}).buscas;
+    if (tetoB != null && totalB > tetoB) {
+      notaDoRecorte(histEl.buscas, "Mostrando as " + tetoB + " buscas mais recentes, de " +
+        totalB + " nesta máquina. " + (totalB - tetoB === 1
+          ? "A que falta é a mais antiga."
+          : "As " + (totalB - tetoB) + " que faltam são as mais antigas."));
+    }
 
     /* ── palavras (aba Pesquisa) ── */
     var palavras = (d.palavras || []).filter(function (p) {
@@ -4284,11 +5224,9 @@
        { titulo: "veredito" }, { titulo: "produtos" }],
       palavras.map(function (p) {
         /* mesma régua do filtro do histórico: a busca "berloque separador"
-           conta para a palavra "berloque" */
-        var alvoPal = String(p.palavra || "").toLowerCase();
-        var quantos = (d.melhores || []).filter(function (m) {
-          return String(m.palavra || "").toLowerCase().indexOf(alvoPal) >= 0;
-        }).length;
+           conta para a palavra "berloque" — e sobre a base inteira, não sobre
+           os 30 produtos que a tela carrega */
+        var quantos = quantosDaPalavra(d, p.palavra);
         return [
           /* A PALAVRA LEVA AO NOSSO HISTÓRICO, não para fora do painel.
              Ela abria a busca no Mercado Livre — informação útil, mas que
@@ -4333,8 +5271,22 @@
            que a aba é e como ela se enche. Quem lê isso e quer a pesquisa sabe
            o que pedir ao agente; quem só passou por aqui entende por que está
            vazio. */
-        : "Esta aba guarda pesquisas de PALAVRA — quanto se vende de um termo, a que preço e com quanta concorrência. É demanda, não margem: quem responde \"vale a pena?\" é a busca, com o custo do fornecedor. Ela se enche quando você e o seu agente registram uma rodada de pesquisa; ainda não há nenhuma nesta máquina."
+        : "Esta aba guarda pesquisas de palavra — quanto se vende de um termo, a que preço e com quanta concorrência. É demanda, não margem: quem responde \"vale a pena?\" é a busca, com o custo do fornecedor. Ainda não há pesquisas salvas neste computador. Para procurar um produto agora, use a aba Buscar. Este filtro só procura nas pesquisas já salvas."
     );
+    /* "medições", e não "palavras": o cabeçalho conta palavras DISTINTAS, e a
+       mesma palavra medida em duas rodadas é uma palavra e duas linhas */
+    var filtroPesquisa = document.getElementById("pesq-filtro");
+    if (filtroPesquisa) filtroPesquisa.disabled = !(d.palavras || []).length;
+    var tetoP = (d._teto || {}).palavras, totalP = (d._total || {}).palavras;
+    if (tetoP != null && totalP > tetoP) {
+      notaDoRecorte(histEl.palavras, "Mostrando as " + tetoP +
+        " medições de palavra de maior venda por vendedor, de " + totalP + ". " +
+        /* "ou sem essa medida": o servidor ordena a palavra sem vendedores
+           contados como se valesse zero, e ela cai para o fim */
+        (totalP - tetoP === 1
+          ? "A que falta é a de menor venda por vendedor (ou sem essa medida)."
+          : "As " + (totalP - tetoP) + " que faltam são as de menor venda por vendedor (ou sem essa medida)."));
+    }
 
     /* ── produtos (aba Histórico) ── */
     var produtos = buscaAberta
@@ -4365,6 +5317,10 @@
       var selo = "";
       if (forn && forn.visaoMatch === true) selo = '<span class="hist__visao hist__visao--ok">✓ confere</span>';
       else if (forn && forn.visaoMatch === false) selo = '<span class="hist__visao hist__visao--nao">⚠ difere</span>';
+      /* O TERCEIRO ESTADO, que ficava mudo: ninguém comparou as fotos. Numa
+         busca com a conferência interrompida é a maioria das linhas, e a coluna
+         vazia ao lado de "✓ confere" se lia como "não confere" — ou como nada. */
+      else if (forn) selo = '<span class="hist__visao hist__visao--sem">não conferido</span>';
 
       /* A tabela é montada por string, mas o par vem do MESMO construtor dos
          cards — `.outerHTML` faz a ponte. Assim o dia em que o par mudar (uma
@@ -4378,10 +5334,21 @@
     if (aviso) {
       if (buscaAberta) {
         aviso.hidden = false;
-        aviso.innerHTML = "os <strong>" + buscaAberta.produtos.length +
-          "</strong> " + (buscaAberta.produtos.length === 1 ? "produto no painel" : "produtos no painel") +
-          " pela busca <strong>" + esc(buscaAberta.consulta) +
+        /* A MESMA PALAVRA DA COLUNA, E O PORQUÊ DA DIFERENÇA. A linha da busca
+           diz "viraram card: 40" — o número do dia, que a base guarda. Abrir
+           mostra os que continuam no histórico; com um excluído pela tela
+           eram 39, e o aviso dizia "39 produtos no painel" sem uma palavra
+           sobre o 40 (medido em 01/10/2026). */
+        var vivos = buscaAberta.produtos.length;
+        var naEpoca = Number(buscaAberta.publicados);
+        aviso.innerHTML = (vivos === 1 ? "o " : "os ") + "<strong>" + vivos + "</strong> " +
+          (vivos === 1 ? "produto que virou card" : "produtos que viraram card") +
+          " na busca <strong>" + esc(buscaAberta.consulta) +
           "</strong> de " + esc(dataCurta(buscaAberta.quando)) +
+          (naEpoca > vivos
+            ? " — eram " + naEpoca + "; " + (naEpoca - vivos === 1
+                ? "1 foi excluído" : (naEpoca - vivos) + " foram excluídos") + " do histórico"
+            : "") +
           ' · <button class="linkbtn" id="hist-limpafiltro">ver todos</button>';
       } else if (filtroProdutoPorPalavra) {
         aviso.hidden = false;
@@ -4403,10 +5370,17 @@
       histEl.produtos.innerHTML = "";
       var grade = document.createElement("div");
       grade.className = "cards";
+      var postosDaBusca = [];
       (buscaAberta.produtos || []).forEach(function (p) {
-        try { grade.appendChild(makeCard(achadoDaBase(p))); }
+        try {
+          var achadoArq = achadoDaBase(p);
+          var cardArq = makeCard(achadoArq);
+          grade.appendChild(cardArq);
+          postosDaBusca.push({ achado: achadoArq, card: cardArq });
+        }
         catch (e) { /* registro antigo em formato incompatível: pula, não derruba a lista */ }
       });
+      marcarTitulosRepetidos(postosDaBusca);
       if (!grade.children.length) {
         histEl.produtos.innerHTML = '<p class="hist__vazio">Esta busca não deixou produto publicado.</p>';
       } else {
@@ -4414,6 +5388,10 @@
       }
       return;
     }
+
+    /* quantos produtos a palavra do filtro tem na BASE — a tabela só pode
+       mostrar os que estão entre os carregados */
+    var daPalavra = filtroProdutoPorPalavra ? quantosDaPalavra(d, filtroProdutoPorPalavra) : 0;
 
     histEl.produtos.innerHTML = tabela(
       [{ titulo: "confere?" }, { titulo: "produto" }, { titulo: "palavra" }, { titulo: "quando" },
@@ -4440,8 +5418,11 @@
             : '<span class="hist__sub">—</span>',
           dataCurta(p.quando),
           brl(p.precoVenda),
-          brl(p.custoEfetivo),
-          pctFmt(p.margemContribuicaoPct) +
+          brl(ContaDoProduto.custoValido(p.custoEfetivo)),
+          margemDoHistorico(p) +
+            (ContaDoProduto.custoValido(p.custoEfetivo)==null?'<span class="hist__sub">custo a confirmar</span>':"") +
+            (ContaDoProduto.quantidadeDoFornecedor(p.destaque || {}).aConfirmar ? '<span class="hist__sub">quantidade a confirmar</span>' : "") +
+            (opcaoPendenteNoHistorico(p.destaque) ? '<span class="hist__sub">opção de compra a confirmar</span>' : "") +
             (p.margemRecalculada ? '<span class="hist__sub" title="calculada depois, a partir do preço e do custo que a base guardou — não foi medida no dia"> *</span>' : ""),
           int(p.fornecedores),
           '<button class="hist__conferir" title="ver os candidatos que a busca trouxe e o veredito de cada um"' +
@@ -4451,7 +5432,14 @@
             '" data-nome="' + esc(p.nome || p.id) + '">excluir</button>'
         ];
       }),
-      filtroProdutoPorPalavra ? "Nenhum produto medido para essa palavra." : "Nenhum produto na base ainda."
+      !filtroProdutoPorPalavra ? "Nenhum produto na base ainda."
+        /* "nenhum medido" era falso quando a palavra tinha produtos na base e
+           todos ficavam abaixo do recorte que a tela carrega */
+        : daPalavra ? (daPalavra === 1 ? "O produto de “" + filtroProdutoPorPalavra + "” na base ficou"
+            : "Os " + daPalavra + " produtos de “" + filtroProdutoPorPalavra + "” na base ficaram") +
+            " abaixo dos " + ((d._teto || {}).melhores || "") +
+            " de melhor contribuição que a tela carrega."
+        : "Nenhum produto medido para essa palavra."
     );
 
     /* ── LEGENDA ──
@@ -4465,6 +5453,11 @@
       var f = p.destaque || (p.fornecedoresLista || [])[0];
       return f && f.visaoMatch === false;
     });
+    /* a linha sem veredito ganhou selo próprio ("não conferido"); a legenda diz o que ele quer dizer */
+    var temSemVeredito = produtos.some(function (p) {
+      var f = p.destaque || (p.fornecedoresLista || [])[0];
+      return f && f.visaoMatch !== true && f.visaoMatch !== false;
+    });
     /* A TABELA MOSTRAVA 30 DE 40, SEM DIZER.
        O corte existe por um bom motivo — três meses de uso viram um JSON de
        megabytes que trava a aba justo em quem mais usou o produto. Cortar
@@ -4474,23 +5467,38 @@
        o corte defensável e a omissão indefensável — porque a pessoa acha que
        está vendo tudo e conclui que o resto não existe.
 
-       Só aparece quando de fato cortou: dizer "mostrando 12 de 12" é ruído. */
+       Só aparece quando de fato cortou: dizer "mostrando 12 de 12" é ruído.
+
+       FILTRADA, A NOTA ERA DE OUTRA TABELA. Com o filtro de uma palavra a
+       tela mostrava 17 linhas embaixo de "Mostrando os 30 de melhor
+       contribuição, de 52" — e os 22 produtos daquela palavra que ficavam
+       abaixo do recorte sumiam calados (medido em 01/10/2026). Filtrada, a
+       nota fala da palavra. */
     (function () {
       var teto = (d._teto || {}).melhores;
       var total = (d._total || {}).melhores;
-      if (!buscaAberta && total != null && teto != null && total > teto && histEl.produtos) {
-        var nota = document.createElement("p");
-        nota.className = "hist__legenda";
-        nota.textContent = "Mostrando os " + teto + " de melhor contribuição, de " +
+      if (buscaAberta || !histEl.produtos || teto == null) return;
+      if (filtroProdutoPorPalavra) {
+        if (produtos.length && daPalavra > produtos.length) {
+          var faltam = daPalavra - produtos.length;
+          notaDoRecorte(histEl.produtos, "Mostrando " + produtos.length + " de " + daPalavra +
+            " produtos de “" + filtroProdutoPorPalavra + "”. A tela carrega os " + teto +
+            " de melhor contribuição da base; " + (faltam === 1
+              ? "o que falta está abaixo deles."
+              : "os " + faltam + " que faltam estão abaixo deles."));
+        }
+        return;
+      }
+      if (total != null && total > teto) {
+        notaDoRecorte(histEl.produtos, "Mostrando os " + teto + " de melhor contribuição, de " +
           total + " produtos na base. Os " + (total - teto) +
-          " que faltam são os de contribuição mais baixa.";
-        histEl.produtos.appendChild(nota);
+          " que faltam são os de contribuição mais baixa.");
       }
     })();
 
     var temAsterisco = produtos.some(function (p) { return p.margemRecalculada; });
 
-    if (temDifere || temAsterisco) {
+    if (temDifere || temAsterisco || temSemVeredito) {
       var legenda = document.createElement("div");
       legenda.className = "hist__legenda";
       var itens = [];
@@ -4499,6 +5507,11 @@
           "a foto do fornecedor não é a mesma peça do anúncio — o custo ao lado " +
           "é de outro produto, e a contribuição com ele. Abra a " +
           "<strong>conferência</strong> da linha para ver os outros candidatos.");
+      }
+      if (temSemVeredito) {
+        itens.push('<span class="hist__visao hist__visao--sem">não conferido</span> ' +
+          "esta medição do Histórico não guarda uma confirmação das fotos deste fornecedor. " +
+          "A contribuição usa o fornecedor escolhido no dia da busca. Abra a conferência da linha para ver os candidatos guardados; em buscas cuja conferência não terminou aparece a conferência mais recente disponível do anúncio.");
       }
       if (temAsterisco) {
         itens.push('<span class="hist__sub">*</span> contribuição calculada depois, ' +
@@ -4520,13 +5533,14 @@
       var quandoBusca = abrir.dataset.quando;
       abrir.disabled = true;
       fetch("/api/base/busca?quando=" + encodeURIComponent(quandoBusca), { cache: "no-store" })
-        .then(function (r) { return r.json(); })
+        .then(lerRespostaPainel)
         .then(function (resp) {
-          if (resp.erro) throw new Error(resp.erro);
+          if (!Array.isArray(resp.produtos)) throw new Error("o programa enviou uma busca incompleta");
           buscaAberta = {
             quando: quandoBusca,
             consulta: abrir.dataset.consulta || "(por foto)",
-            produtos: resp.produtos || []
+            publicados: Number(abrir.dataset.publicados) || null,
+            produtos: resp.produtos
           };
           filtroProdutoPorPalavra = "";
           pintarHistorico(null);
@@ -4581,15 +5595,13 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(alvo)
       })
-        .then(function (r) { return r.json(); })
+        .then(lerRespostaPainel)
         .then(function (resp) {
-          if (resp.erro) throw new Error(resp.erro);
           /* Recarregar ANTES de avisar: o `pintarHistorico` reescreve a área
              do aviso, e avisar primeiro fazia a mensagem (com o desfazer)
              sumir no mesmo instante em que aparecia. */
-          return recarregarHistorico().then(function () { avisarExclusao(nome, alvo); });
-        })
-        .catch(function (err) {
+          return atualizarHistoricoAposGravar(resp, function (aviso) { avisarExclusao(nome, alvo, aviso); });
+        }, function (err) {
           btnEx.disabled = false;
           avisoHistorico("não consegui excluir: " + porqueFalhou(err), true);
         });
@@ -4605,12 +5617,31 @@
       (erro ? "</strong>" : "</span>");
   }
 
-  function avisarExclusao(nome, alvo) {
+  /* O POST já confirmou a gravação. Uma leitura posterior não pode desfazer
+     essa confirmação nem incentivar a pessoa a repetir a mesma escrita. */
+  function atualizarHistoricoAposGravar(resp, concluir) {
+    function mensagem(e) { return explicarFalhaLeitura(e, "A alteração foi salva, mas não foi possível atualizar todo o histórico."); }
+    return recarregarHistorico().then(function () {
+      var aviso = resp.aviso, erro = null;
+      if (aviso) {
+        erro = new Error("resumo indisponível");
+        if (["CONFIG_ILEGIVEL", "BASE_INCOMPLETA", "DADOS_ILEGIVEIS"].indexOf(aviso.codigo) >= 0 &&
+            typeof aviso.erro === "string" && typeof aviso.orientacao === "string") {
+          erro.message = aviso.erro + " " + aviso.orientacao;
+          erro.persistente = true;
+        }
+      }
+      concluir(erro ? mensagem(erro) : "");
+    }, function (e) { concluir(mensagem(e)); });
+  }
+
+  function avisarExclusao(nome, alvo, aviso) {
     var el = document.getElementById("hist-filtroaviso");
     if (!el) return;
     el.hidden = false;
     el.innerHTML = '<strong>' + esc(nome) + "</strong> saiu do histórico · " +
-      '<button class="linkbtn" id="hist-desfazer">desfazer</button>';
+      '<button class="linkbtn" id="hist-desfazer">desfazer</button>' +
+      (aviso ? '<p class="form__msg--erro">' + esc(aviso) + '</p>' : "");
     var btn = document.getElementById("hist-desfazer");
     if (btn) btn.addEventListener("click", function () {
       btn.disabled = true;
@@ -4619,8 +5650,12 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(Object.assign({ desfazer: true }, alvo))
       })
-        .then(function () { el.hidden = true; el.innerHTML = ""; return recarregarHistorico(); })
-        .catch(function (err) { avisoHistorico("não consegui desfazer: " + porqueFalhou(err), true); });
+        .then(lerRespostaPainel)
+        .then(function (resp) {
+          return atualizarHistoricoAposGravar(resp, function (aviso) {
+            avisoHistorico(nome + " foi restaurado no histórico." + (aviso ? " " + aviso : ""), !!aviso);
+          });
+        }, function (err) { btn.disabled = false; avisoHistorico("não consegui desfazer: " + porqueFalhou(err), true); });
     });
   }
 
@@ -4630,19 +5665,22 @@
      tabela idêntica, com a linha excluída ainda na tela. */
   function recarregarHistorico() {
     var pedidos = [
-      fetch("/api/historico", { cache: "no-store" }).then(function (r) { return r.json(); })
+      fetch("/api/historico", { cache: "no-store" }).then(lerRespostaPainel)
     ];
     if (buscaAberta) {
       pedidos.push(
         fetch("/api/base/busca?quando=" + encodeURIComponent(buscaAberta.quando), { cache: "no-store" })
-          .then(function (r) { return r.json(); })
-          .catch(function () { return null; })
+          .then(lerRespostaPainel)
+          .then(function (d) {
+            if (!Array.isArray(d.produtos)) throw new Error("o programa enviou uma busca incompleta");
+            return d;
+          })
       );
     }
     return Promise.all(pedidos).then(function (rs) {
       if (rs[1] && rs[1].produtos && buscaAberta) buscaAberta.produtos = rs[1].produtos;
       pintarHistorico(rs[0]);
-    });
+    }).catch(function (e) { pintarHistorico({ erro: explicarFalhaLeitura(e, "Não foi possível carregar o histórico e a pesquisa.") }); throw e; });
   }
 
   /* Troca a sub-aba (Produtos / Buscas) reaproveitando o clique real, em vez de
@@ -4655,6 +5693,59 @@
     if (btn && !btn.classList.contains("is-ativa")) btn.click();
   }
 
+  /* O PLACAR DE UMA CONFERÊNCIA, com o que de fato foi julgado.
+     "0 dos 35 candidatos serviram" saía para produtos em que NINGUÉM foi
+     julgado: a conferência da busca de 01/10/2026 parou no meio, e 18 dos 79
+     botões liam "não conferido" como "reprovado". O detalhe da conferência já
+     separava os dois; o botão que leva até ele, não. */
+  function proximoPassoDaConferencia(b, pedidoAtual) {
+    if (b.conferenciaSituacao === "em andamento" || b.conferenciaSituacao === "com retomada solicitada") return "";
+    if (b.conferenciaSituacao === "encerrada sem atualizar o histórico") return (b.publicados ? " · na aba Produtos, abra a conferência de um anúncio para ver os vereditos disponíveis; este registro não foi atualizado" : " · os vereditos disponíveis estão na lista de conferências da aba Buscar; este registro não foi atualizado");
+    if (b.pedido === pedidoAtual) return " · para continuar sem refazer a busca, abra Buscar e use o botão de conferir fotos se houver produtos aguardando fotos; ele consome o uso pago da sua conta do Claude (assinatura ou créditos de API) e leva alguns minutos por produto";
+    return " · esta linha permanece arquivada; uma nova busca em Buscar gera outro registro, leva minutos na internet e, com Refino de visão ligado, consome o uso pago da sua conta do Claude (assinatura ou créditos de API)";
+  }
+  function fraseDoPlacar(c) {
+    var n = c.candidatos || 0;
+    var j = typeof c.julgados === "number" ? c.julgados : n;
+    if (!n) return "sem candidatos para conferir";
+    if (n === 1) return !j ? "o candidato ainda não foi conferido" : (c.aprovados ? "o candidato serviu" : "o candidato não serviu");
+    if (!j) return "nenhum dos " + n + " candidatos foi conferido";
+    if (j < n) return c.aprovados + " dos " + j + " conferidos serviram (de " + n + " candidatos)";
+    return c.aprovados + " dos " + n + " candidatos serviram";
+  }
+
+  /* A FRASE DA FAIXA DE CONFERÊNCIAS — de onde é cada uma, contada uma a uma.
+     Dizia "em buscas que não estão mais no histórico" para todas ou para
+     nenhuma, conforme a base estivesse vazia. O servidor diz agora, por
+     conferência, se o produto está na base e se é da busca de agora. */
+  function fraseDaFaixa(lista) {
+    var naBase = 0, cortados = 0, aArquivar = 0, fora = 0, desconhecidos = 0;
+    lista.forEach(function (c) {
+      if (c.naBase) naBase++;
+      else if (c.naBase === false && c.daBuscaAtual && c.viraramCard) aArquivar++;
+      else if (c.naBase === false && c.daBuscaAtual) cortados++;
+      /* "fora do histórico" só quando o servidor DISSE que não está em lugar
+         nenhum; sem a informação, a frase não afirma nada sobre esta */
+      else if (c.naBase === false && c.daBuscaAtual === false) fora++;
+      else desconhecidos++;
+    });
+    var semJulgados = lista.filter(function (c) { return c.julgados === 0; }).length;
+    var cabeca = "<strong>" + lista.length + "</strong> " +
+      (lista.length === 1 ? "produto com registro de conferência" : "produtos com registros de conferência") +
+      (semJulgados ? " · " + semJulgados + " ainda sem candidatos conferidos" : "");
+    if (!cortados && !aArquivar && !fora && !desconhecidos) return cabeca + ": ";
+    var partes = [];
+    if (naBase) partes.push(naBase + " no histórico");
+    if (desconhecidos) partes.push(desconhecidos + " sem saber se ainda estão no histórico (a base não pôde ser lida)");
+    if (cortados) partes.push(cortados + " da busca exibida sem card (o histórico guarda só os que viraram)");
+    if (aArquivar) partes.push(aArquivar + " da busca exibida, fora do histórico");
+    if (fora) partes.push(fora + " fora do histórico (produtos cortados ou de buscas removidas)");
+    var juntas = partes.length > 1
+      ? partes.slice(0, -1).join(", ") + " e " + partes[partes.length - 1]
+      : partes[0];
+    return cabeca + " — " + juntas + ": ";
+  }
+
   /* ── A CONFERÊNCIA DE UM PRODUTO ──────────────────────────────────────────
      Mostra a ficha (o que o produto exige) e os candidatos que a busca por
      imagem trouxe, com o veredito de cada um. Lê /api/conferencia, que vai
@@ -4665,10 +5756,31 @@
      Um produto cortado por pouca visita ou por margem não aparece na lista de
      publicados — e levava junto a conferência dele, que é exatamente onde se vê
      POR QUE ele não deu certo. Esta faixa dá o caminho para todas. */
+  var leituraDaLista=document.createElement("p"),consultaDaLista=false;
+  leituraDaLista.className="conf__feitas";leituraDaLista.setAttribute("role","status");leituraDaLista.textContent="Lendo as conferências guardadas…";
+  var lugarDaLeitura=document.getElementById("hist-filtroaviso");
+  if(lugarDaLeitura&&lugarDaLeitura.parentNode)lugarDaLeitura.parentNode.insertBefore(leituraDaLista,lugarDaLeitura);
+  var relogioDaLista=setInterval(function(){
+    if(consultaDaLista)return;consultaDaLista=true;
+    fetch("/api/conferencia-progresso",{cache:"no-store"}).then(function(r){return r.json();}).then(function(p){
+      if(p.rodando&&p.total!=null)leituraDaLista.textContent=(p.etapa==="placares"?"Atualizando placares: ":"Lendo arquivos guardados: ")+p.lidos+" de "+p.total+".";
+    }).catch(function(){}).then(function(){consultaDaLista=false;});
+  },500);
+  function encerrarLeituraDaLista(){clearInterval(relogioDaLista);if(leituraDaLista.parentNode)leituraDaLista.parentNode.removeChild(leituraDaLista);}
   fetch("/api/conferencia", { cache: "no-store" })
-    .then(function (r) { return r.json(); })
+    .then(lerRespostaPainel)
+    /* ESPERA O HISTÓRICO, porque a frase depende dele. As duas rotas partem
+       juntas e esta costumava chegar antes: sem a base ainda carregada, ela
+       contava zero produtos e afirmava "em buscas que não estão mais no
+       histórico" — com a manilha de 28/08 lá, na tabela logo abaixo (medido
+       em 01/10/2026). */
     .then(function (d) {
-      var lista = (d && d.conferencias) || [];
+      return Promise.resolve(historicoPronto).then(function () { return d; });
+    })
+    .then(function (d) {
+      if (!Array.isArray(d.conferencias)) throw new Error("conferências incompletas");
+      var lista = d.conferencias;
+      encerrarLeituraDaLista();
       if (!lista.length) return;
       var alvo = document.getElementById("hist-filtroaviso");
       if (!alvo || !alvo.parentNode) return;
@@ -4688,33 +5800,33 @@
          Nenhuma das três estava errada. O que faltava era dizer que elas falam
          de arquivos diferentes, e isso só precisa ser dito quando de fato
          divergem. */
-      var naBase = (histDados && histDados.resumo && histDados.resumo.produtosDistintos) || 0;
-      var descasadas = naBase === 0 && lista.length > 0;
 
       /* O botão dizia "MLB7079083936 · 8 de 35": um código de anúncio e dois
          números sem unidade. As exigências que a própria API já devolve
          dizem QUAL produto é ("par de brincos · argola retangular · cor
          dourada") sem que ninguém precise decorar id de anúncio — e "8 dos 35
          candidatos serviram" diz o que os dois números eram. */
-      faixa.innerHTML =
-        (lista.length === 1
-          ? "<strong>1</strong> produto já teve os fornecedores conferidos um a um"
-          : "<strong>" + lista.length + "</strong> produtos já tiveram os fornecedores conferidos um a um") +
-        (descasadas
-          ? ", em buscas que não estão mais no histórico desta máquina — as conferências ficam em disco mesmo depois que a base é limpa: "
-          : ": ") +
+      /* A FRASE NUM SPAN SÓ. A faixa é flex (os botões quebram linha), e
+         dentro de um flex o <strong> do número e o texto solto viram dois
+         itens: o "61" ficava sozinho numa linha e o resto da frase na de
+         baixo (visto na tela em 01/10/2026). */
+      faixa.innerHTML = "<span>" + fraseDaFaixa(lista) + "</span>" +
         lista.map(function (c) {
           var quem = (c.exigencias || []).length
             ? c.exigencias.join(" · ")
             : c.id;
           return '<button class="hist__conferir" data-id="' + esc(c.id) +
             '" data-nome="' + esc(quem) + '" title="anúncio ' + esc(c.id) + '">' +
-            esc(quem) + " — " + c.aprovados + " dos " + c.candidatos + " candidatos serviram" +
+            esc(quem) + " — " + fraseDoPlacar(c) +
             "</button>";
         }).join(" ");
       alvo.parentNode.insertBefore(faixa, alvo);
     })
-    .catch(function () { /* sem servidor ou sem conferência: a faixa não aparece */ });
+    .catch(function () {
+      encerrarLeituraDaLista();
+      var alvo=document.getElementById("hist-filtroaviso");
+      if(alvo&&alvo.parentNode){var aviso=document.createElement("p");aviso.className="conf__feitas";aviso.textContent="Não foi possível ler as conferências agora. Recarregue para tentar de novo.";alvo.parentNode.insertBefore(aviso,alvo);}
+    });
 
   document.addEventListener("click", function (e) {
     var btnConf = e.target.closest && e.target.closest(".hist__conferir");
@@ -4741,9 +5853,8 @@
     painel.scrollIntoView({ block: "start", behavior: "smooth" });
 
     fetch("/api/conferencia?id=" + encodeURIComponent(idConf), { cache: "no-store" })
-      .then(function (r) { return r.json(); })
+      .then(lerRespostaPainel)
       .then(function (c) {
-        if (c.erro) throw new Error(c.erro);
         painel.innerHTML = "";
 
         var topo = document.createElement("div");
@@ -4787,6 +5898,8 @@
           btF.type = "button";
           btF.className = "btn btn--ghost";
           btF.textContent = telaFicha.rotulo;
+          btF.disabled = !capacidadeVisao || !capacidadeVisao.disponivel;
+          if (btF.disabled) caixa.appendChild(document.createTextNode(avisoDaVisao()));
           if (tf.precisa) btF.title = tf.precisa;
           var estF = document.createElement("span");
           estF.id = telaFicha.estado;
@@ -4829,13 +5942,25 @@
         /* O LADO DA VENDA. Sem ele a tabela é uma lista de preços de fornecedor,
            e a pergunta que se faz aqui é "tem margem?" — que precisa dos dois
            lados: o que o anúncio vende e o que o fornecedor cobra. */
-        if (c.produto) {
+        if (c.produto && c.produto.venda != null) {
           var venda = document.createElement("p");
           venda.className = "conf__venda";
           venda.innerHTML = "vende <strong>" + brl(c.produto.venda) + "</strong> no Mercado Livre" +
             (c.produto.palavra ? ' · achado pela palavra <strong>' + esc(c.produto.palavra) + "</strong>" : "") +
             (c.produto.categoria ? ' <span class="hist__sub">· ' + esc(c.produto.categoria) + "</span>" : "");
           painel.appendChild(venda);
+        } else if (c.produto && c.produto.semVenda) {
+          /* SEM VENDA, A COLUNA DE MARGEM FICA EM BRANCO — e tem de dizer por quê.
+             Até 01/10/2026 esta linha simplesmente não aparecia, e cada candidato
+             ganhava um "—" na margem sem explicação: o aprovado de R$ 2,09 de um
+             berloque do Histórico parecia não ter margem, quando a venda dele
+             (R$ 54) estava guardada na base e só não chegava aqui. A venda agora
+             chega; esta linha fica para o caso em que ela de fato não existe. */
+          var semVenda = document.createElement("p");
+          semVenda.className = "conf__venda conf__semvenda";
+          semVenda.textContent = "Sem preço de venda: " + c.produto.semVenda +
+            ". Por isso a coluna de margem fica em branco — não é margem ruim, é margem que não dá para calcular.";
+          painel.appendChild(semVenda);
         }
 
         var exig = (c.conferencia.exigencias || []).slice(0, 3);
@@ -4857,12 +5982,14 @@
            placar valer mais do que ele suporta. */
         var julgados = c.candidatos.filter(function (x) {
           var v = x.veredito;
-          return !!v && ((v.falhou || []).length || (v.duvida || []).length || (v.cumpre || []).length);
+          return !!v && ((Array.isArray(v.falhou) && Array.isArray(v.duvida)) ||
+            typeof v.aprovado === "boolean" || (v.falhou || []).length || (v.duvida || []).length || (v.cumpre || []).length);
         });
         var comDuvida = julgados.filter(function (x) {
           return x.aprovado && ((x.veredito.duvida || []).length > 0);
         }).length;
 
+        var aprovadosAtuais = julgados.filter(function (x) { return x.aprovado; }).length;
         var resumo = document.createElement("p");
         resumo.className = "conf__resumo";
         var frase;
@@ -4872,17 +5999,27 @@
         } else if (julgados.length < c.candidatos.length) {
           frase = julgados.length + " dos " + c.candidatos.length + " candidatos foram conferidos" +
             (exig.length ? " contra as " + exig.length + " exigências" : "") + " — " +
-            (c.conferencia.aprovados === 0 ? "nenhum cumpre"
-              : c.conferencia.aprovados + " cumpre" + (c.conferencia.aprovados > 1 ? "m" : "")) +
+            (aprovadosAtuais === 0 ? "nenhum cumpre"
+              : aprovadosAtuais + " cumpre" + (aprovadosAtuais > 1 ? "m" : "")) +
             ". Os outros " + (c.candidatos.length - julgados.length) + " ficaram sem veredito";
         } else {
-          frase = c.conferencia.aprovados + " de " + c.candidatos.length +
+          frase = aprovadosAtuais + " de " + c.candidatos.length +
             " candidatos da busca cumprem as " + exig.length + " exigências";
         }
         if (comDuvida) {
           frase += " · " + comDuvida + (comDuvida === 1
             ? " deles passou com dúvida em alguma exigência"
             : " deles passaram com dúvida em alguma exigência");
+        }
+        /* "cumprem as exigências" é a foto e a ficha. A conta da busca pode ter
+           tirado o mesmo fornecedor depois, pela opção de compra ou pela
+           medida: o resumo diz isso, senão "1 de 1 cumprem" ficava ao lado de
+           uma linha "fora da conta" (LUC-508, revisão de página r2) */
+        var foraDaContaN = julgados.filter(function (x) { return x.aprovado && !!x.foraDaConta; }).length;
+        if (foraDaContaN) {
+          frase += " · " + (foraDaContaN === 1
+            ? "1 deles saiu da conta: a opção de compra (ou a medida) dele não foi confirmada como a do produto"
+            : foraDaContaN + " deles saíram da conta: a opção de compra (ou a medida) deles não foi confirmada como a do produto");
         }
         resumo.textContent = frase +
           (c.conferencia.quando ? " · " + dataCurta(c.conferencia.quando) : "") +
@@ -4928,7 +6065,9 @@
         }).forEach(function (cd) {
           var li = document.createElement("li");
           var linha = document.createElement("div");
-          linha.className = "supp__row supp__row--fora" + (cd.aprovado ? " conf__ok" : "");
+          /* fornecedor que a conta recusou (opção ou medida): a foto pode ter
+             aprovado, mas a linha não fica com o fundo de "serve" (LUC-508) */
+          linha.className = "supp__row supp__row--fora" + (cd.aprovado && !cd.foraDaConta ? " conf__ok" : "");
 
           var head = document.createElement("span");
           head.className = "supp__head supp__head--forn";
@@ -4949,17 +6088,28 @@
           linha.appendChild(head);
 
           var custoCel = cell("supp__margem num", cd.custo == null ? "—" : brl(cd.custo));
+          /* no celular o cabeçalho some e o número leva o nome ao lado (styles.css, LUC-269) */
+          custoCel.setAttribute("data-rotulo", "custo");
           if (cd.custoOrigem) custoCel.title = "custo " + cd.custoOrigem +
             (cd.custoOrigem === "vitrine" ? " — piso da faixa, não o preço medido" : "");
           linha.appendChild(custoCel);
 
-          linha.appendChild(cell("supp__margem num",
-            cd.margemPct == null ? "—" : pctFmt(cd.margemPct)));
+          var margemCel = cell("supp__margem num", cd.margemPct == null ? "—" : pctFmt(cd.margemPct) + (cd.quantidadeAConfirmar ? " · a confirmar" : ""));
+          margemCel.setAttribute("data-rotulo", "margem");
+          if (cd.foraDaConta) {
+            margemCel.title = "sem margem: este fornecedor saiu da conta — a opção de compra (ou a medida) dele não foi confirmada como a do produto";
+          } else if (cd.margemPct == null && c.produto && c.produto.semVenda) {
+            margemCel.title = "sem preço de venda — " + c.produto.semVenda;
+          }
+          linha.appendChild(margemCel);
 
           exig.forEach(function (nome) {
             linha.appendChild(celulaExigencia(nome, cd.veredito));
           });
 
+          if (cd.foraDaConta) {
+            linha.appendChild(cell("supp__falta", "fora da conta: " + cd.foraDaConta));
+          }
           if (cd.veredito && (cd.veredito.falhou || []).length) {
             linha.appendChild(cell("supp__falta",
               "não serve: " + cd.veredito.falhou.join(" · ") +
@@ -4973,19 +6123,20 @@
         if (c.nota) painel.appendChild(cell("hist__sub", c.nota));
       })
       .catch(function (err) {
-        painel.innerHTML = '<p class="form__msg--erro">não consegui abrir a conferência: ' +
-          esc(porqueFalhou(err)) + "</p>";
+        painel.innerHTML = '<p class="form__msg--erro">' +
+          esc(explicarFalhaLeitura(err, "Não foi possível abrir a conferência.")) + "</p>";
         btnConf.disabled = false;
       });
   });
 
-  fetch("/api/historico", { cache: "no-store" })
-    .then(function (r) { return r.json(); })
+  pintarHistorico(null);
+  var historicoPronto = fetch("/api/historico", { cache: "no-store" })
+    .then(lerRespostaPainel)
     .then(pintarHistorico)
-    .catch(function () {
+    .catch(function (e) {
       /* sem servidor o painel ainda abre pelo data.js; o histórico é que exige
          o disco, então ele avisa em vez de sumir sem explicação */
-      if (histEl.meta) histEl.meta.textContent = "histórico indisponível — " + porqueFalhou(null) + ".";
+      pintarHistorico({ erro: explicarFalhaLeitura(e, "Não foi possível carregar o histórico e a pesquisa.") });
     });
 
   /* filtro por texto e por veredito na aba Pesquisa */
@@ -5036,13 +6187,70 @@
     return c.tarefa || (c.foto && !c.foto.ligado ? c.foto.tarefa : null) || null;
   }
 
-  /* Por que ESTE cartão continua mandando ao terminal. O motivo muda com o
-     caso — a conta do ML termina no teclado, uma cópia sem `npm install` não
-     tem o que executar — e quem sabe qual é o servidor, não a tela. Sem esta
-     frase o cartão parece o que ninguém teve tempo de terminar. */
+  /* Por que ESTE cartão não oferece uma tarefa. O servidor conhece o motivo;
+     a instalação incompleta recebe a orientação própria de reinício, enquanto
+     outros casos sem botão mostram o motivo junto do comando. */
   function porqueNaoBotao(c) {
     return c.porqueNaoBotao ||
       (c.foto && !c.foto.ligado ? c.foto.porqueNaoBotao : null) || "";
+  }
+
+  /* Comando fica inteiro e em fonte de código, sem quebra no hífen. */
+  function comandoInteiro(html) {
+    return String(html).replace(/node scripts\/[\w.-]+\.js(?: --[\w-]+)*|--[a-z][\w-]*/g, function (m) {
+      return '<span class="conex__trecho-cmd">' + m + "</span>";
+    });
+  }
+
+  function linkCriarConta(chave) {
+    return '<p>Ainda não tem conta? <a class="linkbtn" target="_blank" rel="noopener" href="' +
+      (chave === "joomPro" ? '/ir/conta-joompro' : '/ir/assinatura') + '">Criar minha conta ' +
+      (chave === "joomPro" ? 'JoomPro' : 'Joom Pulse') + '</a></p>';
+  }
+  /* O TOPO RECOLHE QUANDO AS DUAS CONTAS ESTÃO LIGADAS (12/11/2026).
+     Mesmos três estados dos cartões, e a mesma regra: verde é afirmação. O
+     topo só fica compacto quando o servidor ACEITOU as duas sessões — conta
+     caída, primeira visita ou resposta que ainda não veio mantêm a
+     apresentação e o botão de criar conta abertos, como sempre foram.
+     Quem abriu ou fechou a dobra à mão manda nela dali em diante. */
+  var sobreMexido = false;
+  (function () {
+    var resumo = document.querySelector("#sobre > summary");
+    if (resumo) resumo.addEventListener("click", function () { sobreMexido = true; });
+    var bt = document.getElementById("andamento-etapas");
+    if (bt) bt.addEventListener("click", function () {
+      var caixa = document.getElementById("andamento");
+      if (!caixa) return;
+      var aberta = caixa.classList.toggle("is-etapas-abertas");
+      bt.setAttribute("aria-expanded", aberta ? "true" : "false");
+      bt.textContent = aberta ? "Esconder as etapas da busca" : "Ver as etapas da busca";
+    });
+  })();
+  var ITENS_DO_TOPO = [{ nome: "Joom Pulse", chave: "joomPulse" }, { nome: "JoomPro", chave: "joomPro" }];
+  /* `d` nulo = a leitura das conexões FALHOU. O topo aparece em todas as abas:
+     se ele ficasse com o último "conectada" em verde enquanto a aba Conexões
+     diz "não conseguiu verificar", seria um verde que ninguém mediu. */
+  function pintarTopo(itens, d) {
+    var estado = document.getElementById("topo-estado");
+    var sobre = document.getElementById("sobre");
+    var todas = true;
+    var html = itens.map(function (i) {
+      var c = (d && d[i.chave]) || {};
+      /* a Joom Pulse pode estar ligada sem a busca por foto: dizer só
+         "conectada" seria afirmar sobre um lado tendo conferido o outro */
+      var semFoto = !!(c.ligado && c.foto && !c.foto.ligado);
+      var e = !d ? "incerto" : !c.ligado ? "off" : (c.incerto || semFoto) ? "incerto" : "on";
+      if (e !== "on") todas = false;
+      /* `incerto` cobre dois estados do servidor: medindo agora (`medindo`) e
+         "não foi possível confirmar". Só o primeiro é andamento. */
+      return '<span class="topo__conexao topo__conexao--' + e + '">' + esc(i.nome) +
+        (!d ? ": não verificada" : e === "on" ? " conectada" : e === "off" ? " desconectada"
+          : c.incerto ? (c.medindo ? ": verificando…" : ": não confirmada")
+          : " conectada, sem a busca por foto") + "</span>";
+    }).join("");
+    if (estado) { estado.innerHTML = html; estado.hidden = false; }
+    document.body.classList.toggle("is-conectado", todas);
+    if (sobre && !sobreMexido) sobre.open = !todas;
   }
 
   function pintarConexoes(d) {
@@ -5051,20 +6259,26 @@
     if (!grade) return;
 
     var itens = [
-      { nome: "Mercado Livre", chave: "mercadoLivre", oque: "visitas e comissão real" },
       { nome: "Joom Pulse", chave: "joomPulse", oque: "demanda, preço e avaliações" },
       { nome: "JoomPro", chave: "joomPro", oque: "custo de importação" }
     ];
+
+    pintarTopo(itens, d);
 
     grade.innerHTML = itens.map(function (i) {
       var c = d[i.chave] || {};
       var idTarefa = tarefaDoCartao(c);
       var info = catalogoTarefas[idTarefa] || {};
-      return '<div class="conex__cartao conex__cartao--' + (c.ligado ? "on" : "off") + '">' +
+      /* TRÊS ESTADOS, E NÃO DOIS: o servidor aceitou (on), recusou (off), ou
+         ainda não respondeu (incerto). O terceiro não bloqueia a busca — o
+         portão de pré-voo lê só `ligado` — e não se pinta de verde: verde é
+         afirmação, e nada foi medido ainda. */
+      var estadoCartao = !c.ligado ? "off" : c.incerto ? "incerto" : "on";
+      return '<div class="conex__cartao conex__cartao--' + estadoCartao + '">' +
         '<p class="conex__nome"><span class="conex__ponto" aria-hidden="true"></span>' + esc(i.nome) + "</p>" +
         '<p class="conex__oque">' + esc(i.oque) + "</p>" +
-        '<p class="conex__detalhe">' + esc(c.detalhe || "—") + "</p>" +
-        (c.via ? '<p class="conex__via">' + esc(c.via) + "</p>" : "") +
+        '<p class="conex__detalhe">' + esc(c.detalhe || "—") + "</p>" + (!c.ligado ? linkCriarConta(i.chave) : "") +
+        (c.via ? '<p class="conex__via">' + comandoInteiro(esc(c.via)) + "</p>" : "") +
         /* Uma conexão pode servir a mais de uma coisa e estar de pé só para
            uma delas — é o caso da Joom Pulse, cujo MCP dá demanda mas não faz
            busca por imagem. Dizer só "ligado" ali é afirmar sobre um lado
@@ -5082,6 +6296,8 @@
               '<span class="tarefa__estado" id="conex-estado-' + esc(i.chave) + '" ' +
                 'role="status" aria-live="polite"></span>' +
             "</div>"
+          : cmdDoCartao(c) === "npm install"
+            ? '<p class="conex__manual">' + AVISO_INSTALACAO + "</p>"
           : cmdDoCartao(c)
             ? '<code class="conex__cmd">' + esc(cmdDoCartao(c)) + "</code>" +
               '<button type="button" class="conex__copiar" data-cmd="' + esc(cmdDoCartao(c)) + '">copiar comando</button>' +
@@ -5090,7 +6306,7 @@
                  pessoa "conserta" transformando num botão que ficaria rodando
                  para sempre à espera de um teclado. */
               (porqueNaoBotao(c)
-                ? '<p class="conex__manual">' + esc(porqueNaoBotao(c)) + "</p>" : "")
+                ? '<p class="conex__manual">' + comandoInteiro(esc(porqueNaoBotao(c))) + "</p>" : "")
             : "") +
         "</div>";
     }).join("");
@@ -5149,7 +6365,7 @@
     if (meta) {
       var m = d.medicoes || {};
       var partes = [];
-      if (m.visitas) partes.push("visitas " + m.visitas);
+      if (m.visitas) partes.push("estado das visitas atualizado " + m.visitas);
       if (m.avaliacoes) partes.push("avaliações " + m.avaliacoes);
       if (m.comissoes) partes.push("comissões " + m.comissoes);
       if (m.painel) partes.push("painel montado " + m.painel);
@@ -5172,12 +6388,10 @@
      uma frase que ninguém consegue ler de primeira. */
   var PAPEL_CONEXAO = {
     joomPro:      "o custo de importação",
-    joomPulse:    "a demanda do mercado",
-    mercadoLivre: "as visitas do anúncio"
+    joomPulse:    "a demanda do mercado"
   };
 
   var NOME_CONEXAO = {
-    mercadoLivre: "Mercado Livre",
     joomPulse:    "Joom Pulse",
     joomPro:      "JoomPro"
   };
@@ -5203,6 +6417,18 @@
   var conferidoAgora = false;
 
   function pintarPrevoo(d, naoDeuParaMedir) {
+    function bloquearBusca(bloquear) {
+      if (!form) return;
+      form.hidden = false;
+      var campos = form.querySelectorAll("input, button");
+      Array.prototype.forEach.call(campos, function (campo) {
+        if (bloquear) { if (!campo.disabled) campo.dataset.travaConexao = "1"; campo.disabled = true; }
+        else if (campo.dataset.travaConexao) { campo.disabled = false; delete campo.dataset.travaConexao; }
+      });
+      var drop = document.getElementById("drop");
+      if (drop) { drop.inert = bloquear; drop.setAttribute("aria-disabled", String(bloquear)); }
+    }
+    conexoesAtuais = naoDeuParaMedir ? null : d;
     var caixa = document.getElementById("prevoo");
     var form = document.getElementById("search-form");
     var titulo = document.getElementById("composer-h");
@@ -5211,8 +6437,8 @@
     function liberar() {
       caixa.hidden = true;
       caixa.innerHTML = "";
-      if (form) form.hidden = false;
-      if (titulo) titulo.textContent = "Como você quer procurar";
+      bloquearBusca(false);
+      if (titulo) titulo.textContent = "Procurar produto";
     }
 
     if (naoDeuParaMedir) { liberar(); return; }
@@ -5223,8 +6449,9 @@
 
     if (!caidas.length) { liberar(); return; }
 
-    if (form) form.hidden = true;
-    if (titulo) titulo.textContent = "Conecte antes de procurar";
+    var precisaInstalar = caidas.some(function (k) { return (d[k] || {}).comando === "npm install"; });
+    bloquearBusca(true);
+    if (titulo) titulo.textContent = precisaInstalar ? "Conclua a instalação antes de procurar" : "Conecte antes de procurar";
 
     caixa.hidden = false;
     caixa.className = "prevoo prevoo--trava";
@@ -5239,18 +6466,17 @@
 
     caixa.innerHTML =
       '<p class="prevoo__titulo">' +
-        (caidas.length > 1 ? "Faltam " : "Falta ") + esc(papeis) +
+        (precisaInstalar ? "A busca aguarda a instalação" : (caidas.length > 1 ? "Faltam " : "Falta ") + esc(papeis)) +
       "</p>" +
       '<p class="prevoo__lead">' +
-        "É disso que a busca tira número. " +
+        (precisaInstalar ? AVISO_INSTALACAO : "Para liberar o campo de busca e o envio de foto abaixo, entre nas contas indicadas. " +
         (soBotao
           ? "Ligue " + (caidas.length > 1 ? "cada uma " : "") + "aqui mesmo — " +
             "leva menos tempo do que descobrir no fim de uma busca que faltava."
           : temBotao
             ? "Ligue aqui o que dá para ligar aqui; o resto está logo abaixo, " +
               "com o motivo de não ser um botão."
-            : "Rode o comando " + (caidas.length > 1 ? "de cada uma " : "") +
-              "e confira de novo — leva menos tempo do que descobrir no fim de uma busca.") +
+            : "Siga a orientação abaixo e confira de novo antes de buscar.")) +
       "</p>" +
       '<ul class="prevoo__lista">' +
         caidas.map(function (k) {
@@ -5258,7 +6484,7 @@
           var idTarefa = c.tarefa || null;
           var info = catalogoTarefas[idTarefa] || {};
           return "<li><strong>" + esc(NOME_CONEXAO[k]) + "</strong> — " +
-            esc(c.detalhe || "fora do ar") +
+            esc(c.comando === "npm install" ? "aguardando instalação" : c.detalhe || "fora do ar") + linkCriarConta(k) +
             (idTarefa
               ? (info.precisa ? '<p class="conex__aviso">' + esc(info.precisa) + "</p>" : "") +
                 '<div class="tarefa__acao">' +
@@ -5269,10 +6495,12 @@
                   '<span class="tarefa__estado" id="prevoo-estado-' + esc(k) + '" ' +
                     'role="status" aria-live="polite"></span>' +
                 "</div>"
+              : c.comando === "npm install"
+                ? ""
               : c.comando
                 ? '<code class="conex__cmd">' + esc(c.comando) + "</code>" +
                   (c.porqueNaoBotao
-                    ? '<p class="conex__manual">' + esc(c.porqueNaoBotao) + "</p>" : "")
+                    ? '<p class="conex__manual">' + comandoInteiro(esc(c.porqueNaoBotao)) + "</p>" : "")
                 : "") +
             "</li>";
         }).join("") +
@@ -5281,7 +6509,7 @@
         ? '<p class="prevoo__nota">conferido agora — o estado acima é o de agora há pouco</p>'
         : "") +
       '<div class="prevoo__acoes">' +
-        '<button type="button" class="btn btn--ghost" id="prevoo-conferir">Já conectei — conferir</button>' +
+        '<button type="button" class="btn btn--ghost" id="prevoo-conferir">Conferir de novo</button>' +
         '<button type="button" class="linkbtn" id="prevoo-ver">abrir Conexões</button>' +
       "</div>";
 
@@ -5323,9 +6551,18 @@
      mesmo painel, dois pesos — e a que fica verde por engano é justamente a
      que a pessoa consulta para saber se pode confiar no resto.
 
-     Remede só enquanto a aba está aberta. Fora dela ninguém está olhando, e
-     bater no servidor a cada quinze segundos por uma tela escondida é gastar
-     a bateria de quem deixou o painel aberto num canto. */
+     Remedia só com a aba Conexões aberta. Desde que o topo mostra o estado
+     das contas em TODAS as abas (PR #160), isso deixava "conectada" em verde
+     para quem ficava em Buscar com a sessão já caída (LUC-412). Agora remede
+     em qualquer aba enquanto a página está à vista, e para quando ela fica
+     escondida (outra aba do navegador, janela minimizada): aí ninguém está
+     olhando, e bater no servidor a cada quinze segundos é gastar a bateria de
+     quem deixou o painel aberto num canto. Voltar à página mede na hora.
+     Cada volta não pergunta aos serviços: /api/conexoes responde do que já
+     mediu e só consulta a JoomPro e a Joom Pulse quando a medida envelhece
+     (sessao-medida.js: 10 min aceita, 5 recusada, 1 sem resposta). Com o
+     painel à vista fora da aba Conexões, essas consultas passam a acontecer
+     onde antes não aconteciam, no máximo uma por serviço nesses intervalos. */
   var CONEX_RITMO = 15000;
   var conexRelogio = null;
 
@@ -5336,24 +6573,108 @@
       /* sem contato com o programa não adianta perguntar: a faixa do topo já
          está dizendo a coisa maior, e o erro daqui viraria ruído em cima dela */
       if (falhasSeguidas >= SEM_CONTATO_APOS) return;
-      medirConexoes();
+      medirConexoes(false, abaAtual !== "conexoes");
     }, CONEX_RITMO);
   }
 
-  function medirConexoes(porPedido) {
+  function restaurarLogin() {
+    fetch("/api/tarefa").then(function (r) { return r.json(); }).then(function (j) {
+      var e = j.estado;
+      mostrarAvisoDaBusca(e);
+      if (!e || e.situacao !== "rodando" || !/^conectar-/.test(e.id)) return;
+      var expirou = e.situacao === "rodando" && Date.now() - Date.parse(e.desde) > 5 * 60000;
+      var chave = e.id === "conectar-joompro" ? "joomPro" : "joomPulse";
+      ["prevoo", "conex"].forEach(function (prefixo) {
+        var alvo = document.getElementById(prefixo + "-estado-" + chave);
+        if (alvo) alvo.textContent = expirou
+          ? "O login passou de 5 minutos. Conclua a entrada na janela aberta e recarregue esta página. Se a janela não apareceu, feche a janela preta IAnalytic (ou o Terminal no Mac/Linux) e abra novamente pelo atalho."
+          : e.situacao === "rodando"
+          ? "Login em andamento na janela aberta. Entre com e-mail e senha; a janela fecha sozinha."
+          : e.mensagem || e.situacao;
+      });
+      if (expirou || e.situacao !== "rodando" || enriqVigiando || tarefaPedindo) return;
+      var prefixo = abaAtual === "conexoes" ? "conex" : "prevoo";
+      var botao = document.querySelector('.' + prefixo + '__ir[data-tarefa="' + e.id + '"]');
+      if (!botao) return;
+      telaDaTarefa = telaDaConexao(prefixo, chave, e.id);
+      botao.disabled = true;
+      acompanharTarefa(botao, e.id);
+    }).catch(function () {});
+  }
+
+  /* O que muda o desenho do portão e dos cartões. Fora da aba Conexões o
+     ritmo de 15 s só repinta o topo; o portão de Buscar só é redesenhado
+     quando isto muda e nenhuma tarefa está em curso — redesenhar a cada volta
+     reabilitava o "Conectar agora" no meio de um login e apagava o motivo de
+     um login que falhou (revisão r2 do #166). */
+  var ultimaAssinaturaConexoes = null;
+  function assinaturaDasConexoes(d) {
+    return JSON.stringify(["joomPulse", "joomPro"].map(function (k) {
+      var c = d[k] || {};
+      return [!!c.ligado, !!c.incerto, !!c.medindo, !!(c.foto && c.foto.ligado), c.tarefa || null, c.comando || null];
+    }));
+  }
+
+  function medirConexoes(porPedido, silencioso) {
     return fetch("/api/conexoes", { cache: "no-store" })
-      .then(function (r) { return r.json(); })
+      .then(lerRespostaPainel)
       .then(function (d) {
+        if (!["joomPulse", "joomPro"].every(function (k) { return d[k] && typeof d[k].ligado === "boolean"; })) {
+          throw new Error("o programa enviou conexões incompletas");
+        }
+        var anteriorVisao = capacidadeVisao && capacidadeVisao.disponivel;
+        capacidadeVisao = d.visao || null;
+        var avisoVisao = document.getElementById("visao-disponibilidade");
+        if (avisoVisao) { avisoVisao.hidden = !!(capacidadeVisao && capacidadeVisao.disponivel); avisoVisao.textContent = avisoDaVisao(); }
+        if (anteriorVisao !== (capacidadeVisao && capacidadeVisao.disponivel)) {
+          pintarEnriquecer(window.JOOM_DATA || {});
+          paintResults();
+        }
+        var assinatura = assinaturaDasConexoes(d);
+        var mudou = assinatura !== ultimaAssinaturaConexoes;
+        /* a assinatura só vale como "já desenhada" quando o portão foi de fato
+           redesenhado: pulada por uma tarefa em curso, a mudança fica pendente
+           e a volta seguinte sem tarefa a desenha (revisão r5 do #166) */
+        if (silencioso && (!mudou || enriqVigiando || tarefaPedindo)) {
+          pintarTopo(ITENS_DO_TOPO, d);
+          if (Object.keys(d || {}).some(function (k) { return d[k] && d[k].medindo; })) {
+            setTimeout(function () { medirConexoes(false, abaAtual !== "conexoes"); }, 2500);
+          }
+          return;
+        }
+        ultimaAssinaturaConexoes = assinatura;
         conferidoAgora = !!porPedido;
         pintarConexoes(d);
         pintarPrevoo(d);
+        restaurarLogin();
+        /* a sessão está sendo verificada com o servidor agora: a resposta chega
+           em segundos, e esperar o ritmo normal (15 s) deixaria o cartão em
+           "verificando…" à toa. Só enquanto houver medida em curso. */
+        if (Object.keys(d || {}).some(function (k) { return d[k] && d[k].medindo; })) {
+          setTimeout(function () { medirConexoes(false, abaAtual !== "conexoes"); }, 2500);
+        }
       })
-      .catch(function () {
+      .catch(function (e) {
+        ultimaAssinaturaConexoes = null;
+        /* fora da aba Conexões, a falha de uma volta do ritmo só tira o verde
+           do topo: repintar cards e portão a cada 15 s não diz nada a mais */
+        if (silencioso) { pintarTopo(ITENS_DO_TOPO, null); return; }
+        capacidadeVisao = null;
+        var avisoVisao = document.getElementById("visao-disponibilidade");
+        if (avisoVisao) { avisoVisao.hidden = false; avisoVisao.textContent = avisoDaVisao(); }
+        pintarEnriquecer(window.JOOM_DATA || {});
+        paintResults();
         var meta = document.getElementById("conex-meta");
-        if (meta) meta.textContent = "não deu para verificar — " + porqueFalhou(null) + ".";
+        pintarTopo(ITENS_DO_TOPO, null);
+        var aviso = explicarFalhaLeitura(e, "O painel não conseguiu verificar as conexões.");
+        if (meta) meta.textContent = aviso;
+        var grade = document.getElementById("conex-grade");
+        if (grade) grade.textContent = aviso;
         /* Servidor fora do ar é problema de quem opera, não motivo para esconder
            o formulário de quem só quer buscar. */
         pintarPrevoo({}, true);
+        var prevoo = document.getElementById("prevoo");
+        if (prevoo) { prevoo.hidden = false; prevoo.className = "prevoo"; prevoo.textContent = aviso; }
       });
   }
 
@@ -5363,6 +6684,11 @@
      executar às escondidas. Se o catálogo não vier, a pintura acontece do
      mesmo jeito: uma conexão sem cartão é pior que um cartão sem rótulo bom. */
   carregarCatalogoTarefas().then(function () { medirConexoes(); });
+  acompanharConexoes(!document.hidden);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) medirConexoes(false, abaAtual !== "conexoes");
+    acompanharConexoes(!document.hidden);
+  });
 
   var regEl = {
     form:          document.getElementById("regras-form"),
@@ -5380,6 +6706,7 @@
      campos voltam quando um valor é recusado — a aba tem de mostrar o que
      está valendo, nunca o que foi tentado. */
   var regrasCfg = null;
+  if (regEl.salvar) regEl.salvar.disabled = true;
 
   /* o nome que aparece na tela, para a recusa poder apontar o campo */
   var NOME_DA_REGRA = {
@@ -5388,9 +6715,32 @@
     maxFornecedoresPorCard: "Fornecedores por card"
   };
 
+  function fraseDaVariavelVisao(r) {
+    return "Atenção: a conferência por foto está " + (r._visaoEfetiva ? "ligada" : "desligada") +
+      " pela variável " + r._visaoVariavel + ", usada ao abrir o painel; a busca segue a variável, não esta opção.";
+  }
+
+  /* Os avisos de variável de ambiente que valem para estas regras. Uma função
+     só para a carga, o "Salvo" e a recusa de um número: antes, a recusa
+     ("Não aceitei…") apagava o aviso da variável (LUC-461). */
+  function avisosDeVariavel(r) {
+    var env = r._envAtiva || {};
+    var fixados = Object.keys(env).map(function (k) {
+      return k + " está fixado em " + env[k] + " por variável de ambiente";
+    });
+    var frases = [];
+    if (fixados.length) frases.push("Atenção: " + fixados.join(" · ") + " — a esteira vai usar esse valor, não o daqui.");
+    if (typeof r._visaoVariavel === "string" && r._visaoVariavel) frases.push(fraseDaVariavelVisao(r));
+    return frases;
+  }
+
   function preencherRegras(r) {
-    if (!r) return;
+    exigirCamposNumericos(r, ["minContribuicaoPct", "minVisitasDia", "maxFornecedoresPorCard"]);
+    if (typeof r.exigirVisaoAprovada !== "boolean" || typeof r.refinoVisao !== "boolean") {
+      throw new Error("o programa enviou regras incompletas");
+    }
     regrasCfg = r;
+    if (regEl.salvar) regEl.salvar.disabled = false;
     /* O GLOBAL ERA ESCRITO SÓ NA CARGA DA PÁGINA.
        `window.JOOM_REGRAS` existe para o card saber quantos fornecedores
        mostrar antes do "ver o restante" — e quem o escrevia era o fetch
@@ -5403,74 +6753,109 @@
     if (regEl.visitas) regEl.visitas.value = r.minVisitasDia;
     if (regEl.fornecedores) regEl.fornecedores.value = r.maxFornecedoresPorCard;
     if (regEl.visao) regEl.visao.checked = !!r.exigirVisaoAprovada;
-    if (regEl.visaoLigada) regEl.visaoLigada.checked = !!r.refinoVisao;
+    /* COM A VARIÁVEL MANDANDO, A CAIXINHA MOSTRA O QUE A BUSCA VAI FAZER.
+       Antes ela mostrava o valor do arquivo: desmarcada, com a busca
+       conferindo (e gastando) por JOOM_VISAO=1. Agora fica travada no valor
+       efetivo, com a explicação embaixo; o valor do arquivo continua guardado
+       em `regrasCfg` e é ele que o Salvar envia (LUC-461). */
+    var visaoPorVariavel = typeof r._visaoVariavel === "string" && r._visaoVariavel && typeof r._visaoEfetiva === "boolean";
+    if (regEl.visaoLigada) {
+      regEl.visaoLigada.checked = visaoPorVariavel ? r._visaoEfetiva : !!r.refinoVisao;
+      regEl.visaoLigada.disabled = !!visaoPorVariavel;
+    }
+    var notaVisao = document.getElementById("regra-visao-ligada-variavel");
+    if (notaVisao) {
+      notaVisao.hidden = !visaoPorVariavel;
+      notaVisao.innerHTML = visaoPorVariavel
+        ? "<strong>" + (r._visaoEfetiva ? "Ligada" : "Desligada") + " pela variável <code>" + esc(r._visaoVariavel) +
+          "</code></strong>, usada ao abrir o painel: a busca segue a variável, e esta opção fica travada. Nas suas regras ela está " +
+          (r.refinoVisao ? "marcada" : "desmarcada") + ", e é isso que continua salvo. Para mudar aqui, abra o painel sem essa variável."
+        : "";
+    }
+    /* o texto do topo ("Como funciona e o que custa") dizia que dá para
+       desligar na aba Regras mesmo com a variável mandando (LUC-461) */
+    var topoDesligar = document.getElementById("assine-custo-desligar");
+    if (topoDesligar) {
+      if (topoDesligar.dataset.original === undefined) topoDesligar.dataset.original = topoDesligar.innerHTML;
+      topoDesligar.innerHTML = visaoPorVariavel
+        ? "neste painel, porém, ela está " + (r._visaoEfetiva ? "ligada" : "desligada") + " pela variável <code>" + esc(r._visaoVariavel) +
+          "</code>, usada ao abrir o painel, e a aba <em>Regras da busca</em> não a muda. Para mudar, abra o painel sem essa variável."
+        : topoDesligar.dataset.original;
+    }
+    /* o custo da conferência, ao lado do botão de buscar. Nasce À VISTA no
+       index.html e só some quando a regra chega desligada: se as regras não
+       carregarem, o padrão é conferência ligada, e o aviso tem de estar lá */
+    var avisoCusto = document.getElementById("form-custo");
+    /* `_visaoEfetiva` é o que a esteira vai fazer (a variável JOOM_VISAO vence
+       o arquivo); sem ele (servidor antigo), vale a regra do arquivo. LUC-412 */
+    var conferenciaVale = typeof r._visaoEfetiva === "boolean" ? r._visaoEfetiva : r.refinoVisao;
+    var variavelVisao = typeof r._visaoVariavel === "string" ? r._visaoVariavel : null;
+    if (avisoCusto) {
+      if (avisoCusto.dataset.original === undefined) avisoCusto.dataset.original = avisoCusto.innerHTML;
+      avisoCusto.hidden = conferenciaVale === false;
+      /* ligada por variável: a opção da aba Regras não a desliga, então o
+         aviso não pode mandar desligar por lá */
+      avisoCusto.innerHTML = variavelVisao && conferenciaVale
+        ? "A conferência por foto foi ligada pela variável <code>" + esc(variavelVisao) + "</code>, usada ao abrir o painel, e a opção da aba <em>Regras da busca</em> não a desliga. A busca consome o uso pago da sua conta do Claude e pode levar alguns minutos por produto. Para desligar, abra o painel sem essa variável (veja a seção Os ajustes em docs/cliente/LEIA-ME.md)" +
+          /* sem a variável vale o arquivo: com a regra ligada lá (o padrão do
+             pacote), só tirar a variável não desliga nada (revisão r6 do #166) */
+          (r.refinoVisao ? " e desmarque <em>Conferência por foto</em> na aba <em>Regras da busca</em>." : ".")
+        : avisoCusto.dataset.original;
+    }
     if (regEl.modelo && r.modeloVisao) regEl.modelo.value = r.modeloVisao;
 
     /* Variável de ambiente vence o arquivo na hora de montar o painel. Salvar
        na tela e a esteira cortar por outro número seria o pior tipo de bug:
        silencioso e com a tela dizendo o contrário. */
-    var env = r._envAtiva || {};
-    var quais = Object.keys(env);
-    if (regEl.msg && quais.length) {
+    var frases = avisosDeVariavel(r);
+    if (regEl.msg && frases.length) {
       regEl.msg.className = "form__msg form__msg--erro";
-      regEl.msg.textContent = "Atenção: " + quais.map(function (k) {
-        return k + " está fixado em " + env[k] + " por variável de ambiente";
-      }).join(" · ") + " — a esteira vai usar esse valor, não o daqui.";
+      regEl.msg.textContent = frases.join(" ");
     }
   }
 
-  /* O QUE ESTE NÚMERO FARIA COM A BUSCA QUE ESTÁ NA TELA.
-     Mexer na demanda mínima é um tiro no escuro: a regra só passa a valer
-     quando a esteira montar o painel de novo, e a tela avisa isso — mas não
-     responde a pergunta que a pessoa está fazendo enquanto digita, que é
-     "quantos produtos eu ganho se baixar para 3?". Sem resposta, o jeito de
-     descobrir é rodar a esteira inteira e ver — gastando coleta e tokens já
-     pagos para reaplicar um corte sobre número que já está medido.
-
-     A conta sai de graça no cliente: desde 13/08 o data.js carrega os produtos
-     cortados por demanda com as visitas de cada um (`abaixoDaDemanda`), então
-     é só contar quantos passariam do outro lado da régua.
-
-     É PREVISÃO, NÃO APLICAÇÃO — o texto diz "entrariam", no futuro, e a regra
-     continua valendo só na próxima montagem. Prometer que aplicou seria pior
-     do que não ter o aviso. */
+  /* Leitura da demanda registrada, sem reabrir o ajuste antigo por visitas.
+     Ausência de medição não vira zero nem prova demanda para importar. */
   function preverDemanda() {
     var alvo = document.getElementById("regra-visitas-previa");
     if (!alvo || !regEl.visitas) return;
     var d = window.JOOM_DATA;
-    var fora = (d && d.abaixoDaDemanda) || [];
-    var publicados = (d && d.achados || []).length;
-    var novo = Number(regEl.visitas.value);
-    if (!d || !d.consulta || !isFinite(novo)) { alvo.textContent = ""; return; }
-    if (!fora.length && novo >= (d.minVisitasDia || 0)) { alvo.textContent = ""; return; }
+    var novo = regrasCfg && Number(regrasCfg.minVisitasDia);
+    if (!regrasCfg || !d || (!d.consulta && !d.pedido) || !isFinite(novo)) { alvo.textContent = ""; return; }
 
-    /* A RÉGUA CORTA NOS DOIS SENTIDOS.
-       A primeira versão só somava quem ENTRARIA vindo dos cortados, e por isso
-       subir o corte para 10/dia dizia "19 entrariam — hoje são 19": ninguém
-       entra, e ninguém saía da conta porque os publicados não eram medidos de
-       novo. Número que não se mexe quando a régua aperta é pior que número
-       nenhum — parece que a mudança não faz efeito. */
-    function visitasDe(a) {
-      if (a.visitasAferidas != null) return a.visitasAferidas;
-      if (a.venda && a.venda.indice && typeof a.venda.indice.visitas30d === "number") {
-        return a.venda.indice.visitas30d;
-      }
-      return (a.venda && a.venda.visitas30d) || 0;
+    /* Estado da medição frente ao mínimo salvo. O ajuste legado permanece
+       indisponível: esta mensagem não oferece uma simulação nem aplica corte. */
+    function medicao(a) {
+      var v = a.venda || {};
+      return metricaDemanda(v.demanda || {}, "visitas", a.visitasAferidas != null ? a.visitasAferidas : v.visitas30d);
     }
-    var minimo = novo * 30;
-    var ficam = (d.achados || []).filter(function (a) { return visitasDe(a) >= minimo; }).length;
-    var entram = fora.filter(function (a) { return visitasDe(a) >= minimo; }).length;
-    var total = ficam + entram;
+    var vistos = Object.create(null), todos = [];
+    ["achados", "abaixoDaDemanda", "abaixoDaMargem", "semIdentidade", "semMedida", "semVariante", "visaoReprovou", "semFornecedor", "falhasFornecedor"].forEach(function (grupo) {
+      (d[grupo] || []).forEach(function (a) {
+        if (a.id && vistos[a.id]) return;
+        if (a.id) vistos[a.id] = true;
+        todos.push(medicao(a));
+      });
+    });
+    /* Superar o mínimo com uma soma parcial não torna a coleta completa. */
+    var pendentes = todos.filter(function (m) {
+      return m.estado !== "medida" || m.cobertura.medidos < m.cobertura.total;
+    }).length;
+    var algumaMedida = todos.some(function (m) { return m.valor !== null; });
+    var total = todos.filter(function (m) { return window.Demanda.decidirCorte(m, novo * 30).aprovacao === "comprovada"; }).length;
 
-    if (novo === d.minVisitasDia) {
-      alvo.textContent = "é o corte que montou esta busca: " + publicados + " no painel, " +
-        fora.length + " fora.";
+    if (!algumaMedida) {
+      alvo.textContent = "Demanda não medida nesta busca. Produtos sem medição não são cortados por visitas.";
       return;
     }
-    alvo.textContent = "com " + novo + "/dia seriam " + total +
-      " produtos nesta busca — hoje são " + publicados +
-      (total > publicados ? " (+" + (total - publicados) + ")"
-        : total < publicados ? " (−" + (publicados - total) + ")" : "") + ".";
+    if (pendentes) {
+      alvo.textContent = "Demanda incompleta: " + plural(pendentes, "produto sem medição completa", "produtos sem medição completa") +
+        ". Esses produtos não são cortados por visitas.";
+      return;
+    }
+
+    alvo.textContent = "Demanda medida nesta busca: " + plural(total, "produto atende", "produtos atendem") +
+      " ao mínimo salvo de " + novo + " visitas/dia.";
   }
 
   if (regEl.visitas) {
@@ -5499,7 +6884,7 @@
       return a.venda && typeof a.venda.comissaoPct === "number";
     });
     if (!medidos.length) {
-      alvo.textContent = "nesta busca nenhuma comissão foi medida — este valor vale para os " +
+      alvo.textContent = "nesta busca todos os produtos usam a comissão padrão — este valor vale para os " +
         todos.length + " produtos.";
       return;
     }
@@ -5507,7 +6892,7 @@
     var min = Math.min.apply(null, pcts), max = Math.max.apply(null, pcts);
     var fora = todos.length - medidos.length;
     alvo.textContent = medidos.length + " dos " + todos.length +
-      " produtos desta busca usam a comissão medida no anúncio (" +
+      " produtos desta busca usam a comissão da tabela ou, nas buscas antigas, medida no anúncio (" +
       min.toFixed(1).replace(".", ",") + "% a " + max.toFixed(1).replace(".", ",") + "%)" +
       (fora === 0 ? "; este valor não entra na conta de nenhum deles."
         : fora === 1 ? " — este valor decide o outro."
@@ -5522,7 +6907,7 @@
   alcanceDaComissao();
 
   fetch("/api/regras", { cache: "no-store" })
-    .then(function (r) { return r.json(); })
+    .then(lerRespostaPainel)
     .then(function (r) {
       /* Também num global: o card usa `maxFornecedoresPorCard` para saber
          quantos fornecedores mostrar antes do "ver o restante", e ele é
@@ -5537,11 +6922,18 @@
          das regras vencer a corrida contra o primeiro desenho dos cards. */
       paintResults();
     })
-    .catch(function () { /* sem servidor: a aba mostra os padrões do HTML */ });
+    .catch(function (e) {
+      if (regEl.salvar) regEl.salvar.disabled = true;
+      if (regEl.msg) {
+        regEl.msg.className = "form__msg form__msg--erro";
+        regEl.msg.textContent = explicarFalhaLeitura(e, "Não foi possível carregar as regras.");
+      }
+    });
 
   if (regEl.form) {
     regEl.form.addEventListener("submit", function (e) {
       e.preventDefault();
+      if (!regrasCfg || regEl.salvar.disabled) return;
       regEl.salvar.disabled = true;
 
       fetch("/api/regras", {
@@ -5559,7 +6951,12 @@
              que já valia, e é isso que a pessoa esperava ao não digitar nada. */
           var corpo = {
             exigirVisaoAprovada: !!regEl.visao.checked,
-            refinoVisao: !!(regEl.visaoLigada && regEl.visaoLigada.checked),
+            /* caixinha travada pela variável mostra o valor da variável, não
+               o do arquivo: salvar o que ela mostra gravaria a variável nas
+               regras. Vai o que o arquivo já tinha (LUC-461). */
+            refinoVisao: regEl.visaoLigada && regEl.visaoLigada.disabled && regrasCfg
+              ? !!regrasCfg.refinoVisao
+              : !!(regEl.visaoLigada && regEl.visaoLigada.checked),
             modeloVisao: regEl.modelo ? regEl.modelo.value : undefined
           };
           function por(chave, el) {
@@ -5598,7 +6995,9 @@
             ": " + fora.map(function (x) {
               return String(x.valor) + " está fora de " + x.de + "–" + x.ate;
             }).join(" · ") +
-            ". O resto foi salvo, e os campos voltaram para o que vale.";
+            ". O resto foi salvo, e os campos voltaram para o que vale." +
+            /* a recusa não apaga o aviso da variável: os dois valem (LUC-461) */
+            avisosDeVariavel(r).map(function (f) { return " " + f; }).join("");
           return;
         }
 
@@ -5626,13 +7025,17 @@
              não existe busca em disco, e oferecer "aplicar aos cards" para
              cards inventados é a mesma mentira em outra roupa. */
           regEl.msg.textContent = "";
+          /* o aviso da variável convive com o "Salvo": as outras regras valeram,
+             a conferência por foto segue a variável (revisões r2 e r5 do #166) */
+          var avisoVar = typeof r._visaoVariavel === "string" && r._visaoVariavel ? fraseDaVariavelVisao(r) + " " : "";
+          if (avisoVar) regEl.msg.className = "form__msg form__msg--erro";
           var demo = !window.JOOM_DATA || window.JOOM_DATA.pedido === "DEMONSTRACAO";
           if (demo) {
-            regEl.msg.textContent = "Salvo. Vale na primeira busca que você rodar.";
+            regEl.msg.textContent = avisoVar + "Salvo. Vale na primeira busca que você rodar.";
           } else {
             var tela = telaDaRemontagem("regras");
             regEl.msg.appendChild(document.createTextNode(
-              "Salvo. Os cards na tela ainda estão com a regra anterior. "));
+              avisoVar + "Salvo. Os cards na tela ainda estão com a regra anterior. "));
             var bt = document.createElement("button");
             bt.type = "button";
             bt.className = "btn btn--ghost";
@@ -5655,7 +7058,7 @@
             ". Os campos voltaram para o que está valendo.";
         }
       })
-      .then(function () { regEl.salvar.disabled = false; });
+      .then(function () { regEl.salvar.disabled = !regrasCfg; });
     });
   }
 
@@ -5683,6 +7086,23 @@
       if (alvo) alvo.classList.remove("is-oculto");
     });
   });
+
+  /* o aviso de dados ausentes não pode depender de custos e regras chegarem */
+  avisarDadosAusentes();
+  /* A saída do aviso é botão (regra 8): a remontagem refaz o data.js a partir
+     do que já está medido em disco, e quando termina o recarregarDadosNoLugar
+     repinta — e o aviso some sozinho. Os outros botões de remontar ficam
+     escondidos sem JOOM_DATA porque lá isso quer dizer demonstração; aqui quer
+     dizer falha, e é justamente quando a remontagem resolve. */
+  var remontarDaFalha = document.getElementById("dados-falha-remontar");
+  if (remontarDaFalha) {
+    remontarDaFalha.addEventListener("click", function () {
+      pedirTarefa("remontar", remontarDaFalha, {
+        estado: "dados-falha-remontar-estado", classe: "tarefa__estado",
+        rotulo: "Montar os resultados de novo", rodando: "Montando…", denovo: "Montar de novo"
+      });
+    });
+  }
 
   /* Pulse Index da Etapa 1 — se a pré-análise da busca atual existe, os cards
      ganham o anel; se não, seguem exatamente como eram. A mesma função é

@@ -46,7 +46,7 @@
    terminaria antes deles e publicaria o painel sem demanda — a corrida
    silenciosa que já custou caro neste projeto.
 
-   Nenhum deles derruba a busca: sem conta do ML conectada eles saem sozinhos,
+   Nenhum deles derruba a busca: quando a consulta pública falha, o dado fica indisponível,
    e o painel avisa que o corte por visitas não foi aplicado.
 
    JOOM_DEMANDA_PULAR=1 pula os três. Serve para a trava
@@ -58,12 +58,25 @@ var fs = require("fs");
 var path = require("path");
 var { execFileSync } = require("child_process");
 
+var Demanda = require("../nucleo/demanda.js");
+var Visitas = require("./visitas.js");
+
 var PASSOS = [
-  { script: "comissao-ml.js", oque: "comissão real por anúncio" },
+  { script: "comissao-ml.js", oque: "comissão da tabela do ML" },
   { script: "avaliacoes-pulse.js", oque: "avaliações (via cubo)" },
   { script: "visitas.js", oque: "visitas por anúncio" }
 ];
 
+function invalidar(script, motivo) {
+  var nome = script === "visitas.js" ? "visitas.json" : script === "avaliacoes-pulse.js" ? "avaliacoes.json" : null;
+  if (!nome) return;
+  var pasta = process.env.JOOM_DEMANDA_DIR || path.join(__dirname,"..","dados","fila");
+  var fila = JSON.parse(fs.readFileSync(path.join(pasta,"meli.json"),"utf8").replace(/^\uFEFF/,""));
+  var refs = {}; try { refs = JSON.parse(fs.readFileSync(path.join(pasta,"referencias.json"),"utf8").replace(/^\uFEFF/,"")); } catch(e) { /* opcional */ }
+  var quando = new Date().toISOString(), estados = {};
+  Visitas.idsDaFila(fila,refs).forEach(function(id) { estados[id]=Demanda.normalizar({estado:"indisponivel",motivo:motivo,valor:null,pedido:fila.pedido,quando:quando,fonte:nome === "visitas.json" ? "mercado_livre" : "joom_pulse",escopo:"desconhecido"}); });
+  fs.writeFileSync(path.join(pasta,nome),JSON.stringify({pedido:fila.pedido,geradoEm:quando,itens:{},erros:{},estados:estados},null,2),"utf8");
+}
 function medir(log) {
   var diga = log || function (m) { console.log(m); };
 
@@ -74,15 +87,21 @@ function medir(log) {
 
   PASSOS.forEach(function (d) {
     var arq = path.join(__dirname, d.script);
+    invalidar(d.script, "coleta_incompleta");
     if (!fs.existsSync(arq)) return;
     diga("medindo " + d.oque + "…");
     try {
       execFileSync(process.execPath, [arq], { stdio: "inherit" });
     } catch (e) {
+      invalidar(d.script, "erro_rede");
       diga(d.script + " não completou — a busca segue sem " + d.oque +
         " (o painel diz que o corte não foi aplicado)");
     }
   });
+  try {
+    execFileSync(process.execPath, [path.join(__dirname, "etapa.js"), "venda",
+      "Consulta encerrada; dados indisponíveis continuam pendentes"], { stdio: "ignore" });
+  } catch (e) { /* progresso não derruba a busca */ }
 }
 
-module.exports = { medir: medir, PASSOS: PASSOS };
+module.exports = { medir: medir, PASSOS: PASSOS, invalidar: invalidar };

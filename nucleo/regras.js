@@ -22,7 +22,12 @@
 var fs = require("fs");
 var path = require("path");
 
-var ARQ = path.join(__dirname, "..", "config", "regras.json");
+/* O caminho dos dois arquivos é montado no nucleo/config.js, o mesmo para
+   todo par de config/ (regras, custos, pesos, pre-analise). A leitura e o
+   nascimento do arquivo de quem opera continuam aqui: as regras têm a env por
+   cima de tudo e um aviso próprio para quem atualizou. */
+var PAR = require("./config.js").par("regras");
+var ARQ = PAR.ARQ;
 
 /* O PADRÃO DO FRAMEWORK MORA NUM ARQUIVO, E NÃO EM CADA CHAMADOR
  *
@@ -35,19 +40,17 @@ var ARQ = path.join(__dirname, "..", "config", "regras.json");
  * diziam 10 visitas/dia, o arquivo versionado dizia 5, e o arquivo ganhava.
  * Quem lesse o código concluía 10; quem instalasse recebia 5. A trava
  * `testar-regras.js` agora exige que os dois lados dêem o mesmo número. */
-var ARQ_PADRAO = path.join(__dirname, "..", "config", "regras.padrao.json");
+var ARQ_PADRAO = PAR.ARQ_PADRAO;
 
 function lerArquivo() {
-  try { return JSON.parse(fs.readFileSync(ARQ, "utf8").replace(/^﻿/, "")); }
-  catch (e) { return {}; }   /* sem arquivo: vale o padrão do framework */
+  return PAR.lerLocal() || {};   /* só a ausência permite o padrão */
 }
 
 /* Sem cache de propósito: são poucas chamadas por processo, e um cache aqui
    faria a aba Regras gravar e a esteira seguinte continuar lendo o valor
    velho — que é exatamente o tipo de erro que não dá sintoma. */
 function lerPadrao() {
-  try { return JSON.parse(fs.readFileSync(ARQ_PADRAO, "utf8").replace(/^﻿/, "")); }
-  catch (e) { return {}; }   /* sem o padrão: vale o último recurso do chamador */
+  return PAR.lerPadrao() || {};   /* sem o padrão: vale o último recurso do chamador */
 }
 
 /* O ARQUIVO DE QUEM OPERA NASCE AQUI, E NÃO NA PRIMEIRA GRAVAÇÃO DA ABA
@@ -71,9 +74,9 @@ function lerPadrao() {
 function garantir(avisar) {
   avisar = avisar || function () {};
   if (fs.existsSync(ARQ)) return false;
-  var padrao = lerPadrao();
-  if (!Object.keys(padrao).length) return false;   /* sem padrão: vale o do chamador */
   try {
+    var padrao = lerPadrao();
+    if (!Object.keys(padrao).length) return false;   /* sem padrão: vale o do chamador */
     fs.mkdirSync(path.dirname(ARQ), { recursive: true });
     fs.writeFileSync(ARQ, JSON.stringify(padrao, null, 2) + "\n", "utf8");
     /* QUEM ACABOU DE BAIXAR NÃO PERDEU AJUSTE NENHUM.
@@ -161,13 +164,44 @@ function querVisao() {
   return booleano("JOOM_VISAO", "refinoVisao", false);
 }
 
-/* Qual modelo compara as fotos. Mesma ordem env → arquivo → padrão. */
+/* Qual modelo compara as fotos (e escreve a ficha, e lê a opção de compra —
+   ver ficha-produto.js e conferir-candidatos.js). Mesma ordem env → arquivo →
+   padrão.
+
+   HAIKU POR PADRÃO DESDE 14/11/2026 (rodada 3 dos cortes). Lucas: "pode ser
+   tudo haiku" e "não tem problema errar mais. o ponto é o custo por tentativa
+   diminuir... com mais tentativas por produto com um custo mais barato vamos
+   achar mais coisa." O Fable custava ~US$ 0,10–0,20 por chamada de foto; o
+   Haiku numa folha de contato, ~US$ 0,002 por produto.
+
+   O padrão antigo ("claude-fable-5") foi COPIADO para o config/regras.json de
+   quem já instalou (garantir, acima): sem cuidado, essas instalações seguiriam
+   no Fable sem ninguém ter escolhido. Por isso o Fable gravado só vale quando
+   foi ESCOLHIDO na aba Regras (`modeloVisaoEscolhido`, que o server.js grava
+   quando a pessoa troca o modelo). Para voltar ao Fable: escolher "Mais
+   detalhada" na aba Regras, ou JOOM_MODELO_VISAO=claude-fable-5. */
+var MODELO_PADRAO_ANTIGO = "claude-fable-5";
+var MODELO_PADRAO = "claude-haiku-5-5";
+
+/* A opção "Mais rápida e econômica" gravava o Haiku 4.5 até 14/11/2026. Quem a
+   escolheu queria o ECONÔMICO: segue no econômico de agora — e a aba Regras,
+   que não tem mais o 4.5 na lista, não fica com o seletor vazio (revisão do
+   PR #164). */
+var ECONOMICO_ANTIGO = "claude-haiku-4-5-20251001";
+
+/* o modelo que vale pelo ARQUIVO (sem a variável): é o que a aba Regras mostra */
+function modeloVisaoGravado() {
+  var arq = lerArquivo();
+  var v = arq.modeloVisao;
+  if (v === ECONOMICO_ANTIGO) return MODELO_PADRAO;
+  if (typeof v === "string" && v && !(v === MODELO_PADRAO_ANTIGO && arq.modeloVisaoEscolhido !== true)) return v;
+  var p = lerPadrao().modeloVisao;
+  return typeof p === "string" && p && p !== MODELO_PADRAO_ANTIGO ? p : MODELO_PADRAO;
+}
+
 function modeloVisao() {
   if (process.env.JOOM_MODELO_VISAO) return process.env.JOOM_MODELO_VISAO;
-  var v = lerArquivo().modeloVisao;
-  if (typeof v === "string" && v) return v;
-  var p = lerPadrao().modeloVisao;
-  return typeof p === "string" && p ? p : "claude-fable-5";
+  return modeloVisaoGravado();
 }
 
 module.exports = {
@@ -189,5 +223,7 @@ module.exports = {
   numero: numero,
   booleano: booleano,
   querVisao: querVisao,
-  modeloVisao: modeloVisao
+  modeloVisao: modeloVisao,
+  modeloVisaoGravado: modeloVisaoGravado,
+  MODELO_PADRAO: MODELO_PADRAO
 };

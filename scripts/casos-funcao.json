@@ -167,6 +167,111 @@
       "titulo": "Panjia Comercio Exterior 2025 Novo Alfinete Pinoquio Coroa de Amor Noite de Neve Estrela Pulseira com Contas Joias DIY",
       "esperado": "indefinido",
       "porque": "o produto e o alfinete; \"pulseira\" aparece no fim como contexto de uso. A regua posicional pura cortava este fornecedor certo"
+    },
+    {
+      "grupo": "disco-corte-lixa",
+      "alvo": "Kit 50 Discos De Corte Fino Mini Furadeira E Micro Retifica",
+      "titulo": "Disco de Lixa de Veludo Vermelho com Flocos de 2 polegadas para E-commerce Transfronteiriço, Lixamento a Ar, Folha de Lixa de Flocos, Autoadesivo, Esmerilhadeira Angular, Furadeira Manual",
+      "esperado": "lixo",
+      "porque": "busca real 'disco de corte' 01/10/2026: saia 'exato' (a familia ferramenta_rotativa casa a furadeira do alvo) e virou o destaque a R$ 0,27. O alvo corta; o candidato abre dizendo que lixa e nao corta"
+    },
+    {
+      "grupo": "disco-corte-lixa",
+      "alvo": "5 Discos De Corte Vidro Porcelanato Diamantado Disco Cortag Verde",
+      "titulo": "Lixa Cerâmica Roxo 5 Polegadas 8 Furos 6 Polegadas 17 Furos Polido Flocado Disco de Polimento para Lixamento a Seco Papel de Lixa Aveludado Autoadesivo",
+      "esperado": "lixo",
+      "porque": "busca real 'disco de corte' 01/10/2026: era o destaque do card (indefinido, mais barato que o disco de corte exato)"
+    },
+    {
+      "grupo": "disco-corte-lixa",
+      "alvo": "Kit 5 Discos De Corte Diamantados Porcelanato Turbo 105mm Cinza-escuro",
+      "titulo": "Discos de Lixa Flap de Grau Industrial Transfronteiriços, Discos de Polimento para Esmerilhadeira Angular, Discos de Desbaste Personalizáveis com Grão de Óxido de Alumínio para Remoção de Ferrugem em Metal",
+      "esperado": "lixo",
+      "porque": "lixa flap: mesma forma e mesma maquina, outra funcao"
+    },
+    {
+      "grupo": "disco-corte-lixa",
+      "alvo": "Kit Discos De Corte Bosch 4.1/2 Para Aço Inox E Metal",
+      "titulo": "BOSCH BOSCH Lixa de Desbaste Lixa para Metal Lixar 100x 6mm 2608601317",
+      "esperado": "lixo",
+      "porque": "saia 'variacao' (Bosch + metal em comum); a marca igual nao faz da lixa um disco de corte"
+    },
+    {
+      "grupo": "disco-corte-acessorio",
+      "alvo": "45 Graus Guia Disco Corte Gabarito Serra Chanfro Porcelanato",
+      "titulo": "Clips de Aço Inoxidável com Mola de Bico de Pato Transfronteiriços Estrutura Leve de Aço Componente de Teto Série Fornecimento Atacadista de Fixadores para Pendurar",
+      "esperado": "indefinido|lixo",
+      "porque": "busca real 'disco de corte' 01/10/2026: era o destaque da guia 45 graus. O lexico nao tem como nomear todo acessorio — o que importa e NUNCA sair exato/variacao: e isso que deixa o escolhas-da-funcao.js poe-lo atras de quem o lexico relacionou"
+    },
+    {
+      "grupo": "disco-corte-acessorio",
+      "alvo": "Jogo 10 Mini Discos Diamantados 22mm Corte Micro Retifica MFL",
+      "titulo": "Acessórios de Preservação de Cor Cor de Almofada Ouro 18K Banhado a Cobre Acessórios de Contas Espaçadoras UFO Contas Espaçadoras Arruelas Contas Dispersoras Pulseira DIY Acessórios de Brincar Acessórios",
+      "esperado": "indefinido|lixo",
+      "porque": "busca real 'disco de corte' 01/10/2026: bijuteria como destaque de mini discos diamantados. Mesmo contrato do caso acima"
+    },
+    {
+      "grupo": "disco-corte-nao-cai",
+      "alvo": "Kit 2 Disco Ultrafino Corte De Vidro Espelho E Porcelanato MFL",
+      "titulo": "Discos de Corte para Exportação Transfronteiriça, Discos de Polimento, Rebolos de Alta Velocidade de 5 polegadas, Discos de Polimento para Metal Aço Inoxidável para Esmerilhadeira Angular",
+      "esperado": "exato|variacao",
+      "porque": "o disco de corte de verdade que tambem cita polimento: quem diz 'corte' em qualquer ponto nao cai pela regra da lixa"
+    },
+    {
+      "grupo": "disco-corte-nao-cai",
+      "alvo": "Kit 2 Disco Corte Vidro Diamantado 100mm Casa Panta Ultrafino Corte Limpo Preciso Menos Lascas Para Cerâmica Piso Espelho e Porcelanato",
+      "titulo": "Disco de corte para desbaste plano em pedra sinterizada, disco de desbaste para azulejo cerâmico, ferramenta especializada, lâmina de serra ultrafina, ferramenta de corte para aparo de borda e chanfro",
+      "esperado": "exato|variacao",
+      "porque": "disco diamantado de corte com 'desbaste' no titulo: continua sendo o produto"
+    },
+    {
+      "grupo": "disco-corte-nao-cai",
+      "alvo": "Disco Corte Fino Inox 4.1/2 X 1,0 Para Esmerilhadeira 100 Peças Start",
+      "titulo": "Fornecimento Direto da Fábrica Lu Shark Disco de Corte 100 Rebarbadora Angular Disco de Rebolo Atacado Ultrafino Metal Aço Inoxidável Disco de Corte",
+      "esperado": "exato|variacao",
+      "porque": "o disco de corte fino de verdade"
+    },
+    {
+      "grupo": "disco-corte-nao-cai",
+      "alvo": "Kit 5 Discos Corte Diamantado Multifunções 6 E 1 Corta Tudo",
+      "titulo": "Disco de Desbaste com Copo Soldado a Laser, Disco de Corte Diamantado para Pedra de Quartzo, Azulejo Cerâmico, Desbaste de Borda de Mármore, Disco de Desbaste a Seco para Esmerilhadeira Angular",
+      "esperado": "exato|variacao",
+      "porque": "kit de disco diamantado: abre com 'desbaste', mas diz 'corte' — nao cai"
+    },
+    {
+      "grupo": "disco-corte-nao-cai",
+      "alvo": "Kit 6 Discos De Corte Diamantado Melhor Disco Para Cortar Porcelanato Vidro Verde 22mm Com Anel De Redução Para 20mm Para Esmerilhadeira E Lixadeira Bradex",
+      "titulo": "Lâmina de corte de aço de alta velocidade mini lâmina de serra circular micro marcenaria plástico lâmina de corte conjunto metal elétrico moagem disco",
+      "esperado": "exato|variacao",
+      "porque": "o alvo cita 'Lixadeira' (a maquina) e o candidato e lamina de corte: nenhum dos dois lados declara lixa"
+    },
+    {
+      "grupo": "disco-corte-nao-cai",
+      "alvo": "Esmerilhadeira Lixadeira Angular 4.1/2 11000rpm 780w The Black Tools Cor Amarelo Com 2 Discos De Corte 220v",
+      "titulo": "Em Estoque, Novo e Usado Esmerilhadeira Angular de Alta Potência com Velocidade Variável, Máquina de Polimento Doméstica, Máquina de Disco de Desbaste, Esmerilhadeira Manual, Máquina de Desbaste",
+      "esperado": "exato",
+      "porque": "o caso que derrubou a versao larga da regra: o anuncio e a MAQUINA (abre com 'Esmerilhadeira', os discos de corte vem no fim), e a esmerilhadeira do fornecedor e o produto"
+    },
+    {
+      "grupo": "disco-corte-nao-cai",
+      "alvo": "Kit 5 Discos Corte Diamantado Multifunções 6 E 1 Corta Tudo",
+      "titulo": "Peça de corte multifuncional composta azulejo cerâmico placa de rocha telha de aço colorido mármore chapa de ferro metal lixadeira angular soldagem disco seco",
+      "esperado": "exato|variacao|indefinido",
+      "porque": "plausivelmente o produto, que o lexico nao consegue afirmar: pode ficar indefinido, nunca virar lixo"
+    },
+    {
+      "grupo": "disco-corte-nao-cai",
+      "alvo": "Disco De Lixa Flap 4.1/2 Grão 80 Para Esmerilhadeira Kit 10",
+      "titulo": "Discos de Lixa Flap de Grau Industrial Transfronteiriços, Discos de Polimento para Esmerilhadeira Angular, Discos de Desbaste Personalizáveis com Grão de Óxido de Alumínio para Remoção de Ferrugem em Metal",
+      "esperado": "exato|variacao",
+      "porque": "o espelho da regra: quando o ANUNCIO e a lixa flap, a lixa flap do fornecedor e o produto. A regra so morde um alvo que corta e nao lixa"
+    },
+    {
+      "grupo": "disco-corte-nao-cai",
+      "alvo": "Esmerilhadeira Angular 4.1/2 850w 11000rpm Com Disco De Corte 127v",
+      "titulo": "Máquina de Polir e Esmerilhadeira Angular 4 Polegadas 850W Velocidade Variável Lixadeira Elétrica",
+      "esperado": "exato|variacao",
+      "porque": "caso de borda CONSTRUIDO (nao veio da busca): o anuncio e a maquina e cita o disco de corte so no fim; o candidato e a mesma maquina e abre com \"polir\". E o que a exigencia de o ANUNCIO abrir com a peca protege — sem ela, a regra da lixa cortava a esmerilhadeira"
     }
   ]
 }

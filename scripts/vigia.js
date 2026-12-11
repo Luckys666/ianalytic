@@ -6,9 +6,8 @@
        node scripts/vigia.js --uma-vez  executa o pedido que estiver lá e sai
 
    POR QUE ELE EXISTE
-   Regra 8: na tela, tarefa é botão. Mas o `server.js` não executa nada — essa
-   fronteira é de propósito e não vai cair: um servidor HTTP que roda comandos
-   é um servidor HTTP que roda comandos, mesmo escutando só em 127.0.0.1.
+   Regra 8: na tela, tarefa é botão. O servidor inicia este executor fixo;
+   nenhum comando ou argumento arbitrário vem do pedido HTTP.
 
    Então o trabalho é dividido: o painel PEDE (grava um id da lista fechada em
    nucleo/tarefas.js), este processo EXECUTA e escreve o andamento, e o painel
@@ -40,6 +39,8 @@ var INTERVALO = 1000;
 var MAX_LINHAS = 12;
 
 var rodando = false;
+var servidorDesconectado = false;
+var filhoDaTarefa = null;
 var MEU_ARQUIVO = path.join(Tarefas.PASTA, "vigia.pid");
 
 /* ── O PONTO, BATIDO DE MINUTO EM MINUTO ──
@@ -174,9 +175,12 @@ function executar(pedido) {
      novo porque entre o POST e este instante alguém pode ter começado uma
      busca pelo terminal — e é este processo, não a rota, que dispara. */
   if (info.usaAEsteira) {
-    var dona = Trava.ocupada();
+    /* pelo caminho que confere a identidade da conferência anotada (LUC-511):
+       trava que só vale por um número reaproveitado é liberada aqui */
+    var dona = Trava.ocupadaConferida();
     if (dona) {
-      var recado = Trava.mensagem().split("\n");
+      /* o texto de TELA: sem comando de terminal (na tela, tarefa é botão) */
+      var recado = Trava.mensagem({ tela: true }).split("\n");
       Tarefas.gravarEstado({
         id: id, titulo: info.titulo, situacao: "erro", desde: agora(), ate: agora(),
         mensagem: recado[0],
@@ -205,7 +209,11 @@ function executar(pedido) {
     });
   }
 
-  var filho = childProcess.spawn(process.execPath, comando, { cwd: RAIZ, env: process.env });
+  var inicioDaExecucao = Date.now();
+  var filho = childProcess.spawn(process.execPath, comando, {
+    cwd: RAIZ, env: process.env, detached: process.platform !== "win32", windowsHide: true
+  });
+  filhoDaTarefa = filho;
   filho.stdout.on("data", guardar);
   filho.stderr.on("data", guardar);
 
@@ -221,27 +229,35 @@ function executar(pedido) {
        jeito nenhum, e sem `setInterval` pendente o Node encerra com 0. Uma
        trava (ou um script) que rodasse `--uma-vez` recebia "deu certo" para
        uma tarefa que nem começou. */
-    if (UMA_VEZ) process.exit(1);
+    if (UMA_VEZ || servidorDesconectado) process.exit(1);
   });
 
   filho.on("exit", function (codigo) {
     rodando = false;
-    var ok = codigo === 0;
+    var ok = codigo === 0 && !servidorDesconectado;
+    var resumo = ok && info.usaAEsteira && /^buscar(?:-foto)?$/.test(id)
+      ? require("../nucleo/coleta-fornecedor.js").resumoDaFila(RAIZ, inicioDaExecucao) : null;
     Tarefas.gravarEstado({
       id: id, titulo: info.titulo,
       situacao: ok ? "pronto" : "erro",
+      aviso: !!resumo,
       desde: agora(), ate: agora(),
-      mensagem: ok
-        ? info.titulo + " — terminou" + (info.remontaOPainel ? ". O painel já tem o resultado." : ".")
-        : info.titulo + " — parou no meio (código " + codigo + "). As últimas linhas estão abaixo.",
-      linhas: linhas
+      mensagem: servidorDesconectado
+        ? info.titulo + " — a tarefa foi interrompida ao encerrar o painel."
+        : ok
+          ? resumo ? resumo.mensagem : info.titulo + " — terminou" + (info.remontaOPainel ? ". O painel já tem o resultado." : ".")
+          : info.titulo + (codigo == null ? " — tarefa interrompida." : " — parou no meio (código " + codigo + ").") + " As últimas linhas estão abaixo.",
+      linhas: servidorDesconectado
+        ? linhas.concat(["A tarefa pode ter gravado parte dos dados. Confira no painel o andamento e os avisos da tarefa antes de repetir."])
+        : linhas
     });
     log(id + (ok ? " terminou" : " falhou com código " + codigo));
-    if (UMA_VEZ) process.exit(ok ? 0 : 1);
+    if (UMA_VEZ || servidorDesconectado) process.exit(ok ? 0 : 1);
   });
 }
 
 function olhar() {
+  if (servidorDesconectado) return;
   if (rodando) return;
   var pedido = Tarefas.pedidoAtual();
   if (!pedido || !pedido.id) return;
@@ -270,8 +286,9 @@ if (outro) {
 }
 assumir();
 process.on("exit", soltar);
-process.on("SIGINT", function () { soltar(); process.exit(0); });
-process.on("SIGTERM", function () { soltar(); process.exit(0); });
+["SIGINT", "SIGTERM", "SIGHUP"].forEach(function (sinal) {
+  process.on(sinal, encerrarComTarefa);
+});
 
 var anterior = Tarefas.estadoAtual();
 if (anterior && anterior.situacao === "rodando") {
@@ -280,7 +297,7 @@ if (anterior && anterior.situacao === "rodando") {
     id: anterior.id, titulo: anterior.titulo, situacao: "erro",
     desde: anterior.desde, ate: agora(),
     mensagem: (anterior.titulo || anterior.id) + " ficou pela metade: o processo que a executava sumiu.",
-    linhas: (anterior.linhas || []).concat(["Pode ser a máquina desligada, a janela fechada ou o processo morto.", "Pedir de novo é seguro: nada foi gravado pela metade."])
+    linhas: (anterior.linhas || []).concat(["Pode ser a máquina desligada, a janela fechada ou o processo morto.", "A tarefa pode ter gravado parte dos dados. Confira no painel o andamento e os avisos da tarefa antes de repetir."])
   });
   log("achei uma tarefa pendurada em \"rodando\" e marquei como interrompida: " + anterior.id);
 }
@@ -308,3 +325,18 @@ if (UMA_VEZ) {
   /* não segura o processo vivo se todo o resto terminar */
   if (pulso.unref) pulso.unref();
 }
+
+/* IPC e sinais compartilham o encerramento de toda a árvore da tarefa. */
+function encerrarComTarefa() {
+  if (servidorDesconectado) return;
+  servidorDesconectado = true;
+  if (!rodando || !filhoDaTarefa) return process.exit(0);
+  /* Fechar o painel encerra também a árvore da tarefa em andamento. */
+  if (process.platform === "win32") {
+    childProcess.spawnSync("taskkill", ["/PID", String(filhoDaTarefa.pid), "/T", "/F"],
+      { windowsHide: true, stdio: "ignore", timeout: 5000 });
+  } else {
+    try { process.kill(-filhoDaTarefa.pid, "SIGTERM"); } catch (e) { filhoDaTarefa.kill(); }
+  }
+}
+if (process.send) process.on("disconnect", encerrarComTarefa);

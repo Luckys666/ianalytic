@@ -249,6 +249,17 @@ const DROP = 0.55;     // duração da queda de cada boneco
 const WORK = 0.85;     // trabalha um tempo DEPOIS de cair, ANTES de dar aprovado (✓)
 let nextDrop = 0;      // relógio de escalonamento das quedas
 function animate() {
+  /* ESCONDIDO, NÃO DESENHA. A seção Andamento só aparece com uma busca no ar,
+     e o laço desenhava a cena (sombra suave + antialias) a cada quadro mesmo
+     assim — em todas as abas. Com GPU isso não se nota; com WebGL por
+     software (navegador de agente, VM, máquina sem aceleração) os quadros
+     enfileiram e a tela para de pintar: em 27/08/2026 um testador anotou "a
+     conferência leva ~34 s para abrir, toda vez, sem nada na tela", e em
+     01/10 o mesmo clique levou de 3 s a 212 s com o 3D escondido e ~0,1 s
+     sem ele. `offsetParent` é null quando a seção (ou a aba) está escondida.
+     O relógio fica parado enquanto isso: ao voltar, a cena segue de onde
+     estava, em vez de pular a cascata das quedas. */
+  if (!mount.offsetParent) { clock.getDelta(); requestAnimationFrame(animate); return; }
   const dt = clock.getDelta(); t += dt;
   for (const k in stations) {
     const stn = stations[k], u = stn.grp.userData, a = u.anim, m = modo(k), present = (m === 'type' || m === 'done');

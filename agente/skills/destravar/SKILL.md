@@ -58,13 +58,24 @@ mesmo item do anúncio, e aí o custo é de outra coisa. Confira na aba
 antes de deixar a pessoa decidir por aquele número.
 
 A comparação de fotos (aba *Regras da busca*, em **Refino de visão**) é o que
-separa margem real de margem falsa. Ela vem desligada porque consome créditos
-de IA e acrescenta uns 3,5 minutos à busca — se as margens estão vindo boas
-demais, ligar é o caminho.
+separa margem real de margem falsa, e ela **vem ligada**. Se as margens estão
+vindo boas demais, a primeira coisa a conferir é se alguém a desligou nessa
+máquina: `config/regras.json`, campo `refinoVisao`. Com ela desligada, o
+*Exigir visão aprovada* também precisa estar desligado — as duas juntas
+(exigir a confirmação sem rodar quem confirma) deixam o painel vazio, e o
+`montar-data.js` recusa essa combinação dizendo qual das duas resolve.
 
 ---
 
-**Se nada disso explicar**, confira as três conexões
+**Se nada disso explicar**, confira as duas conexões Joom
 (`curl -s http://localhost:8777/api/conexoes`): sessão da JoomPro vencida faz a
 busca voltar pela metade, e é a que cai com mais frequência, porque é login de
 navegador e expira sozinha.
+
+## Quando a demanda não está disponível
+
+A Joom Pulse informa o mercado e as avaliações; a JoomPro confirma o custo do fornecedor. A comissão vem da tabela oficial por categoria e tipo, sem login do Mercado Livre. O Mercado Livre não informa mais visitas e avaliações. As avaliações obtidas da Joom Pulse mantêm essa fonte identificada.
+
+Quando o Mercado Livre não informa um dado, o painel mostra isso. Dado ausente, antigo ou incompleto nunca vira zero nem aprovação de compra. Confira a fonte, a data e quantos anúncios foram medidos; com demanda pendente, valide o interesse pelo produto antes de comprar. Margem boa e fornecedor correto não comprovam demanda.
+
+Para procurar por foto, conecte a Joom Pulse pela aba Conexões. Uma falha de acesso às visitas não significa que essa sessão caiu.

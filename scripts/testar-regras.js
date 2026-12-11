@@ -149,8 +149,11 @@ console.log("\nzona livre fora do git — o arquivo de quem opera não é versio
 var versionados = cp.execSync("git ls-files config/", { cwd: RAIZ, encoding: "utf8" })
   .split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
 
-conferir("config/regras.json NÃO está versionado", versionados.indexOf("config/regras.json") < 0, true);
-conferir("config/regras.padrao.json ESTÁ versionado", versionados.indexOf("config/regras.padrao.json") >= 0, true);
+/* os caminhos vêm do leitor, que os pede ao nucleo/config.js — a trava
+   testar-config.js reprova caminho de config/ montado à mão */
+function noIndice(arq) { return path.relative(RAIZ, arq).replace(/\\/g, "/"); }
+conferir("config/regras.json NÃO está versionado", versionados.indexOf(noIndice(Regras.ARQ)) < 0, true);
+conferir("config/regras.padrao.json ESTÁ versionado", versionados.indexOf(noIndice(Regras.ARQ_PADRAO)) >= 0, true);
 
 console.log("\núltimo recurso do código × padrão versionado — têm de bater");
 
@@ -161,7 +164,7 @@ console.log("\núltimo recurso do código × padrão versionado — têm de bate
 function jsDoProjeto(dir, saida) {
   saida = saida || [];
   fs.readdirSync(dir, { withFileTypes: true }).forEach(function (e) {
-    if (e.name === "node_modules" || e.name.charAt(0) === "." || e.name === "dados") return;
+    if (e.name === "node_modules" || e.name.charAt(0) === "." || e.name === "dados" || e.name === "_work" || e.name === "_lixo") return;
     var p = path.join(dir, e.name);
     if (e.isDirectory()) jsDoProjeto(p, saida);
     else if (/\.js$/.test(e.name)) saida.push(p);
@@ -198,12 +201,22 @@ console.log("\nsem config/regras.json — o cliente recém-instalado recebe o pa
    (77, 88) porque os do projeto agora são iguais ao último recurso do código —
    comparar com eles seria comparar o teste consigo mesmo, e um fallback
    quebrado passaria. */
-var tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "regras-"));
+/* O regras.js pede os caminhos ao nucleo/config.js desde 01/10/2026: a pasta
+   isolada leva os dois, e o caminho do padrão vem do par, não escrito aqui. */
+function isolar(prefixo) {
+  var dir = fs.mkdtempSync(path.join(require("os").tmpdir(), prefixo));
+  fs.mkdirSync(path.join(dir, "nucleo"));
+  fs.mkdirSync(path.join(dir, "config"));
+  ["regras.js", "config.js"].forEach(function (n) {
+    fs.copyFileSync(path.join(RAIZ, "nucleo", n), path.join(dir, "nucleo", n));
+  });
+  return { dir: dir, par: require(path.join(dir, "nucleo", "config.js")).par("regras") };
+}
+
+var isolada = isolar("regras-");
+var tmp = isolada.dir;
 try {
-  fs.mkdirSync(path.join(tmp, "nucleo"));
-  fs.mkdirSync(path.join(tmp, "config"));
-  fs.copyFileSync(path.join(RAIZ, "nucleo", "regras.js"), path.join(tmp, "nucleo", "regras.js"));
-  fs.writeFileSync(path.join(tmp, "config", "regras.padrao.json"), JSON.stringify({
+  fs.writeFileSync(isolada.par.ARQ_PADRAO, JSON.stringify({
     minVisitasDia: 77, minContribuicaoPct: 88, refinoVisao: true, modeloVisao: "modelo-do-padrao"
   }), "utf8");
 
@@ -231,16 +244,15 @@ console.log("\ngarantir() — o arquivo de quem opera nasce, e o aviso diz por q
    que tirou config/regras.json do índice, o git APAGOU o arquivo do disco desta
    máquina, com o refinoVisao ligado nele. Quem só olha o git status vê "limpo"
    e não vê que uma configuração sumiu. */
-var tmpG = fs.mkdtempSync(path.join(require("os").tmpdir(), "garantir-"));
+var isoladaG = isolar("garantir-");
+var tmpG = isoladaG.dir;
 try {
-  fs.mkdirSync(path.join(tmpG, "nucleo"));
-  fs.mkdirSync(path.join(tmpG, "config"));
-  fs.copyFileSync(path.join(RAIZ, "nucleo", "regras.js"), path.join(tmpG, "nucleo", "regras.js"));
-  fs.writeFileSync(path.join(tmpG, "config", "regras.padrao.json"),
+  fs.writeFileSync(isoladaG.par.ARQ_PADRAO,
     JSON.stringify({ minVisitasDia: 41, _minVisitasDia: "a nota que explica" }), "utf8");
 
   var G = require(path.join(tmpG, "nucleo", "regras.js"));
-  var ARQ_G = path.join(tmpG, "config", "regras.json");
+  var ARQ_G = isoladaG.par.ARQ;
+  conferir("o regras.js isolado lê o par que o config.js monta", G.ARQ, ARQ_G);
 
   var ditas = [];
   var criou = G.garantir(function (l) { ditas.push(l); });

@@ -19,11 +19,10 @@
 var fs = require("fs");
 var path = require("path");
 var Links = require("../nucleo/links.js");
+var ColetaFornecedor = require("../nucleo/coleta-fornecedor.js");
+var BuscaImagem = require("../nucleo/busca-imagem-joompro.js");
 var { request } = require("playwright-core");
-/* peso-parser.js vem da main (captura de peso para frete/viabilidade/ROI).
-   require tolerante: se esta branch for usada antes do merge, o coleta.js
-   segue funcionando e o peso simplesmente fica nulo — quem preenche depois
-   e o fallback do pesos-joompro.js. */
+/* Captura peso declarado para diagnóstico; sem leitura válida, a conta usa padrão com aviso. */
 var PesoParser = null;
 try { PesoParser = require("./peso-parser.js"); } catch (e) { PesoParser = null; }
 
@@ -117,14 +116,21 @@ async function subirFoto(ctx, url, tentativas) {
   /* MODO FOTO: a imagem que o usuário sobe no painel fica em disco
      (pedidos/<id>/foto-1.jpg), não numa URL. Aceitar os dois. */
   var buf;
-  if (/^https?:\/\//i.test(url)) {
-    var r = await ctx.get(url);
-    if (!r.ok()) throw new Error("baixar foto: " + r.status());
-    buf = await r.body();
-  } else {
-    var p = path.isAbsolute(url) ? url : path.resolve(RAIZ, url);
-    if (!fs.existsSync(p)) throw new Error("foto local nao encontrada: " + p);
-    buf = fs.readFileSync(p);
+  try {
+    if (/^https?:\/\//i.test(url)) {
+      var r = await ctx.get(url);
+      if (!r.ok()) throw new Error("baixar foto: " + r.status());
+      buf = await r.body();
+    } else {
+      var p = path.isAbsolute(url) ? url : path.resolve(RAIZ, url);
+      if (!fs.existsSync(p)) throw new Error("foto local nao encontrada: " + p);
+      buf = fs.readFileSync(p);
+    }
+  } catch (e) {
+    /* A JoomPro ainda não foi consultada. Preserva a origem mesmo quando o
+       erro do arquivo ou do download muda de texto. */
+    if (e.code !== "PRAZO_JOOMPRO") e.origem = "anuncio";
+    throw e;
   }
 
   var espera = 1500;
@@ -143,72 +149,138 @@ async function subirFoto(ctx, url, tentativas) {
     }
     if (up.status() !== 429) throw new Error("getImageEmbedding: " + up.status());
     /* 429 = pedimos rápido demais; esperar e insistir */
-    await new Promise(function (ok) { setTimeout(ok, espera); });
+    if (t + 1 < tentativas) await ctx.esperar(espera);
     espera = Math.round(espera * 1.8);
   }
   throw new Error("getImageEmbedding: 429 apos " + tentativas + " tentativas");
 }
 
-/* ─────────────  2. imageId → candidatos  ─────────────
-   A lista vem RENDERIZADA NO SERVIDOR — não há XHR para chamar,
-   então o jeito é regex no HTML.
+/* A busca usa a mesma API estruturada do site. A extração antiga exigia
+   aspas logo após o id no href e perdia todos os cards com ?entryId=... . */
+var candidatosDe = BuscaImagem.candidatosDe;
 
-   ATENÇÃO — CORRIDA: o índice de imagem leva alguns segundos para
-   processar o upload. Buscar imediatamente devolve HTML de 928 KB
-   com ZERO produtos e status 200 — falha silenciosa, sem erro no log.
-   Pegou 2 de 10 produtos no teste de 19/07. O fluxo do navegador
-   esperava a URL ganhar ?imageId=; aqui esperamos o índice responder.
-   Medido: a mesma busca vazia devolveu 34 candidatos ~1 min depois. */
-async function candidatosDe(ctx, imageId, tentativas) {
-  /* 5 tentativas (~11 s) não bastaram: um produto do teste só respondeu
-     depois de ~20 s. 8 com backoff dá ~50 s de paciência. */
-  tentativas = tentativas || 8;
-  var espera = 1500;
-
-  for (var t = 0; t < tentativas; t++) {
-    var r = await ctx.get("/pt-br/search?imageId=" + imageId,
-      { headers: { accept: "text/html" } });
-    if (!r.ok()) throw new Error("search: " + r.status());
-    var html = await r.text();
-
-    /* CADA CARD é um bloco ProductLite_product com o link e a imagem DENTRO.
-       Extrair por bloco, nunca por posição em duas listas separadas: a ordem
-       das imagens no HTML não acompanha a dos produtos, e casar por índice
-       fez 9 candidatos de 34 receberem a foto de outro (pego no teste de 19/07). */
-    var texto = html.replace(/\\"/g, '"');
-    var blocos = texto.split("ProductLite_product");
-    var ids = [], imgPorId = {}, visto = {};
-
-    blocos.forEach(function (bloco) {
-      var mid = bloco.match(/href="\/pt-br\/products\/([a-f0-9]{24})"/);
-      if (!mid || visto[mid[1]]) return;
-      visto[mid[1]] = 1;
-      ids.push(mid[1]);
-      /* do srcSet pegar a maior largura disponível */
-      var mim = bloco.match(/https:\/\/img\.joomprocdn\.net\/[^\s"]+_299_400\.[a-z]+/) ||
-                bloco.match(/https:\/\/img\.joomprocdn\.net\/[^\s"]+_149_200\.[a-z]+/) ||
-                bloco.match(/https:\/\/img\.joomprocdn\.net\/[^\s",]+/);
-      imgPorId[mid[1]] = mim ? mim[0] : null;
-    });
-
-    if (ids.length) return { ids: ids, imgPorId: imgPorId, tentativas: t + 1 };
-
-    /* vazio não é resposta: pode ser o índice ainda moendo */
-    await new Promise(function (ok) { setTimeout(ok, espera); });
-    espera = Math.round(espera * 1.6);
-  }
-
-  /* esgotou: devolve vazio MAS marcado, para não virar "sem custo" calado */
-  return { ids: [], imgPorId: {}, tentativas: tentativas, vazioAposEsperar: true };
-}
-
-/* ─────────────  3a. HTML do produto → título e NOME da variante  ─────────────
+/* ─────────────  3a. produto → título, NOME da variante e peso  ─────────────
    O endpoint de preços devolve variantId, minQuantity e pricePerItem, mas
    NÃO o nome da variante — e sem nome o conferidor não julga identidade.
-   O nome vem do HTML servido, que traz também a IMAGEM DE CADA VARIANTE
-   (a doutrina exige a imagem da linha da variante, não a da galeria).
-   ctx.get() busca só o documento: 1 requisição, não as ~230 de um render. */
+
+   O NOME SAÍA DO HTML E PAROU DE SAIR SEM AVISO. Até 03/09/2026 o HTML servido
+   trazia as variantes num JSON embutido, e o regex lá embaixo as achava. Depois
+   a JoomPro passou a entregá-las numa chamada que a própria página faz
+   (POST /main-api/products/<id>), e o HTML ficou só com o título. Medido em
+   01/10/2026 na busca "disco de corte": 0 de 3.687 variantes com nome. Nada
+   quebrou na tela — o título continuava vindo, o preço também —, só que o card
+   passou a usar a variante mais barata sem saber que ela era um disco de 107 mm
+   num anúncio de 115 mm, ou uma bateria numa serra.
+
+   A rota de produto é a mesma que a página usa, sem corpo, autenticada pelo
+   mesmo cookie do /prices. Ela devolve, por variante, o `mainAttribute`
+   ({key: "Especificações" | "Cor" | ..., value: "Class a 115*1.2*16mm cutting
+   disc (600 pieces/box)"}) com os mesmos ids do /prices, e as especificações do
+   produto em `attributes` — onde mora o peso, quando o fornecedor declara.
+
+   Ela SUBSTITUI a chamada ao HTML em vez de somar outra: o `name` dela é o
+   mesmo texto do <title> (18 de 18 fornecedores conferidos) e ela responde mais
+   rápido (~0,75 s contra ~1,1 s do HTML). O HTML fica como reserva, para o dia
+   em que a rota falhar (502 e 404 apareceram na medição) — reserva que traz o
+   título e o preço, mas não o nome da variante. */
+
+/* Peso declarado nas especificações. O rótulo varia ("Peso", "Peso líquido",
+   "Peso (sem cabo)", "Peso bruto") e o valor às vezes vem sem unidade ("2.7")
+   — o normalizarGramas do peso-parser.js já decide isso do mesmo jeito para
+   todo o projeto. O peso BRUTO fica por último: é o da caixa, não o do produto.
+   "Peso: Other" existe (visto em 01/10/2026) e não é peso: sai nulo. */
+function pesoDosAtributos(atributos) {
+  if (!PesoParser || !Array.isArray(atributos)) return null;
+  var doPeso = atributos.filter(function (a) {
+    return a && /^\s*(peso|weight)\b/i.test(String(a.key || ""));
+  });
+  doPeso.sort(function (a, b) {
+    return (/bruto|gross/i.test(a.key) ? 1 : 0) - (/bruto|gross/i.test(b.key) ? 1 : 0);
+  });
+  for (var i = 0; i < doPeso.length; i++) {
+    var g = PesoParser.normalizarGramas(doPeso[i].value);
+    if (g) return { gramas: g, fonte: "spec", rotulo: String(doPeso[i].key), valor: String(doPeso[i].value) };
+  }
+  return null;
+}
+
+/* Peso no NOME da variante ("[blue plastic bag] 24g", "(0.28g)"). Só com a
+   unidade escrita: número solto num nome de variante é medida ("107*1.2*16mm",
+   "400 mesh"), não peso. */
+function pesoNoNome(nome) {
+  if (!PesoParser || !nome) return null;
+  var m = /(\d+(?:[.,]\d+)?)\s*(kg|g)(?![a-z])/i.exec(String(nome));
+  return m ? PesoParser.normalizarGramas(m[1] + m[2]) : null;
+}
+
+/* A maior imagem que a variante oferece — é a que a conferência por foto lê. */
+function maiorImagem(img) {
+  var lista = (img && img.images) || [];
+  var melhor = null;
+  lista.forEach(function (i) { if (i && i.url && (!melhor || (i.width || 0) > (melhor.width || 0))) melhor = i; });
+  return melhor ? melhor.url : null;
+}
+
+/* A resposta da rota de produto → o que a coleta grava. Função pura: a trava
+   testar-variantes.js a exercita com respostas no formato da rota. */
+function lerProdutoDaApi(json) {
+  var p = (json && (json.payload || json)) || {};
+  var porVariante = {};
+  (p.variants || []).forEach(function (v) {
+    if (!v || !v.id) return;
+    var attr = v.mainAttribute || {};
+    var item = { nome: attr.value || null, atributo: attr.key || null, img: maiorImagem(v.mainImage) };
+    var g = pesoNoNome(attr.value);
+    if (g) item.pesoGramas = g;
+    porVariante[v.id] = item;
+  });
+  var peso = pesoDosAtributos(p.attributes);
+  if (!peso && PesoParser && p.description) {
+    try { peso = PesoParser.extrairPeso(String(p.description).replace(/<[^>]+>/g, "\n")); } catch (e) { peso = null; }
+  }
+  return { titulo: typeof p.name === "string" && p.name.trim() || (typeof p.engName === "string" && p.engName.trim()) || null,
+    tituloIdioma: typeof p.name === "string" && p.name.trim() ? null : (typeof p.engName === "string" && p.engName.trim() ? "en" : null), porVariante: porVariante, pesoDeclarado: peso, fichaPor: "api" };
+}
+
+async function fichaPelaApi(ctx, productId, idioma) {
+  var r = null;
+  for (var t = 0; t < 2; t++) {
+    r = await ctx.post("/main-api/products/" + productId, idioma ? { headers: { "accept-language": idioma } } : undefined);
+    if (r.ok()) return lerProdutoDaApi(await r.json());
+    /* 429 e 5xx passam se insistir; 404 é produto retirado, não insiste */
+    if (r.status() !== 429 && r.status() < 500) break;
+    await new Promise(function (ok) { setTimeout(ok, 800); });
+  }
+  return { erro: "produto " + r.status() };
+}
+
 async function fichaDe(ctx, productId) {
+  var api;
+  try { api = await fichaPelaApi(ctx, productId); }
+  catch (e) { api = { erro: "rota de produto indisponível" }; }
+  if (!api.erro && api.titulo) return api;
+  if (!api.erro) {
+    try {
+      var ingles = await fichaPelaApi(ctx, productId, "en");
+      if (ingles.titulo) return Object.assign({}, api, { titulo: ingles.titulo, tituloIdioma: "en" });
+    } catch (e) { /* a página ainda pode fornecer o nome */ }
+  }
+  var html;
+  try { html = await fichaPeloHtml(ctx, productId); }
+  catch (e) { html = { erro: "página de produto indisponível" }; }
+  if (api.erro) return Object.assign({}, html, { avisoApi: api.erro, semTitulo: !html.titulo });
+  return Object.assign({}, api, {
+    titulo: html.titulo || null, semTitulo: !html.titulo,
+    tituloPor: html.titulo ? "html" : null,
+    avisoTitulo: html.titulo ? null : "nome ausente na rota e na página",
+    porVariante: Object.assign({}, html.porVariante || {}, api.porVariante || {})
+  });
+}
+
+/* Reserva: o caminho de antes de 01/10/2026. Traz o título e, em página que
+   ainda embute o JSON, o nome da variante. ctx.get() busca só o documento:
+   1 requisição, não as ~230 de um render. */
+async function fichaPeloHtml(ctx, productId) {
   var r = await ctx.get("/pt-br/products/" + productId, { headers: { accept: "text/html" } });
   if (!r.ok()) return { erro: "html " + r.status() };
   var h = await r.text();
@@ -216,18 +288,8 @@ async function fichaDe(ctx, productId) {
   var titulo = (h.match(/<title>([^<]{5,300})<\/title>/) || [])[1] || null;
   if (titulo) titulo = titulo.replace(/^Compre\s+/i, "").replace(/\s+no atacado no Joom\.pro.*$/i, "").trim();
 
-  /* PESO DECLARADO — contrato com pesos-joompro.js / peso-parser.js.
-     A main passou a capturar peso na mesma visita da caca de precos, e o
-     painel usa isso em frete, viabilidade e ROI. Aposentar variantes.js sem
-     isto seria REGRESSAO silenciosa: o card perde o frete e ninguem liga o
-     sumico a esta troca.
-
-     Ressalva medida em 19/07: no HTML servido a especificacao NAO vem — ela
-     e renderizada pelo JS depois. Entao aqui o peso sai NULO na maioria dos
-     casos, e quem preenche e o fallback do pesos-joompro.js, que ja existe
-     justamente para "produto que ficou sem peso". O campo e emitido mesmo
-     nulo para o contrato nao quebrar. Se um dia o endpoint de spec aparecer,
-     e aqui que ele entra. */
+  /* Reserva HTML: conserva o peso encontrado para diagnóstico. Texto livre
+     não confirma o peso da variante e não entra automaticamente no frete. */
   var textoAprox = h.replace(/<script[\s\S]*?<\/script>/gi, " ")
                     .replace(/<style[\s\S]*?<\/style>/gi, " ")
                     .replace(/<[^>]+>/g, "\n")
@@ -245,7 +307,7 @@ async function fichaDe(ctx, productId) {
                m[2].match(/"url":"(https:\/\/img\.joomprocdn\.net\/[^"]+)"/) || [])[1] || null;
     porVariante[m[1]] = { nome: m[3], img: img };
   }
-  return { titulo: titulo, porVariante: porVariante, pesoDeclarado: peso };
+  return { titulo: titulo, porVariante: porVariante, pesoDeclarado: peso, fichaPor: "html" };
 }
 
 /* ─────────────  3b. produto → preço real  ───────────── */
@@ -255,7 +317,11 @@ async function precoDe(ctx, productId) {
   });
   if (!r.ok()) return { erro: "prices " + r.status() };
   var j = await r.json();
-  var p = j.payload || j;
+  var p = j && (j.payload || j);
+
+  if (!p || typeof p !== "object" || (!p.variants && !Array.isArray(p.prices))) {
+    return { erro: "prices: resposta inválida" };
+  }
 
   function val(x) {
     if (x == null) return null;
@@ -276,6 +342,10 @@ async function precoDe(ctx, productId) {
     });
   }
 
+  if (!(typeof faixa.minPrice === "number" && isFinite(faixa.minPrice) && faixa.minPrice > 0) &&
+      !vars.some(function (v) { return typeof v.preco === "number" && isFinite(v.preco) && v.preco > 0; })) {
+    return { erro: "prices: resposta sem preço confirmado" };
+  }
   return {
     minPrice: faixa.minPrice != null ? faixa.minPrice : null,
     maxPrice: faixa.maxPrice != null ? faixa.maxPrice : null,
@@ -290,12 +360,16 @@ async function precoDe(ctx, productId) {
 async function candidatoCompleto(ctx, productId) {
   var res = await Promise.all([precoDe(ctx, productId), fichaDe(ctx, productId)]);
   var pr = res[0], fi = res[1];
-  if (pr.erro) return { erro: pr.erro };
+  if (pr.erro || fi.erro) return { erro: pr.erro || fi.erro };
 
   (pr.variantes || []).forEach(function (v) {
     var f = (fi.porVariante || {})[v.variantId];
     v.nome = f ? f.nome : null;
     v.img = f ? f.img : null;
+    /* o eixo da variante ("Especificações", "Cor"...) diz se o nome é medida
+       ou só cor; e o peso que o fornecedor escreveu no nome, quando escreveu */
+    if (f && f.atributo) v.atributo = f.atributo;
+    if (f && f.pesoGramas) v.pesoGramas = f.pesoGramas;
   });
   /* variante mais barata primeiro — é a que decide */
   pr.variantes.sort(function (a, b) {
@@ -304,13 +378,37 @@ async function candidatoCompleto(ctx, productId) {
     return a.preco - b.preco;
   });
   pr.titulo = fi.titulo || null;
-  /* mesmo nome de campo do variantes.js — e o que pesos-joompro.js procura */
+  pr.semTitulo = !pr.titulo;
+  pr.tituloIdioma = fi.tituloIdioma || null;
+  pr.tituloPor = fi.tituloPor || fi.fichaPor || null;
+  pr.avisoTitulo = fi.avisoTitulo || null;
+  /* Mesmo campo da captura de variantes; a conta valida unidade e origem antes de usar. */
   pr.pesoDeclarado = fi.pesoDeclarado || null;
+  /* de onde veio a ficha: "api" (rota de produto) ou "html" (a reserva, que
+     não traz o nome da variante). É o que o resumo da coleta conta. */
+  pr.fichaPor = fi.fichaPor || null;
   return pr;
 }
 
+/* "foto 1 (arquivo enviado): 35 · foto 2 (anúncio): FALHOU — motivo". Função
+   pura, para a trava conferir a frase sem rede. */
+function resumoPorFoto(r) {
+  var buscas = (r && r.buscas) || [];
+  if (!buscas.length) return null;
+  var fotos = (r && r.fotos) || [];
+  return "por foto → " + buscas.map(function (b) {
+    var caminho = fotos[b.foto - 1] || "";
+    var origem = /^https?:\/\//i.test(caminho) ? "anúncio" : "arquivo enviado";
+    return "foto " + b.foto + " (" + origem + "): " + (b.erro
+      ? "FALHOU — " + b.erro
+      : b.vazioAposEsperar ? "voltou vazia depois das tentativas (a JoomPro pode não ter terminado)"
+      : b.achados + " candidato" + (b.achados === 1 ? "" : "s"));
+  }).join(" · ") + " · " + (r.candidatos || []).length + " diferentes no total";
+}
+
 /* ─────────────  um produto do MeLi, ponta a ponta  ───────────── */
-async function processar(ctx, job) {
+async function processar(ctx, job, prazoSemProgresso) {
+  ctx = BuscaImagem.comPrazo(ctx, Math.min(prazoSemProgresso || Infinity, Date.now() + BuscaImagem.LIMITE_PRODUTO_MS));
   /* A FOTO DO ALVO VAI JUNTO DO RESULTADO, e não é redundância.
      A conferência de identidade lia essa URL do `dados/fila/jobs.json` — um
      arquivo que a PRÓXIMA busca sobrescreve. Em 28/08/2026 uma busca por foto
@@ -332,6 +430,7 @@ async function processar(ctx, job) {
   if (!(job.fotos || []).length) {
     saida.erro = "nenhuma foto para buscar — este anúncio não tem imagem, " +
       "então a JoomPro não chegou a ser consultada";
+    saida.coleta = ColetaFornecedor.doResultado(saida);
     return saida;
   }
 
@@ -347,7 +446,7 @@ async function processar(ctx, job) {
         vazioAposEsperar: achado.vazioAposEsperar || false
       });
       if (achado.vazioAposEsperar) {
-        saida.erro = (saida.erro || "") + "foto " + (f + 1) + ": indice devolveu vazio apos " +
+        saida.erro = (saida.erro || "") + "foto " + (f + 1) + ": busca por imagem devolveu vazio apos " +
           achado.tentativas + " tentativas; ";
       }
 
@@ -386,7 +485,7 @@ async function processar(ctx, job) {
     } catch (e) {
       /* falha de foto NUNCA pode ficar só enterrada em buscas[]: sem isto
          o produto vira "sem custo" sem ninguém saber por quê. */
-      saida.buscas.push({ foto: f + 1, erro: e.message.slice(0, 120) });
+      saida.buscas.push({ foto: f + 1, erro: e.message.slice(0, 120), origem: e.origem || "joompro" });
       saida.erro = (saida.erro || "") + "foto " + (f + 1) + ": " + e.message.slice(0, 90) + "; ";
     }
   }
@@ -402,6 +501,10 @@ async function processar(ctx, job) {
   saida.candidatos.forEach(function (c, i) {
     var p = fichas[i] || {};
     c.titulo = p.titulo || null;
+    c.semTitulo = !c.titulo;
+    c.tituloIdioma = p.tituloIdioma || null;
+    c.tituloPor = p.tituloPor || null;
+    c.avisoTitulo = p.avisoTitulo || null;
     c.pesoDeclarado = p.pesoDeclarado || null;
     c.preco = p.minPrice;
     c.precoMax = p.maxPrice;
@@ -411,6 +514,7 @@ async function processar(ctx, job) {
     c.entrada = (p.minPrice != null && p.travaUn != null)
       ? Math.round(p.minPrice * p.travaUn) : null;
     c.variantes = p.variantes || [];
+    c.fichaPor = p.fichaPor || null;
     if (p.erro) c.erro = p.erro;
   });
 
@@ -422,8 +526,33 @@ async function processar(ctx, job) {
   });
   saida.candidatos.forEach(function (c, i) { c.indice = i; });
 
+  saida.coleta = ColetaFornecedor.doResultado(saida);
   return saida;
 }
+
+/* As funções acima saem daqui para a trava (scripts/testar-variantes.js)
+   chamar a coleta com respostas no formato da JoomPro (dado inventado), sem
+   sessão nem rede. O corpo abaixo só roda quando este arquivo é chamado
+   direto — que é o que a esteira faz. Mesmo arranjo do conferir-ficha.js. */
+/* Disparar a conferência das fotos e anotar quem ela é mora no
+   nucleo/disparar-conferencia.js (LUC-511): é o trecho que o teste executa
+   de verdade, sem carregar o navegador que este arquivo usa. */
+var dispararConferencia = require("../nucleo/disparar-conferencia.js");
+
+module.exports = {
+  dispararConferencia: dispararConferencia,
+  lerProdutoDaApi: lerProdutoDaApi,
+  pesoDosAtributos: pesoDosAtributos,
+  pesoNoNome: pesoNoNome,
+  fichaDe: fichaDe,
+  precoDe: precoDe,
+  candidatoCompleto: candidatoCompleto,
+  processar: processar,
+  resumoPorFoto: resumoPorFoto,
+  emParalelo: emParalelo
+};
+
+if (require.main !== module) return;
 
 /* ─────────────  fila  ───────────── */
 (async function () {
@@ -486,20 +615,42 @@ async function processar(ctx, job) {
 
   /* fila: cada canal (ctx) puxa jobs da fila comum ate esvaziar */
   var feitos = 0, totalCand = 0, semPreco = 0, prox = 0, sessaoExpirou = false;
+  var controle = BuscaImagem.controleFila();
+  var variantes = 0, variantesComNome = 0, fichasPeloHtml = 0, comPeso = 0;
   async function canalWorker(canal) {
     while (prox < jobs.length) {
       var job = jobs[prox++];
-      var r = await processar(canal.ctx, job);
+      var motivo = controle.motivo();
+      var r;
+      if (motivo) {
+        r = { id: job.id, nome: job.nome, fotos: job.fotos || [], fotoAlvo: (job.fotos || [])[0] || null,
+          candidatos: [], buscas: [], erro: motivo, naoConsultado: true };
+        r.coleta = { estado: "falha", origem: "joompro", acao: controle.acao(), motivo: "Este produto não foi consultado. " + motivo };
+      } else {
+        r = await processar(canal.ctx, job, controle.prazo());
+        controle.registrar(r);
+      }
       /* 401 = token da sessão expirou. Como o pool foi mintado junto, todas
          venceram — marca para invalidar o pool salvo no fim (re-minta na próxima). */
       if (r.erro && /\b401\b/.test(r.erro)) sessaoExpirou = true;
       fs.writeFileSync(path.join(SAIDA, job.id + ".json"), JSON.stringify(r, null, 2), "utf8");
       totalCand += r.candidatos.length;
       semPreco += r.candidatos.filter(function (c) { return c.preco == null; }).length;
+      r.candidatos.forEach(function (c) {
+        if (c.fichaPor === "html") fichasPeloHtml++;
+        if (c.pesoDeclarado) comPeso++;
+        (c.variantes || []).forEach(function (v) { variantes++; if (v.nome) variantesComNome++; });
+      });
       feitos++;
       log("(" + feitos + "/" + jobs.length + ") " + job.id + " · " +
         r.candidatos.length + " candidatos · " +
         r.candidatos.filter(function (c) { return c.preco != null; }).length + " com preço");
+      /* FOTO A FOTO. O total acima esconde de onde veio cada candidato: numa
+         busca por foto, a foto de quem buscou é a 1ª e as dos anúncios são o
+         reforço, e "86 candidatos" não diz se a principal respondeu. Falha de
+         envio aparece aqui com o motivo, nunca como zero. */
+      var porFoto = resumoPorFoto(r);
+      if (porFoto) log("      " + porFoto);
     }
   }
   await Promise.all(canais.map(canalWorker));
@@ -516,6 +667,16 @@ async function processar(ctx, job) {
   marcarEtapa("variantes", (totalCand - semPreco) + " com preço · " + semPreco + " sem");
   log("pronto em " + seg + "s · " + totalCand + " candidatos · " + semPreco + " sem preço");
   log("media: " + (totalCand / jobs.length).toFixed(1) + " candidatos por produto");
+  /* O NOME DA VARIANTE SUMIU EM SILÊNCIO UMA VEZ (de 03/09 a 01/10/2026: 0 de
+     3.687) e ninguém viu, porque a coleta não dizia quantos vinham. Agora diz,
+     e grita quando é zero — é o dado de que kit, medida e peso dependem. */
+  log("variantes: " + variantesComNome + " de " + variantes + " com nome · " +
+    comPeso + " candidato(s) com peso declarado" +
+    (fichasPeloHtml ? " · " + fichasPeloHtml + " ficha(s) pela reserva do HTML (rota de produto falhou)" : ""));
+  if (variantes && !variantesComNome) {
+    log("ATENÇÃO: nenhuma variante veio com nome. A rota de produto da JoomPro " +
+      "pode ter mudado — sem o nome, o card escolhe a variante só pelo preço.");
+  }
 
   /* ─── CONFERENCIA (2 camadas) ───
      A busca por imagem acha a FORMA mas mistura FUNCOES/MODELOS. Duas passadas:
@@ -558,7 +719,10 @@ async function processar(ctx, job) {
      JOOM_SEM_VISAO continua desligando, para nao quebrar quem ja usa.
      A decisao mora em nucleo/regras.js porque o esteira.js precisa chegar
      EXATAMENTE na mesma resposta — ver o comentario de la. */
-  var querVisao = require("../nucleo/regras.js").querVisao();
+  var idsVisao = ColetaFornecedor.idsParaVisao(RAIZ, jobs);
+  var visaoLigada = require("../nucleo/regras.js").querVisao();
+  var querVisao = visaoLigada && idsVisao.length > 0;
+  if (visaoLigada && !idsVisao.length) log("Nenhum fornecedor confirmado para conferir por foto — não há tarefa de IA para aguardar.");
   if (!querVisao) {
     /* Diz QUANTO custaria ligar, não só que está desligado. A decisão de gastar
        modelo é de quem opera, e ela mudou de tamanho: com as peneiras de função,
@@ -573,7 +737,7 @@ async function processar(ctx, job) {
       });
     } catch (e) { /* sem contagem: a mensagem sai sem ela */ }
 
-    log("refino de VISAO desligado" +
+    if (!visaoLigada) log("refino de VISAO desligado" +
       (sobram ? " · " + sobram + " candidato(s) esperando julgamento por foto" : "") +
       " · painel fica na ordem do lexico (aba Regras liga, ou JOOM_VISAO=1)");
   } else try {
@@ -588,18 +752,32 @@ async function processar(ctx, job) {
        Ver ficha-produto.js e conferir-candidatos.js. */
     var script = process.env.JOOM_VISAO_SIMPLES ? "refinar-visao.js" : "conferir-ficha.js";
     /* idsRun ja calculado acima (so os ids DESTE run) */
-    var bg = cp.spawn(process.execPath,
-      [path.join(__dirname, script)].concat(idsRun),
-      { detached: true, stdio: "ignore" });
-    bg.unref();
+    /* O filho HERDA a trava da esteira (ela passa a posse no fim). Sem dizer
+       isso a ele, a conferencia ve a trava ocupada e se recusa, como faria
+       diante de uma busca alheia: JOOM_TRAVA_DA_ESTEIRA leva o pid do dono, e
+       so vale enquanto esse dono for o da trava (nucleo/trava.js,
+       tomarParaConferir). Sem trava (coleta.js rodado solto), vai vazio e o
+       filho toma a dele. */
     /* Anota o pid do refino na trava: o esteira.js passa a posse para ele em
        vez de soltar, porque a busca só termina no re-mount, ~3 min depois. */
-    try {
-      var Trava = require("../nucleo/trava.js");
-      var atual = JSON.parse(fs.readFileSync(Trava.ARQ, "utf8"));
-      atual.pidVisao = bg.pid;
-      fs.writeFileSync(Trava.ARQ, JSON.stringify(atual, null, 2), "utf8");
-    } catch (e) { /* sem trava (rodou o coleta.js solto): o TTL cobre */ }
-    log("refino de VISAO (Fable) em background · " + idsRun.length + " produtos · painel atualiza quando terminar");
+    /* A anotação é da trava (temporário + rename): regravar o arquivo aqui
+       deixava o lock vazio por um instante, com a esteira viva (LUC-213). */
+    /* Se a anotação falha, a esteira não sabe que o refino existe: termina,
+       solta a trava, e ele seguiria sozinho, sem bater, com a próxima busca
+       entrando por cima. Então ele é encerrado aqui (LUC-458); o botão
+       "Conferir as fotos" faz a conferência depois. */
+    var anotacao = dispararConferencia(script, idsVisao).anotacao;
+    if (anotacao === "encerrou") {
+      log("nao anotei o refino de visao na trava, e por isso ele foi encerrado (o botao Conferir as fotos faz a conferencia depois)");
+    } else if (anotacao === "nao-nasceu") {
+      log("nao disparei o refino de visao: o sistema nao deixou abrir o processo (o botao Conferir as fotos faz a conferencia depois)");
+    } else if (anotacao === "prazo") {
+      log("não consegui registrar a conferência das fotos na trava dentro do prazo: a busca segue sem esperar por ela (se faltar conferir algum produto, o botão Conferir as fotos faz)");
+    } else if (anotacao === "terminou-sozinha") {
+      /* ninguem foi encerrado: ele acabou por conta propria antes de a anotacao entrar */
+      log("nao anotei o refino de visao na trava: ele terminou sozinho antes disso (se faltou conferir algum produto, o botao Conferir as fotos faz)");
+    } else {
+      log("refino de VISAO (Fable) em background · " + idsVisao.length + " produtos · painel atualiza quando terminar");
+    }
   } catch (e) { log("nao disparei o refino de visao: " + String(e.message).slice(0, 80)); }
 })().catch(function (e) { console.error("ERRO: " + e.message); process.exit(1); });

@@ -54,15 +54,15 @@ function titulo(t) { console.log("\n" + t); }
 titulo("frete — os degraus da tabela do ML");
 
 /* O salto do frete grátis é o degrau que muda decisão de preço: um centavo a
-   mais no anúncio custa R$ 4,60 de frete ao vendedor. É por isso que anúncio
+   mais no anúncio custa R$ 4,80 de frete ao vendedor. É por isso que anúncio
    de R$ 78,90 existe. */
-conferir("0,3 kg · R$ 78,99 → antes do frete grátis", C.calcularFrete(78.99, 0.3, "default"), 7.75);
-conferir("0,3 kg · R$ 79,00 → o degrau do frete grátis", C.calcularFrete(79, 0.3, "default"), 12.35);
+conferir("0,3 kg · R$ 78,99 → antes do frete grátis", C.calcularFrete(78.99, 0.3, "default"), 8.15);
+conferir("0,3 kg · R$ 79,00 → o degrau do frete grátis", C.calcularFrete(79, 0.3, "default"), 12.95);
 
-conferir("0,3 kg · R$ 99,99", C.calcularFrete(99.99, 0.3, "default"), 12.35);
-conferir("0,3 kg · R$ 100,00", C.calcularFrete(100, 0.3, "default"), 14.35);
-conferir("0,3 kg · R$ 199,99", C.calcularFrete(199.99, 0.3, "default"), 18.45);
-conferir("0,3 kg · R$ 200,00 → última coluna", C.calcularFrete(200, 0.3, "default"), 20.95);
+conferir("0,3 kg · R$ 99,99", C.calcularFrete(99.99, 0.3, "default"), 12.95);
+conferir("0,3 kg · R$ 100,00", C.calcularFrete(100, 0.3, "default"), 14.95);
+conferir("0,3 kg · R$ 199,99", C.calcularFrete(199.99, 0.3, "default"), 19.05);
+conferir("0,3 kg · R$ 200,00 → última coluna", C.calcularFrete(200, 0.3, "default"), 21.65);
 
 /* REGRESSÃO: a coluna "<199" só existe no Full Super e não era exercida por
    nada. Todo preço de R$ 99 a R$ 198,99 caía no "inf" — 3,5x o frete certo. */
@@ -109,25 +109,25 @@ titulo("a conta — caso âncora, conferido número a número");
 /* R$ 100 de venda, R$ 20 de custo, padrões (ML 16,5% · imposto 7% ·
    operacional 10% · TACoS 0 · 0,3 kg · default).
 
-     frete        = 14,35   (faixa até R$ 120)
-     comissão ML  = 100·0,165 + 14,35 = 30,85
+     frete        = 14,95   (faixa até R$ 120, tabela de 24/08/2026)
+     comissão ML  = 100·0,165 + 14,95 = 31,45
      imposto      = 7,00
      operacional  = 10,00
-     margem lucro = 1 − (20+14,35)/100 − 0,165 − 0,07 − 0 − 0,10 = 32,15%
-     lucro        = 32,15
-     variáveis    = 20 + 30,85 + 7 = 57,85
-     contribuição = (100 − 57,85)/100 = 42,15%
-     ROI          = 32,15/20 = 160,75%
+     margem lucro = 1 − (20+14,95)/100 − 0,165 − 0,07 − 0 − 0,10 = 31,55%
+     lucro        = 31,55
+     variáveis    = 20 + 31,45 + 7 = 58,45
+     contribuição = (100 − 58,45)/100 = 41,55%
+     ROI          = 31,55/20 = 157,75%
 */
 var a = C.avaliar(100, 20, {});
-conferir("R$ 100 × R$ 20 · frete", a.frete, 14.35);
-conferir("R$ 100 × R$ 20 · comissão ML (com frete dentro)", a.comissaoMl, 30.85);
+conferir("R$ 100 × R$ 20 · frete", a.frete, 14.95);
+conferir("R$ 100 × R$ 20 · comissão ML (com frete dentro)", a.comissaoMl, 31.45);
 conferir("R$ 100 × R$ 20 · imposto", a.impostos, 7.00);
 conferir("R$ 100 × R$ 20 · operacional", a.operacional, 10.00);
-conferir("R$ 100 × R$ 20 · lucro", a.lucro, 32.15);
-conferir("R$ 100 × R$ 20 · margem de lucro %", a.margemLucroPct, 32.15);
-conferir("R$ 100 × R$ 20 · margem de contribuição %", a.margemContribuicaoPct, 42.15);
-conferir("R$ 100 × R$ 20 · ROI %", a.roiPct, 160.75);
+conferir("R$ 100 × R$ 20 · lucro", a.lucro, 31.55);
+conferir("R$ 100 × R$ 20 · margem de lucro %", a.margemLucroPct, 31.55);
+conferir("R$ 100 × R$ 20 · margem de contribuição %", a.margemContribuicaoPct, 41.55);
+conferir("R$ 100 × R$ 20 · ROI %", a.roiPct, 157.75);
 conferir("R$ 100 × R$ 20 · saudável: lucro", a.saudavel.margemLucro, true);
 conferir("R$ 100 × R$ 20 · saudável: contribuição", a.saudavel.margemContribuicao, true);
 conferir("R$ 100 × R$ 20 · saudável: ROI", a.saudavel.roi, true);
@@ -135,9 +135,9 @@ conferir("R$ 100 × R$ 20 · saudável: ROI", a.saudavel.roi, true);
 /* O caso que REPROVA importa tanto quanto o que aprova: é o produto que o
    painel tem que recusar. R$ 59 de venda com R$ 45 de custo dá prejuízo. */
 var b = C.avaliar(59, 45, {});
-conferir("R$ 59 × R$ 45 · margem de lucro % (negativa)", b.margemLucroPct, -22.9068);
-conferir("R$ 59 × R$ 45 · lucro (negativo)", b.lucro, -13.515);
-conferir("R$ 59 × R$ 45 · ROI % (negativo)", b.roiPct, -30.0334);
+conferir("R$ 59 × R$ 45 · margem de lucro % (negativa)", b.margemLucroPct, -23.58474576);
+conferir("R$ 59 × R$ 45 · lucro (negativo)", b.lucro, -13.915);
+conferir("R$ 59 × R$ 45 · ROI % (negativo)", b.roiPct, -30.92222222);
 conferir("R$ 59 × R$ 45 · saudável: lucro", b.saudavel.margemLucro, false);
 conferir("R$ 59 × R$ 45 · saudável: contribuição", b.saudavel.margemContribuicao, false);
 

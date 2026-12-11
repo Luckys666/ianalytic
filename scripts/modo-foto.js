@@ -38,7 +38,8 @@
      4. demanda do ML (comissão, avaliações, visitas)  → scripts/demanda-ml.js
      5. esteira.js  (coleta→calcular→escolhas→montar-data, +Fable)
 
-   ── REGRA DO MODO FOTO, do painel ──
+   ── REGRA DO MODO FOTO, do roteiro que o painel gravava em cada pedido até
+   01/10/2026 (hoje o pedido guarda só um registro — ver nucleo/pedido.js) ──
    "O produto tem que ser EXATAMENTE o da foto. SEM o filtro de 120 dias /
    20 vendas; a identidade manda. Costuma render 1 alvo." Por isso aqui NÃO se
    aplica corte por volume na DESCOBERTA — só por identidade (a visão Fable
@@ -162,7 +163,7 @@ if (!pedido) {
   ]);
 }
 
-var pasta = path.join(RAIZ, pedido.pasta || ("dados/pedidos/" + pedido.id));
+var pasta = Pedido.pastaDe(pedido);
 
 /* as fotos do pedido: o servidor grava foto-1.jpg, foto-2.png … */
 var fotos = [];

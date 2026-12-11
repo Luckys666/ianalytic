@@ -1,6 +1,6 @@
 # Regra Zero — isto é um framework, não a sua máquina
 
-> Referência do [CLAUDE.md](../../CLAUDE.md). Leia antes de dar qualquer
+> Referência do [AGENTS.md](../../AGENTS.md). Leia antes de dar qualquer
 > tarefa por concluída.
 
 Este projeto é distribuído: outras pessoas, em outros computadores, com outras
@@ -64,7 +64,7 @@ passar nesta régua:
    | quem | faz |
    |---|---|
    | painel | `POST /api/tarefa {id}` — um id da lista fechada |
-   | `server.js` | grava o pedido. **Não executa nada**, e isso não muda |
+   | `server.js` | grava o pedido e inicia o vigia, que executa somente a lista fechada de tarefas |
    | `scripts/vigia.js` | lê o pedido, executa, escreve o andamento |
    | painel | `GET /api/tarefa` — mostra andamento, erro e as últimas linhas |
 
@@ -74,7 +74,7 @@ passar nesta régua:
    usa o painel — mesmo escutando só em `127.0.0.1`.
 
    E o botão precisa dizer o preço ANTES: a comparação de fotos gasta crédito
-   de IA e leva ~30-40 s por produto. Executar sozinho não é executar às
+   de IA; o tempo varia conforme a quantidade de produtos e fornecedores e a disponibilidade do Claude. Executar sozinho não é executar às
    escondidas.
 
    **Tarefa que mexe em estado global precisa saber recusar a segunda.** A
@@ -87,22 +87,16 @@ passar nesta régua:
    não produzia nada.
 
    **O que continua sendo comando na tela — e não é dívida:** tarefa que só
-   termina com alguém digitando no terminal, e instalação que ainda não
-   aconteceu. O `conectar-ml.js` para num `readline` pedindo as chaves do app e
-   o código da conta: pelo vigia ele ficaria "rodando" para sempre, esperando um
-   teclado que não existe. O `--simples` desvia do readline **enquanto** o
-   servidor de pareamento estiver configurado, e quando não está ele imprime de
-   volta o comando manual — um botão que às vezes devolve a pessoa ao terminal
-   gasta mais confiança que a linha que sempre funciona. E num clone sem
-   `node_modules` o botão chamaria um script que estoura no primeiro `require`.
-
-   Quem cobra as duas coisas é trava, não boa vontade: o
-   `scripts/testar-tarefas.js` lê o script de cada tarefa da lista fechada (e
-   tudo que ele alcança por `require` ou por spawn) e reprova se achar
-   `readline` ou `process.stdin` — provando o detector contra o próprio
-   `conectar-ml.js` a cada execução. E o `scripts/testar-comando-da-tela.js`
-   reprova o servidor que ofereça como TEXTO um comando que a lista fechada
-   sabe executar.
+   termina com alguém digitando no terminal. Tarefas interativas não entram no catálogo.
+   Quando falta concluir a instalação, a tela orienta a fechar a janela que
+   executa o painel e reabrir pelo atalho, que prepara a instalação antes de
+   subir o servidor. Se o agente iniciou o painel, ele precisa concluir a
+   instalação e reiniciar o painel desta pasta. Fechar só a aba não encerra o
+   servidor; abrir o atalho com ele ainda no ar apenas reabre a mesma tela.
+   Num clone sem `node_modules`, um botão de tarefa falharia no primeiro `require`.
+   `scripts/testar-tarefas.js` prova o detector com uma fixture interativa e
+   confere os scripts alcançados pelas tarefas. O `scripts/testar-comando-da-tela.js`
+   reprova ofertas de comando que já têm tarefa disponível.
 
    **O contrário também vale: o que não pode ser botão precisa DIZER que não
    pode.** Um cartão que só manda ao terminal, calado, parece o cartão que
@@ -125,12 +119,20 @@ passar nesta régua:
 
 ### Instalação do zero — o roteiro que precisa continuar valendo
 
+Após a publicação da versão com instalador e a disponibilização do arquivo na página de downloads, no Windows o usuário baixa **IAnalytic-Setup.exe**,
+segue a instalação e abre o atalho **IAnalytic**. Na aba **Conexões**, entra
+nas contas JoomPro e Joom Pulse; depois usa o formulário da aba **Buscar**.
+A conferência por foto exige Claude Code instalado e logado. Sem ele, não há
+aprovação das fotos: com a exigência padrão, produtos sem confirmação ficam fora.
+
+Para instalação pelo código:
+
 ```bash
 git clone <repo> && cd <repo>
 npm install                                  # playwright-core
 npx playwright install chromium              # o binário do navegador
 node scripts/conectar-joompro.js --login     # login na JoomPro (uma vez)
-node scripts/conectar-ml.js --simples        # opcional: demanda do ML
+node scripts/conectar-joompulse.js --login   # login na Joom Pulse (mesma janela)
 node server.js                               # painel em :8777
 node scripts/buscar.js "fone bluetooth"      # a primeira busca, ponta a ponta
 ```
@@ -140,8 +142,8 @@ Mudou algo que afeta esses passos? Atualize este bloco no mesmo commit.
 ### Onde a IA entra — e onde não entra
 
 O caminho da busca é script do começo ao fim: `buscar.js` consulta o cubo do
-Mercado Livre pelo MCP (sem agente no meio), monta a fila, e a esteira faz
-coleta, conta e painel. **Nenhum passo desse caminho depende de um modelo.**
+Mercado Livre na Joom Pulse — somente pela sessão criada pelo IAnalytic —
+sem agente no meio, monta a fila, e a esteira faz coleta, conta e painel. **Nenhum passo desse caminho depende de um modelo.**
 
 Antes não era assim: o lado da venda era transcrito à mão por um agente a cada
 busca — 10-15k tokens, resultado diferente a cada execução e, quando ninguém
@@ -149,8 +151,21 @@ fazia o passo, a esteira rodava em cima da fila anterior sem avisar. Foi assim
 que em 11/08 um pedido de "berloque de avião" publicou 24 produtos de
 "semi joias".
 
-Sobra para a IA exatamente uma pergunta, a que não tem regra: **esta foto é o
-mesmo produto daquela?** É o `conferir-candidatos.js`, e ele só deve ser
+Sobram para a IA duas perguntas, as que não têm regra, e as duas moram no
+`conferir-candidatos.js`:
+
+1. **esta foto é o mesmo produto daquela?** — com imagem, para cada candidato
+   que as peneiras deixaram passar;
+2. **qual opção de compra deste fornecedor é o produto?** — só texto, e só para
+   os fornecedores que a foto aprovou (desde 11/11/2026). O fornecedor vende na
+   mesma página o produto, o refil e a luva, com nomes em inglês ou traduzidos
+   do chinês; escolher só pelo preço pôs o custo de uma esponja avulsa
+   (R$ 18,33) num aparelho de R$ 106. Uma lista de palavras ("pad", "head",
+   "refil"…) não fecha, por isso é leitura de modelo. O que vem DEPOIS da
+   resposta é script: escolher a mais barata entre as confirmadas, tirar da
+   conta quem não tem nenhuma, contar (`nucleo/variante.js`).
+
+O modelo só deve ser
 chamado para o que o script não conseguiu eliminar antes — material, faixa de
 preço, lote mínimo e tipo de produto se resolvem com comparação, não com
 julgamento. Todo filtro determinístico que você conseguir pôr ANTES dele é

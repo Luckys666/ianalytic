@@ -64,7 +64,7 @@ if (!ultimo) {
   console.error("Abra o painel e envie a foto: node server.js → http://localhost:8777");
   process.exit(1);
 }
-var pasta = path.join(RAIZ, ultimo.pasta || ("dados/pedidos/" + ultimo.id));
+var pasta = Pedido.pastaDe(ultimo);
 
 /* fotos do usuário (mesma lógica do modo-foto.js): o servidor grava
    foto-1.jpg, foto-2.png … na pasta do pedido */

@@ -102,7 +102,7 @@ meli.produtos.forEach(function (p) { vendaPorId[p.id] = p; });
     html += '</div>';
 
     html += '<h2>Fornecedores escolhidos na JoomPro</h2><div class="linha">';
-    p.fornecedores.forEach(function (f, k) {
+    p.fornecedores.filter(function(f){return !(f.medida && (f.medida.status === "outra" || f.medida.status === "sem-preco"));}).forEach(function (f, k) {
       var c = res.candidatos[f.indice] || {};
       html += fig(c.img, "JOOM " + (k + 1), "R$ " + f.valor.toFixed(2),
         "#" + f.indice + " · " + f.variante.slice(0, 40));

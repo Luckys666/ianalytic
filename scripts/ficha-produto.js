@@ -34,9 +34,19 @@
 var fs = require("fs");
 var path = require("path");
 var Visao = require("../nucleo/visao.js");
+var FichaRegra = require("../nucleo/ficha-regra.js");
 
 var Regras = require("../nucleo/regras.js");
-var MODELO = Regras.modeloVisao();
+var Medida = require("./medida-parser.js");
+var Kit = require("./kit-parser.js");
+/* O MODELO DA FICHA (rodada 2 dos cortes, 13/11/2026). A ficha é do modelo
+   da visão (Haiku por padrão desde a rodada 3, ver modeloVisao no
+   nucleo/regras.js; com o Fable custava US$ 0,08 a 0,16 cada).
+   JOOM_MODELO_FICHA troca só esta etapa. */
+var MODELO = (function () {
+  var m = process.env.JOOM_MODELO_FICHA;
+  return m && Visao.modeloAceito(m) ? m : Regras.modeloVisao();
+})();
 var RAIZ = path.join(__dirname, "..");
 var ARQ_FICHAS = path.join(RAIZ, "dados", "fila", "fichas.json");
 var TMP = path.join(RAIZ, ".ficha-tmp");
@@ -48,11 +58,11 @@ function lerJson(p, padrao) {
   catch (e) { return padrao; }
 }
 
-function runClaude(prompt) {
+function runClaude(prompt, rotulo) {
   /* a chamada mora em nucleo/visao.js: era esta funcao copiada em tres
      scripts, e nenhuma tinha timeout — em 13/08/2026 o claude -p parou de
      responder e a esteira ficou 20 min pendurada no primeiro produto. */
-  return Visao.runClaude(prompt, MODELO);
+  return Visao.runClaude(prompt, MODELO, rotulo);
 }
 
 /* O modelo às vezes embrulha o JSON em ```json ... ``` ou escreve uma frase
@@ -73,12 +83,33 @@ async function baixar(url, dest) {
   fs.writeFileSync(dest, Buffer.from(await r.arrayBuffer()));
 }
 
-function promptDaFicha(nome, foto) {
+/* O QUE O ANÚNCIO JÁ DIZ SEM IA (rodada 2 dos cortes): a medida e a
+   quantidade por venda saem do título pelos mesmos leitores que a conta usa
+   (medida-parser e kit-parser), e a categoria vem da coleta. Vão no pedido
+   como fatos, para o modelo não precisar deduzi-los — e para a ficha não
+   contradizer o que a conta vai usar. A ficha técnica do ML (marca, modelo,
+   cor, material) NÃO entra: nesta máquina o /items e o /products de anúncio
+   de terceiros respondem 403/401 sem token, e a marca do cubo da Pulse é o
+   texto que o vendedor digitou ("ESCOVALIMPEZAELETRICACHUR"). */
+function fatosDoAnuncio(nome, categoria) {
+  var fatos = [];
+  if (categoria) fatos.push("categoria no Mercado Livre: " + String(categoria).slice(0, 120));
+  var m = Medida.doAnuncio(nome);
+  if (m) fatos.push("medida declarada no título: " + (m.dimensoes && m.dimensoes.length > 1
+    ? m.dimensoes.map(function (d) { return d.texto; }).join(" × ") : m.texto));
+  var q = Kit.unidadesPorVenda(nome);
+  if (q && q > 1) fatos.push("o anúncio entrega " + q + " unidades por venda");
+  return fatos;
+}
+
+function promptDaFicha(nome, foto, categoria) {
+  var fatos = fatosDoAnuncio(nome, categoria);
   return "Você está montando a FICHA de um produto que um lojista vende no Mercado Livre. " +
     "Essa ficha vai servir para decidir se um fornecedor chinês está oferecendo O MESMO PRODUTO " +
     "ou outro parecido — e a resposta define se a margem calculada é real ou fantasia.\n\n" +
     "TÍTULO DO ANÚNCIO: " + nome + "\n" +
-    "FOTO DO ANÚNCIO: " + foto + "\n\n" +
+    "FOTO DO ANÚNCIO: " + foto + "\n" +
+    (fatos.length ? "JÁ SE SABE (lido do anúncio, não precisa deduzir): " + fatos.join("; ") + "\n" : "") + "\n" +
     "Abra a foto e cruze com o título. Depois responda SÓ com um JSON assim:\n" +
     '{\n' +
     '  "oQueE": "<o produto em 3 a 6 palavras>",\n' +
@@ -107,13 +138,31 @@ function promptDaFicha(nome, foto) {
 }
 
 async function fichaDe(produto) {
+  /* FICHA POR REGRA — SÓ COM A CHAVE (corte 4, 13/11/2026; ver
+     nucleo/ficha-regra.js). JOOM_FICHA_POR_REGRA=1 liga. Medida no conjunto
+     de referência de 12–13/11 (Haiku com a ficha do Fable × Haiku com a ficha
+     do título, nos mesmos 118 candidatos): a ficha do título deixou o modelo
+     APROVAR o que o Fable reprovava em 24 casos, 3 deles no prata × dourado.
+     A ficha escrita olhando a FOTO carrega o que separa o produto do parecido
+     ("fatia triangular", "prata, não dourado", "cabo de 28 a 32 cm"), e o
+     título não diz isso. Aprovar errado é margem falsa — fica no modelo. O que
+     ficou ligado do corte 4 é a ficha GUARDADA por MLB (abaixo, no laço). */
+  if (process.env.JOOM_FICHA_POR_REGRA === "1") {
+    var regra = FichaRegra.fichaPorRegra(produto.nome);
+    if (regra) {
+      return { id: produto.id, porRegra: true, ficha: {
+        quando: new Date().toISOString(), modelo: "regra", nome: produto.nome,
+        oQueE: regra.oQueE, obrigatorias: regra.obrigatorias, desejaveis: regra.desejaveis } };
+    }
+  }
+
   var dir = path.join(TMP, produto.id);
   fs.mkdirSync(dir, { recursive: true });
   var foto = path.join(dir, "alvo.webp");
   try { await baixar(produto.foto, foto); }
   catch (e) { return { id: produto.id, erro: "foto não baixou" }; }
 
-  var bruto = await runClaude(promptDaFicha(produto.nome, foto));
+  var bruto = await runClaude(promptDaFicha(produto.nome, foto, produto.categoria), { etapa: "ficha", produto: produto.id, enxuto: true });
   var j = extrairJson(bruto);
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
 
@@ -138,12 +187,67 @@ async function fichaDe(produto) {
   };
 }
 
+/* Ver "AS FICHAS DA BUSCA EM LOTE" no laço principal. Devolve { id: r } só
+   dos produtos que voltaram com ficha bem formada. */
+var TAM_LOTE = (function () {
+  var v = process.env.JOOM_FICHA_LOTE;
+  if (v === "0") return 0;
+  var n = parseInt(v, 10);
+  return n > 0 ? n : 15;
+})();
+async function fichasEmLote(alvos) {
+  var out = {};
+  if (!TAM_LOTE || alvos.length < 2) return out;
+  var Folha = require("../nucleo/folha-de-contato.js");
+  var Lote = require("../nucleo/lote-ia.js");
+  var dir = path.join(TMP, "lote");
+  fs.mkdirSync(dir, { recursive: true });
+  var comFoto = [];
+  /* no máximo CONC downloads ao mesmo tempo, como a ficha por produto
+     (revisão do PR #164: com Promise.all eram TODOS de uma vez — 60 numa
+     busca de 60 produtos, cada um inteiro na memória) */
+  await emParalelo(alvos, CONC, function (p) {
+    var f = path.join(dir, p.id + ".webp");
+    return baixar(p.foto, f).then(function () { comFoto.push({ p: p, foto: f }); }, function () { /* vai sozinho */ });
+  });
+  comFoto.sort(function (a, b) { return alvos.indexOf(a.p) - alvos.indexOf(b.p); });
+  try {
+    for (var i = 0; i < comFoto.length; i += TAM_LOTE) {
+      var grupo = comFoto.slice(i, i + TAM_LOTE);
+      if (grupo.length < 2) break;              /* um só: a ficha por produto */
+      var folhas = await Folha.montar({ saida: path.join(dir, "fichas-" + i + ".jpg"), lado: 320,
+        celulas: grupo.map(function (g, j) { return { rotulo: "P" + (j + 1), arquivo: g.foto, destaque: true }; }) });
+      var pedido = grupo.map(function (g, j) {
+        return { rot: "P" + (j + 1), nome: g.p.nome, fatos: fatosDoAnuncio(g.p.nome, g.p.categoria) };
+      });
+      var lidas = Lote.lerFicha(await runClaude(Lote.promptFicha(pedido, folhas.folhas.map(function (f) { return f.arquivo; })),
+        { etapa: "ficha", produto: "lote", itens: grupo.length, enxuto: true }));
+      grupo.forEach(function (g, j) {
+        var l = lidas["P" + (j + 1)];
+        if (!l) return;
+        out[g.p.id] = { id: g.p.id, ficha: { quando: new Date().toISOString(), modelo: MODELO, nome: g.p.nome,
+          oQueE: l.oQueE, obrigatorias: l.obrigatorias, desejaveis: l.desejaveis, emLote: true } };
+      });
+    }
+  } catch (e) {
+    console.error("aviso: as fichas em lote não saíram (" + String(e && e.message || e).split("\n")[0].slice(0, 160) +
+      "); seguem uma por produto.");
+  } finally {
+    try { await Folha.fechar(); } catch (e) {}
+  }
+  return out;
+}
+
 async function emParalelo(itens, n, tarefa) {
   var prox = 0, out = [];
   async function w() { while (prox < itens.length) { var i = prox++; try { out[i] = await tarefa(itens[i]); } catch (e) { out[i] = { erro: e.message }; } } }
   await Promise.all(Array.from({ length: Math.min(n, itens.length) }, w));
   return out;
 }
+
+/* as peças que o conjunto de referência (e as travas) usam sem rodar a esteira */
+module.exports = { promptDaFicha: promptDaFicha, fatosDoAnuncio: fatosDoAnuncio, extrairJson: extrairJson, MODELO: MODELO };
+if (require.main !== module) return;
 
 (async function () {
   var args = process.argv.slice(2);
@@ -172,19 +276,44 @@ async function emParalelo(itens, n, tarefa) {
 
   var alvos = (meli.produtos || [])
     .filter(function (p) { return fotoDe[p.id]; })
-    .map(function (p) { return { id: p.id, nome: p.nome, foto: fotoDe[p.id] }; });
+    .map(function (p) { return { id: p.id, nome: p.nome, foto: fotoDe[p.id], categoria: p.categoria || null }; });
 
   var pedidos = args.filter(function (a) { return /^MLB/i.test(a); });
   if (pedidos.length) alvos = alvos.filter(function (p) { return pedidos.indexOf(p.id) >= 0; });
 
-  if (!alvos.length) { console.log("nada a fazer (sem produto com foto)."); process.exit(0); }
+  /* A FICHA FICA GUARDADA POR MLB (corte 4): o mesmo anúncio numa busca
+     seguinte não ganha ficha nova — ela é sobre o anúncio, não sobre a busca.
+     --refazer escreve de novo. */
+  var refazer = args.indexOf("--refazer") >= 0;
+  var jaTinham = 0;
+  if (!refazer) alvos = alvos.filter(function (p) {
+    var f = fichas[p.id];
+    var vale = f && Array.isArray(f.obrigatorias) && f.obrigatorias.length && f.nome === p.nome;
+    if (vale) jaTinham++;
+    return !vale;
+  });
+  if (jaTinham) log(jaTinham + " produto(s) já tinham ficha guardada (dados/fila/fichas.json) — reaproveitadas");
+
+  if (!alvos.length) { console.log("nada a fazer (sem produto com foto que precise de ficha nova)."); process.exit(0); }
 
   fs.mkdirSync(TMP, { recursive: true });
   log(alvos.length + " produto(s) · modelo " + MODELO);
   var t0 = Date.now();
 
-  var feitos = 0;
-  var rs = await emParalelo(alvos, CONC, async function (p) {
+  /* AS FICHAS DA BUSCA EM LOTE (rodada 3 dos cortes, 14/11/2026): as fotos dos
+     anúncios numa folha de contato (P1, P2...) e os títulos numa tabela, UMA
+     chamada para até JOOM_FICHA_LOTE produtos (padrão 15). Medido no conjunto
+     de referência (15 produtos, Haiku): US$ 0,0049 numa chamada, contra
+     US$ 0,0186 em 15. Quem não voltou da chamada em lote (resposta sem ele,
+     foto que não baixou, folha que não desenhou) cai na ficha por produto,
+     logo abaixo — o lote nunca deixa produto sem ficha que antes teria. */
+  var doLote = process.env.JOOM_FICHA_POR_REGRA === "1" ? {} : await fichasEmLote(alvos);
+  var nLote = Object.keys(doLote).length;
+  if (nLote) log(nLote + " ficha(s) escritas em lote");
+
+  var feitos = nLote;
+  var rs = Object.keys(doLote).map(function (id) { return doLote[id]; });
+  rs = rs.concat(await emParalelo(alvos.filter(function (p) { return !doLote[p.id]; }), CONC, async function (p) {
     var r = await fichaDe(p);
     feitos++;
     /* A resposta crua já estava guardada em r.resposta e ia para o lixo: o log
@@ -196,14 +325,14 @@ async function emParalelo(itens, n, tarefa) {
     else log("(" + feitos + "/" + alvos.length + ") " + p.id + " · " + r.ficha.obrigatorias.length +
       " obrigatória(s) · " + (r.ficha.oQueE || ""));
     return r;
-  });
+  }));
 
-  var ok = 0;
-  rs.forEach(function (r) { if (r && r.ficha) { fichas[r.id] = r.ficha; ok++; } });
+  var ok = 0, porRegra = 0;
+  rs.forEach(function (r) { if (r && r.ficha) { fichas[r.id] = r.ficha; ok++; if (r.porRegra) porRegra++; } });
   fs.mkdirSync(path.dirname(ARQ_FICHAS), { recursive: true });
   fs.writeFileSync(ARQ_FICHAS, JSON.stringify(fichas, null, 2), "utf8");
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
 
-  log(ok + " ficha(s) gravadas em dados/fila/fichas.json · " + ((Date.now() - t0) / 1000).toFixed(1) + "s");
+  log(ok + " ficha(s) gravadas em dados/fila/fichas.json (" + porRegra + " pelo título, sem IA) · " + ((Date.now() - t0) / 1000).toFixed(1) + "s");
   if (ok < alvos.length) log((alvos.length - ok) + " sem ficha — esses ficam sem conferência por características");
 })();

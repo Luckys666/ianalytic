@@ -40,6 +40,7 @@ var RAIZ_TAREFAS = RAIZ;
    Tem de vir ANTES do require: o módulo lê a variável ao carregar. */
 var TMP_TAREFAS = fs.mkdtempSync(path.join(os.tmpdir(), "joom-tarefas-"));
 process.env.JOOM_TAREFAS_DIR = TMP_TAREFAS;
+process.env.JOOM_SEM_VIGIA = "1";
 
 /* A trava da esteira vai junto, pelo mesmo motivo e com um a mais: para
    simular "já tem uma busca rodando" o teste PRECISA escrever um lock, e
@@ -68,7 +69,36 @@ function envDoTeste(extra) {
 
 var Tarefas = require("../nucleo/tarefas.js");
 var Links = require("../nucleo/links.js");
-var PORTA = Number(process.env.PORTA_TESTE_TAREFA) || 8899;
+/* A PORTA FIXA ERA UM DEFEITO, E ELE MEDIA O ESTADO DE OUTRO PROCESSO
+   Até 04/09/2026 esta linha era `|| 8899`, o MESMO número que a
+   `testar-servidor.js` usa. Quando qualquer outra coisa já estava ouvindo ali,
+   o `server.js` desta trava não conseguia subir e morria — e como todo pedido
+   ia para a porta, quem respondia era o ESTRANHO, com a pasta de estado dele.
+   A trava então media o estado de outro processo e reprovava o produto:
+   `pedidoAtual()` voltava null depois de um POST 200, a busca aceita virava
+   409, e a tarefa consumida aparecia como "buscar" em vez de "refinar-visao".
+   Nada disso tinha a ver com a ponte que ela existe para provar.
+
+   Quem ocupa a porta na vida real: outra suíte rodando ao mesmo tempo. O
+   gancho de commit roda as 29 travas, e nesta máquina até cinco sessões
+   commitam em paralelo — 29 s de suíte é tempo de sobra para se cruzarem.
+   Foi assim que ela reprovou 13, 12, 11, 9 e 12 casos de 75 em commits
+   seguidos e passou todas as vezes que rodou sozinha à mão.
+
+   Agora a porta é pedida ao sistema (`listen(0)`), então não existe número
+   para disputar. `PORTA_TESTE_TAREFA` continua valendo para quem quiser fixar. */
+var PORTA = Number(process.env.PORTA_TESTE_TAREFA) || 0;
+
+function pedirPortaAoSistema() {
+  return new Promise(function (resolve, reject) {
+    var tapa = require("net").createServer();
+    tapa.on("error", reject);
+    tapa.listen(0, "127.0.0.1", function () {
+      var p = tapa.address().port;
+      tapa.close(function () { resolve(p); });
+    });
+  });
+}
 
 var erros = 0;
 var casos = 0;
@@ -96,11 +126,7 @@ function conferir(rotulo, obtido, esperado) {
    que o comando para copiar que a regra veio substituir, porque ao menos o
    comando funcionava.
 
-   O caso concreto é o `conectar-ml.js`: ele pede as chaves do app e o código
-   da conta pelo teclado. Enquanto o servidor de pareamento estiver
-   configurado, o `--simples` desvia disso — mas quando não está, ele imprime
-   de volta justamente o comando manual. Um botão que às vezes devolve a pessoa
-   ao terminal é o que esta trava impede de nascer.
+   Uma tarefa que pede entrada no terminal não pode ser executada pelo vigia.
 
    COMO ELA MEDE: lê o script de cada tarefa e tudo que ele alcança — por
    `require` relativo e pelos scripts que ele mesmo dispara com
@@ -108,7 +134,7 @@ function conferir(rotulo, obtido, esperado) {
    `readline` ou leitura de `process.stdin`, a tarefa é interativa.
 
    E ELA SE PROVA: antes de julgar a lista, o detector é apontado para o
-   `conectar-ml.js`. Se ele der "não é interativo" ali, a trava está cega e
+   fixture interativa. Se ele der "não é interativo" ali, a trava está cega e
    reprova a si mesma — sem isto, um detector quebrado passaria verde sobre uma
    lista cheia de comandos travados. */
 console.log("\nnenhum comando da lista termina num teclado");
@@ -169,9 +195,9 @@ function ondeEspeaTeclado(arquivo) {
 }
 
 /* a prova: o detector tem de acusar o script que a regra 8 cita pelo nome */
-conferir("o detector acusa o conectar-ml.js, que espera o teclado",
-  ondeEspeaTeclado(path.join(RAIZ, "scripts", "conectar-ml.js")),
-  "scripts/conectar-ml.js");
+conferir("o detector acusa a fixture que espera o teclado",
+  ondeEspeaTeclado(path.join(RAIZ, "scripts", "fixtures", "interativo.js")),
+  "scripts/fixtures/interativo.js");
 /* e não pode acusar qualquer coisa: um regex frouxo diria "interativo" para
    tudo e a trava viraria enfeite */
 conferir("e NÃO acusa o montar-data.js, que não lê teclado nenhum",
@@ -211,16 +237,24 @@ conferir("pedir o que não existe é erro, não silêncio", explodiu, true);
 /* ------------------------------------------------ 2. a rota recusa o que deve */
 console.log("\na rota /api/tarefa — o que ela aceita");
 
-var servidor = childProcess.spawn(process.execPath, [path.join(RAIZ, "server.js")], {
-  cwd: RAIZ,
-  env: envDoTeste({ PORTA: String(PORTA), JOOM_HOST: "127.0.0.1" }),
-  stdio: "ignore"
-});
+/* Sobe o servidor de teste na porta já escolhida. Chamado de dentro da rodada,
+   porque escolher porta é assíncrono e o topo do arquivo não pode esperar. */
+var servidor = null;
+function subirServidor() {
+  servidor = childProcess.spawn(process.execPath, [path.join(RAIZ, "server.js")], {
+    cwd: RAIZ,
+    // Esta prova verifica a fila HTTP, sem executar visão: usa um executável
+    // conhecido como fixture de disponibilidade, inclusive no CI sem Claude.
+    // A ausência real é coberta por testar-primeiro-uso.js.
+    env: envDoTeste({ PORTA: String(PORTA), JOOM_HOST: "127.0.0.1", JOOM_VISAO_CMD: process.execPath }),
+    stdio: "ignore"
+  });
+}
 
 /* A rota virou parâmetro para a trava do veredito de identidade poder usar o
    mesmo servidor de teste que já está no ar. O padrão continua sendo a ponte
    das tarefas, que é o assunto deste arquivo. */
-function pedir(metodo, corpo, rota) {
+function pedirUmaVez(metodo, corpo, rota) {
   return new Promise(function (resolve) {
     var dados = corpo == null ? null : JSON.stringify(corpo);
     var req = http.request({
@@ -243,11 +277,102 @@ function pedir(metodo, corpo, rota) {
   });
 }
 
+/* Falha de CONEXÃO não é resposta — e nenhum caso deste arquivo espera
+   `status: 0`, então ela nunca é o resultado que se quer medir. Sob máquina
+   cheia apareceu `ECONNRESET` a 0 ms num POST (backlog do listen estourado,
+   antes de qualquer byte chegar ao handler), e o caso "o vigia pegou o pedido"
+   reprovou por causa disso — de novo uma reprovação que não é do produto.
+
+   O preço, dito na cara: um POST cuja RESPOSTA se perdesse depois de ter sido
+   executada seria enviado de novo. Aqui isso é aceitável porque a ponte recusa
+   a segunda com 409 em vez de duplicar trabalho, e porque a retentativa só
+   dispara quando não veio resposta nenhuma. */
+function pedir(metodo, corpo, rota, tentativas) {
+  var restam = tentativas === undefined ? 4 : tentativas;
+  return pedirUmaVez(metodo, corpo, rota).then(function (r) {
+    if (r.status || restam <= 0) return r;
+    return esperar(200).then(function () { return pedir(metodo, corpo, rota, restam - 1); });
+  });
+}
+
 function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+/* SUBIR NÃO BASTA: TEM DE SER O MEU
+   Pedir uma porta livre ao sistema não fecha a corrida — entre o `listen(0)` de
+   sondagem e o `listen` do servidor a porta volta a ficar livre, e duas rodadas
+   simultâneas recebem o MESMO número. Uma sobe, a outra morre, e a que morreu
+   passa a conversar com o servidor da primeira: foi assim que duas rodadas ao
+   mesmo tempo deram 6 e 12 casos reprovados sem defeito nenhum no produto.
+
+   Conferir se o processo está vivo também não basta: quem responde primeiro é o
+   estranho (em menos de 10 ms), e o meu só morre uns 200 ms depois — a essa
+   altura o `exitCode` ainda é null.
+
+   O que fecha é perguntar pela IDENTIDADE: gravo uma marca na MINHA pasta de
+   estado e pergunto ao servidor o que ele vê. Se ele não vê a minha marca, é
+   outro processo, e aí eu troco de porta e tento de novo. */
+async function subirServidorMeu(tentativas) {
+  var fixa = Number(process.env.PORTA_TESTE_TAREFA) || 0;
+  for (var n = 0; n < tentativas; n++) {
+    PORTA = fixa || (await pedirPortaAoSistema());
+    subirServidor();
+
+    /* teto de ~30 s: só custa tempo quando o servidor está mesmo quebrado. */
+    var atendeu = await esperarNoAr(200);
+    if (atendeu && (await ehOMeuServidor())) return true;
+
+    try { servidor.kill(); } catch (e) {}
+    console.log("  (a porta " + PORTA + " " +
+      (atendeu ? "respondeu, mas quem atendeu não é o meu servidor" : "não atendeu") +
+      " — tentando outra)");
+    if (fixa) return false;   /* porta fixada por quem chamou: não invento outra */
+    await esperar(150);
+  }
+  return false;
+}
+
+/* A marca: um pedido gravado por mim, na minha pasta, que só o meu servidor lê. */
+async function ehOMeuServidor() {
+  try { fs.unlinkSync(Tarefas.ARQUIVO_PEDIDO); } catch (e) {}
+  Tarefas.pedir("refinar-visao");
+  var visto = await pedir("GET", null);
+  var meu = !!(visto.corpo && visto.corpo.pedido && visto.corpo.pedido.id === "refinar-visao");
+  try { fs.unlinkSync(Tarefas.ARQUIVO_PEDIDO); } catch (e) {}
+  return meu;
+}
+
+/* O servidor de teste já está atendendo? PERGUNTE — não espere um tanto fixo.
+
+   Até 04/09/2026 aqui embaixo havia `await esperar(2000)`, e era a razão de
+   esta trava reprovar sozinha quando rodava pelo gancho de commit e passar
+   sempre que rodava à mão. Medido nesta máquina: o `server.js` atende em
+   ~150 ms com a máquina livre e em 5,4 s / 7,4 s com ela cheia (64 processos
+   ocupados em 16 núcleos). Passando dos 2 s, os sete primeiros casos batiam em
+   `status: 0` — e o NÚMERO de falhas variava (13, 12, 2 de 75) com o quanto da
+   rodada tinha acontecido antes de o servidor subir, que é a assinatura da
+   espera cega. Uma trava que reprova sozinha de vez em quando ensina o time a
+   rodar de novo até passar, o que é pior do que não ter trava.
+
+   As duas travas irmãs que também sobem `server.js` já perguntavam em vez de
+   esperar — `esperarNoAr` em `testar-servidor.js` e `esperarSubir` em
+   `testar-comando-da-tela.js`. Esta era a única das três com espera cega. */
+function esperarNoAr(tentativas) {
+  return pedirUmaVez("GET", null).then(function (r) {
+    if (r.status) return true;
+    if (tentativas <= 0) return false;
+    return esperar(150).then(function () { return esperarNoAr(tentativas - 1); });
+  });
+}
 
 (async function () {
   try {
-    await esperar(2000);
+    if (!(await subirServidorMeu(6))) {
+      console.error("não consegui subir um servidor de teste que fosse MEU em 6 tentativas.");
+      console.error("alguém está ocupando as portas e respondendo no lugar dele; a trava para");
+      console.error("aqui em vez de medir o estado de outro processo e reprovar o produto.");
+      try { if (servidor) servidor.kill(); } catch (e) {}
+      process.exit(1);
+    }
 
     var ver = await pedir("GET", null);
     conferir("GET responde o catálogo", ver.status, 200);
@@ -286,8 +411,11 @@ function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); 
     conferir("e a recusa diz o motivo, não só que falhou",
       /busca em andamento/.test((ocupado.corpo || {}).erro || ""), true);
 
-    /* a trava é DA ESTEIRA: o que não a usa não pode ser barrado junto */
-    var outra = await pedir("POST", { id: "refinar-visao" });
+    /* a trava é DA ESTEIRA: o que não a usa não pode ser barrado junto.
+       O exemplo era o refinar-visao — que USA o estado da esteira (escreve
+       resultados/ e re-monta o data.js) e desde 02/10/2026 é barrado, junto
+       com o conferir-ficha. Renovar a sessão da JoomPro só relê cookies. */
+    var outra = await pedir("POST", { id: "renovar-joompro" });
     conferir("a trava da esteira não barra as outras tarefas", outra.status, 200);
 
     /* E o vigia confere de novo: entre o POST e a execução alguém pode ter
@@ -341,7 +469,14 @@ function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); 
     console.log("\no veredito de uma pessoa sobre a identidade");
     var dirRes = path.join(RAIZ_TAREFAS, "dados", "resultados");
     fs.mkdirSync(dirRes, { recursive: true });
-    var idIdent = "MLBTESTEIDENT1";
+    /* O ID LEVA O PID PORQUE O ARQUIVO É REAL E COMPARTILHADO
+       Este bloco grava em `dados/resultados/<id>.json` da raiz de verdade — a
+       rota lê de lá, e não existe variável para desviar essa pasta. Com o nome
+       fixo, duas rodadas ao mesmo tempo disputavam o MESMO arquivo: a que
+       terminava primeiro apagava, e a outra morria num ENOENT em cima de um
+       veredito que ela mesma tinha acabado de gravar. Duas suítes simultâneas
+       são o normal desta máquina, porque o gancho roda a suíte a cada commit. */
+    var idIdent = "MLBTESTE" + process.pid;
     var arqIdent = path.join(dirRes, idIdent + ".json");
     var urlCrua = "/pt-br/products/aaaabbbbccccdddd11112222";
     fs.writeFileSync(arqIdent, JSON.stringify({
@@ -547,8 +682,8 @@ function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); 
      botão passa a mostrar a pilha de chamadas dentro do painel. */
   conferir("a tarefa remontar existe na lista fechada", Tarefas.existe("remontar"), true);
   var remontar = Tarefas.descrever("remontar") || {};
-  conferir("e ela NÃO usa a esteira (não busca nada na internet)",
-    !!remontar.usaAEsteira, false);
+  conferir("e ela usa a trava da esteira para não misturar buscas ao remontar",
+    !!remontar.usaAEsteira, true);
   conferir("e ela remonta o painel (a tela recarrega sozinha no fim)",
     !!remontar.remontaOPainel, true);
   conferir("e o aviso do botão diz que não gasta crédito",
@@ -574,7 +709,7 @@ function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); 
     fs.mkdirSync(path.join(vazia, "scripts"), { recursive: true });
     fs.cpSync(path.join(RAIZ_TAREFAS, "nucleo"), path.join(vazia, "nucleo"), { recursive: true });
     fs.cpSync(path.join(RAIZ_TAREFAS, "config"), path.join(vazia, "config"), { recursive: true });
-    ["montar-data.js", "etapa.js"].forEach(function (n) {
+    ["montar-data.js", "etapa.js", "kit-parser.js"].forEach(function (n) {
       fs.copyFileSync(path.join(RAIZ_TAREFAS, "scripts", n), path.join(vazia, "scripts", n));
     });
 

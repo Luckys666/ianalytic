@@ -26,10 +26,12 @@
    ============================================================ */
 
 var fs = require("fs");
-var os = require("os");
 var path = require("path");
 
-var tmp = fs.mkdtempSync(path.join(os.tmpdir(), "joom-banco-"));
+var pastaTestes = path.resolve(process.env.JOOM_TESTES_DIR || path.join(__dirname, "..", "dados", "testes"));
+var trabalho = path.join(pastaTestes, "banco", new Date().toISOString().slice(0, 10));
+fs.mkdirSync(trabalho, { recursive: true });
+var tmp = fs.mkdtempSync(path.join(trabalho, "caso-"));
 process.env.JOOM_BASE_DIR = path.join(tmp, "base");     /* ANTES do require */
 
 var Banco = require("../nucleo/banco.js");
@@ -46,6 +48,7 @@ function conferir(rotulo, obtido, esperado) {
 }
 
 function limparBase() {
+  if (!path.resolve(process.env.JOOM_BASE_DIR).startsWith(path.resolve(tmp) + path.sep)) throw new Error("base temporária fora da área de teste");
   try { fs.rmSync(process.env.JOOM_BASE_DIR, { recursive: true, force: true }); } catch (e) {}
   fs.mkdirSync(process.env.JOOM_BASE_DIR, { recursive: true });
 }
@@ -64,9 +67,40 @@ try {
 
   Banco.salvarPesquisa(pesquisaCom([{ palavra: "berloque separador", vendedores: 12, gmvMes: 4000, produtos: 30 }]));
 
-  var apos = Banco.listarPalavras();
+  var falhaParcial = null;
+  try { Banco.listarPalavras(); } catch (e) { falhaParcial = e.code; }
+  conferir("linha truncada não publica uma base parcial como completa", falhaParcial, "BASE_INCOMPLETA");
+  var apos = fs.readFileSync(Banco.ARQ_PALAVRAS, "utf8").split("\n").filter(Boolean).flatMap(function (linha) {
+    try { return [JSON.parse(linha)]; } catch (e) { return []; }
+  });
   conferir("o registro novo sobreviveu ao pedaço truncado", apos.length, 1);
   conferir("e é o certo", apos[0] && apos[0].palavra, "berloque separador");
+
+  console.log("\ntruncamento não pode impedir nenhuma busca futura");
+  [Banco.ARQ_BUSCAS, Banco.ARQ_EXCLUSOES].forEach(function (arquivo) {
+    limparBase();
+    var anterior = Banco.salvarBusca({ pedido: "pedido-antigo", consulta: "antigo", achados: [] });
+    Banco.excluir("busca", anterior.quando, null, "exclusão válida precisa continuar valendo");
+    fs.appendFileSync(arquivo, "{truncado", "utf8");
+    var original = fs.readFileSync(arquivo, "utf8"), falhou = false;
+    try {
+      Banco.salvarBusca({ pedido: "pedido-novo-1", consulta: "nova 1", achados: [] });
+      Banco.salvarBusca({ pedido: "pedido-novo-2", consulta: "nova 2", achados: [] });
+    } catch (e) { falhou = true; }
+    conferir(path.basename(arquivo) + ": novas buscas continuam sendo gravadas", falhou, false);
+    conferir("nenhum byte antigo foi descartado", fs.readFileSync(arquivo, "utf8").startsWith(original), true);
+    var legiveis = fs.readFileSync(Banco.ARQ_BUSCAS, "utf8").split("\n").flatMap(function (linha) {
+      try { return [JSON.parse(linha)]; } catch (e) { return []; }
+    });
+    conferir("as duas novas buscas chegaram ao disco", legiveis.filter(function (b) { return /^pedido-novo/.test(b.pedido); }).length, 2);
+    var publica;
+    try { Banco.listarBuscas(); } catch (e) { publica = e; }
+    conferir("a leitura pública continua declarando base incompleta", publica && publica.code, "BASE_INCOMPLETA");
+    conferir("o erro identifica o arquivo", publica && publica.arquivo, "dados/base/" + path.basename(arquivo));
+    conferir("o erro orienta recuperação sem apagar", /cópia.*corrigir ou recuperar/.test(publica && publica.orientacao || ""), true);
+    var excluida = Banco.salvarBusca({ pedido: "pedido-antigo", consulta: "não pode reaparecer", achados: [] });
+    conferir("remontar mantém a exclusão válida anterior", excluida.naoGravada, true);
+  });
 
   console.log("\nBOM — abrir o arquivo no Bloco de Notas não pode apagar registro");
 
@@ -137,7 +171,23 @@ try {
   conferir("snapshot · moqValor", sf.moqValor, 1626);
   conferir("snapshot · multiplicador", sf.multiplicador, 2);
   conferir("snapshot · funcao", sf.funcao, "exato");
+  var arqSnapshot = path.join(path.dirname(Banco.ARQ_PRODUTOS), "snapshots", "MLB123456789.jsonl");
+  fs.appendFileSync(arqSnapshot, "{snapshot-truncado", "utf8");
+  var snapshotAntes = fs.readFileSync(arqSnapshot, "utf8");
+  Banco.salvarBusca({ pedido: "pedido-depois-snapshot-truncado", achados: [{
+    id: "MLB123456789", venda: { preco: 59 }, custo: { fornecedores: [fornecedor] }
+  }] });
+  var snapshotDepois = fs.readFileSync(arqSnapshot, "utf8");
+  conferir("snapshot truncado é preservado", snapshotDepois.startsWith(snapshotAntes), true);
+  var snapshotsLegiveis = snapshotDepois.split("\n").flatMap(function (linha) {
+    try { return [JSON.parse(linha)]; } catch (e) { return []; }
+  });
+  conferir("append fecha a linha truncada e preserva o snapshot seguinte", snapshotsLegiveis.length, 2);
+  var falhaSnapshot;
+  try { Banco.snapshotDoProduto("MLB123456789"); } catch (e) { falhaSnapshot = e; }
+  conferir("snapshot parcial não aparece como detalhe completo", falhaSnapshot && falhaSnapshot.code, "BASE_INCOMPLETA");
 } finally {
+  if (!path.resolve(tmp).startsWith(trabalho + path.sep) || !path.resolve(trabalho).startsWith(pastaTestes + path.sep) || !path.basename(tmp).startsWith("caso-")) throw new Error("pasta temporária fora da área de teste");
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

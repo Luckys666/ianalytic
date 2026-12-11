@@ -47,16 +47,6 @@ var MODO_LOGIN = process.argv.indexOf("--login") !== -1;
 var SO_VER = process.argv.indexOf("--ver") !== -1;
 var SO_TESTAR = process.argv.indexOf("--testar") !== -1;
 
-/* A rota que a busca por imagem usa de verdade (scripts/busca-imagem.js).
-   Testar com ELA, e não com a home, é o que faz o "vale" desta checagem
-   significar "a busca por foto vai funcionar". */
-var ROTA_TESTE = "/dashboard/backend/search/byImage";
-
-/* embeddingId de 24 zeros: não existe e nunca vai existir. É o que torna o
-   teste estável — ele não depende de nenhuma foto continuar indexada, só de o
-   servidor dizer SE reconhece quem pergunta. */
-var CORPO_TESTE = { embeddingId: "000000000000000000000000", source: "pulse" };
-
 function log(m) { console.log("[" + new Date().toTimeString().slice(0, 8) + "] " + m); }
 
 /* ── trava global de perfil ──
@@ -87,87 +77,52 @@ function marcarUso(dir, ligar) {
   } catch (e) { /* coordenação é melhor-esforço */ }
 }
 
-/* ── ESTÁ LOGADO? PERGUNTE A QUEM SABE ──
-
-   Para a JoomPro o sinal é a página deixar de oferecer cadastro — texto, e
-   texto muda de idioma e de campanha. Aqui dá para fazer melhor: a JoomPulse
-   responde a própria pergunta.
-
-   Medido em 26/08/2026, contra a API real:
-
-       sem cookie nenhum  ->  401  {"type":"auth.no_token_in_header"}
-       com sessão válida  ->  qualquer outra coisa (o embeddingId é inválido,
-                              então o servidor reclama DELE — o que só acontece
-                              depois de aceitar quem perguntou)
-
-   O fetch sai de dentro da página para usar os cookies do próprio navegador,
-   que é o que estamos tentando descobrir se prestam. */
+/* Usa a mesma sonda e o mesmo critério do cartão de Conexões. */
 async function estaLogado(pagina) {
-  try {
-    var status = await pagina.evaluate(async function (args) {
-      var r = await fetch(args.rota, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(args.corpo)
-      });
-      return r.status;
-    }, { rota: ROTA_TESTE, corpo: CORPO_TESTE });
-    return status !== 401;
-  } catch (e) {
-    /* página navegando, rede caindo: não afirmar que está logado é o seguro —
-       o pior desfecho aqui é pedir um login que não era preciso. */
-    return false;
-  }
+  return require("../nucleo/sessao-medida.js").estaLogado(pagina, "joompulse");
 }
 
 /* ── A SESSÃO EXISTE, MAS ELA VALE? ──
    O `--ver` responde se o ARQUIVO existe, que nunca foi a mesma pergunta. Esta
    pergunta é feita ao servidor, com o mesmo critério de cima. */
+/* A primeira pergunta mora em nucleo/sessao-medida.js desde 01/10/2026: o
+   cartão de Conexões do painel faz a MESMA, e um não pode dizer "caiu"
+   enquanto o outro diz "válida". */
 async function testarSessao() {
-  if (!fs.existsSync(SAIDA)) {
+  var Medida = require("../nucleo/sessao-medida.js");
+  /* o arquivo que a medida usa — o mesmo do cartão de Conexões */
+  if (!fs.existsSync(Medida.arquivoDa("joompulse"))) {
     console.error("sem scripts/sessao-pulse.json — rode: node scripts/conectar-joompulse.js --login");
     return 2;
   }
-  var { request } = require("playwright-core");
-  var ctx = await request.newContext({
-    storageState: SAIDA,
-    baseURL: Links.hostApi("joompulse"),
-    extraHTTPHeaders: { "accept-language": "pt-BR,pt;q=0.9" }
-  });
-  try {
-    var r = await ctx.post(ROTA_TESTE, { data: CORPO_TESTE });
-    if (r.status() === 401) {
-      console.error("a sessão CAIU · o servidor respondeu 401 (não reconhece quem pergunta).");
-      console.error("Rode:  node scripts/conectar-joompulse.js --login");
-      return 2;
-    }
-    log("sessão VÁLIDA · o servidor respondeu " + r.status() + " (e não 401, que é a recusa).");
-    log("a busca por foto pode rodar.");
-
-    /* A MESMA SESSÃO RESPONDE POR DUAS COISAS desde 27/08/2026: o índice visual
-       (byImage, acima) e o cubo do dashboard, que passou a ser a porta preferida
-       do mercado-joompulse.js. Uma pode valer e a outra não — plano da conta,
-       permissão, escopo. Afirmar sobre as duas tendo conferido uma é a trava
-       verde que confere o lado errado, e este projeto já pagou por ela. */
-    try {
-      var c = await require("../nucleo/pulse-cubo.js")
-        .consultar({ dimensions: ["MlbCategoriesMonthly.date"] });
-      log("o cubo também responde · " + c.totalRows + " linha(s) na consulta de prova.");
-    } catch (e2) {
-      console.error("o byImage vale, mas o CUBO recusou: " + e2.message);
-      console.error("A busca por FOTO funciona; a de palavra-chave não.");
-      return 2;
-    }
-    return 0;
-  } catch (e) {
+  var r = await Medida.medirAgora("joompulse");
+  if (r.estado === "recusada") {
+    console.error("login não confirmado · " + r.motivo + ".");
+    console.error("Rode:  node scripts/conectar-joompulse.js --login");
+    return 2;
+  }
+  if (r.estado !== "aceita") {
     /* Sem rede não se afirma nada: dizer "não deu para perguntar" é o mínimo
        que uma trava deve a quem confia nela. */
-    console.error("não deu para perguntar ao servidor (" + String(e.message).slice(0, 80) + ").");
-    console.error("Sem resposta, esta checagem não afirma que a sessão vale nem que caiu.");
+    console.error("não foi possível confirmar o login (" + String(r.motivo || "").slice(0, 80) + ").");
+    console.error("Esta checagem não confirmou se a conta está conectada.");
+  console.error("Tente novamente em instantes: node scripts/conectar-joompulse.js --testar");
     return 3;
-  } finally {
-    try { await ctx.dispose(); } catch (e) {}
   }
+  log("sessão VÁLIDA · " + r.motivo + ".");
+  log("login confirmado; a permissão de cada recurso é verificada quando ele é usado.");
+  /* A conta pode estar autenticada sem acesso ao cubo. Confere esse recurso
+     separadamente, sem deduzir acesso à consulta de mercado a partir do login. */
+  try {
+    var c = await require("../nucleo/pulse-cubo.js")
+      .consultar({ dimensions: ["MlbCategoriesMonthly.date"] });
+    log("o cubo também responde · " + c.totalRows + " linha(s) na consulta de prova.");
+  } catch (e2) {
+    console.error("O login foi confirmado, mas não foi possível consultar os dados de mercado.");
+    console.error("Confira seu acesso à busca por palavra-chave no serviço. Depois rode: node scripts/conectar-joompulse.js --testar");
+    return 2;
+  }
+  return 0;
 }
 
 (async function () {
@@ -239,13 +194,13 @@ async function testarSessao() {
           catch (e) { /* navegando: tenta de novo */ }
         }
         if (!ok) {
-          console.error("passou de 15 min sem login. Rode de novo quando puder.");
+          console.error("Não foi possível confirmar o login em 15 min. Abra a janela de novo e entre na sua conta.");
           process.exit(2);
         }
         log("login detectado.");
       }
     } else if (!(await estaLogado(pagina))) {
-      console.error("ESTE PERFIL NÃO ESTÁ LOGADO na JoomPulse.");
+      console.error("Não foi possível confirmar o login na JoomPulse.");
       console.error("Rode:  node scripts/conectar-joompulse.js --login");
       process.exit(2);
     }
@@ -261,7 +216,7 @@ async function testarSessao() {
 
     log("sessão gravada · " + st.cookies.length + " cookies (" + doJoom.length + " da Joom)");
     log("arquivo: scripts/sessao-pulse.json  (fora do git, nunca servido por HTTP)");
-    log("a busca por foto já pode rodar: node scripts/modo-foto.js");
+    log("login salvo; o acesso à busca por foto será verificado ao pesquisar.");
   } finally {
     try { if (ctx) await ctx.close(); } catch (e) { /* já fechado */ }
     marcarUso(alvo.caminho, false);

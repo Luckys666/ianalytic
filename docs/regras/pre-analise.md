@@ -7,22 +7,24 @@ apague estes arquivos e nada mais quebra:
 ```
 scripts/pre-analise.js
 docs/regras/pre-analise.md
-config/pre-analise.json
+config/pre-analise.padrao.json  (e o config/pre-analise.json, se já nasceu)
 pre-analise/               (saída)
 ```
+
+As consultas ao Mercado Livre usam somente rotas públicas, sem conta ou token. Falhas aparecem no terminal, no JSON e no relatório; descrição ou ficha indisponíveis deixam a qualidade pendente.
 
 Como rodar:
 
 ```bash
 node scripts/pre-analise.js               # anúncios da busca atual (dados/fila/meli.json)
 node scripts/pre-analise.js MLB123 MLB456 # anúncios avulsos, fora da esteira
-node scripts/pre-analise.js --mercado 10  # MODO RÁPIDO: top N líderes do MCP viram alvos
+node scripts/pre-analise.js --mercado 10  # MODO RÁPIDO: top N líderes da Joom Pulse viram alvos
 ```
 
 **Modo rápido (`--mercado N`)**: a entrada é o próprio `mercado-joompulse.json`
 (§7) — os N primeiros `lideres` com 2+ palavras em comum com a `palavraChave`
-viram alvos, sem depender da esteira. O que o MCP + API cobrem na hora:
-título, vendas estimadas, visitas medidas (busca agora para id novo),
+viram alvos, sem depender da esteira. O que a Joom Pulse + API cobrem na hora:
+título e vendas estimadas; visitas oficiais indisponíveis,
 oportunidade de palavras e termômetro. **Ficha e descrição ficam PENDENTES**
 (selo no card) até rodar a coleta via Chrome (§6) — qualidade sai nula, não
 baixa: pendente não é ruim.
@@ -30,22 +32,17 @@ baixa: pendente não é ruim.
 Saída: `pre-analise/ultimo.json` (máquina) e `pre-analise/relatorio.html` (humano).
 
 Os **limiares numéricos** vivem em `config/pre-analise.json` — o script lê de lá.
-Mudou a regra? Muda AQUI e lá.
+O arquivo é **seu**: nasce do `config/pre-analise.padrao.json` (o ponto de
+partida que vem no pacote) na primeira vez que o painel sobe ou a pré-análise
+roda, e nenhuma atualização passa por cima dele. O que você não tem no seu — um
+anel novo que uma versão seguinte trouxer — vem do padrão. Mudou a regra? Muda
+AQUI e lá; mudar o ponto de partida de todo mundo é no `.padrao.json`.
 
 ---
 
-## 1. Demanda — o produto vende?
+## 1. Demanda pendente
 
-Só números **medidos** na API oficial (`dados/fila/visitas.json` / `dados/fila/avaliacoes.json`),
-nunca estimativas. Demanda é do **produto** (anúncio alvo + irmãos), porque
-anúncios irmãos somam demanda (REGRAS.md §1.4).
-
-| Regra | Limiar (config) |
-|---|---|
-| **≥ 100 visitas/dia → o produto vende todo dia, sem dúvida.** Ganha o selo "vende todo dia". | `demanda.visitasDiaVendeTodoDia` |
-| Avaliações recentes (média dos últimos 3 meses) mostram venda de verdade — visita sem avaliação pode ser tráfego pago. | `demanda.avaliacoesMesAtivo` |
-| Nota média ≥ 4,5 soma ponto; abaixo de 4,0 não soma nada (produto com problema). | `demanda.notaBoa` / `demanda.notaMinima` |
-| Anúncio sem medição de visitas = demanda **sem nota** (null), nunca zero. Zero é medida, ausência é ausência. | — |
+O Mercado Livre não informa mais visitas e avaliações. A ausência nunca é zero, nem comprova venda. Sem medição válida, demanda, potencial e recomendação ficam pendentes; a oportunidade de título não substitui demanda. Medições antigas conservam a fonte e a data, sem aprovar uma compra atual. Avaliações obtidas da Joom Pulse são identificadas como Joom Pulse.
 
 ## 2. Qualidade do anúncio — está bem montado?
 
@@ -126,41 +123,9 @@ O veredito (forte / vale olhar / fraco) passa a ler o ajustado. A nota
 | 45–69 | vale olhar |
 | < 45 | fraco |
 
-### Pulse Index — os anéis da Etapa 1
+### Pulse Index
 
-O desenho das 3 etapas (Joom Pulse → JoomPro/AI → Relatório) pede o **Pulse
-Index** e **seis métricas**, cada uma com nota 0-100 numa barra de progresso
-circular. Desde 21/07/2026 o Pulse Index **é a média ponderada dos anéis
-medidos**, na ordem de importância definida pelo time (pesos no bloco
-`pulse.pesos` do config):
-
-| Ordem | Anel | Peso | Por quê |
-|---|---|---|---|
-| 1º | Visitas | 0,30 | essencial: diz se o produto ESTÁ vendendo |
-| 2º | Avaliações | 0,25 | diz se AINDA vende e se dá problema na mão de quem compra |
-| 3º | Vendedores | 0,18 | quanta gente disputa o mesmo produto |
-| 4º | Dominância | 0,12 | um vendedor dono do mercado fecha a porta de entrada |
-| 5º | Sazonalidade | 0,10 | pode ser determinante dependendo do produto |
-| 6º | Palavras-chave | 0,05 | oportunidade de título fecha a conta |
-
-Anel sem medição **sai da conta e os pesos renormalizam** — sem dado não é
-nota baixa. Sem nenhum anel medido, o índice cai no **potencial ajustado**
-(a mescla demanda + oportunidade × leitura da Joom, que segue registrada em
-`scores`), para o card nunca ficar sem número. O veredito (forte / vale
-olhar / fraco) segue o índice dos anéis. Limiares no bloco `pulse` do config.
-
-| Anel | Fonte | Como vira nota 0-100 |
-|---|---|---|
-| **Visitas** | API do Mercado Livre (medido) | "anúncio com vida" (contraprova das avaliações, não medida de escala): média de visitas/dia **no período com dados** — do 1º dia com visita ao fim da janela medida, zeros antes da vida não contam — linear até `pulse.visitasDiaNota100` (10/dia = 100) |
-| **Avaliações** | medido + snapshot Joom Pulse | até 70 pts pela velocidade (`pulse.avaliacoesMesNota70`/mês = 70) + até 30 pela nota média (≥4,5 → 30 · ≥4,0 → 18 · abaixo → 5) |
-| **Vendedores** | Joom Pulse (categoria) | saturação low 85 · medium 55 · high 25; receita por vendedor >R$ 5.000 +10 · <R$ 500 −15 |
-| **Sazonalidade** | Joom Pulse (série mensal) | variação mês a mês dos pedidos: ≤15% → 95 · ≤30% → 80 · ≤50% → 60 · acima → 40; sem série usa o rótulo (não sazonal 85 · sazonal 50) |
-| **Dominância** | Joom Pulse (categoria) | 100 − % do top vendedor; saturação high −15 / low +5; tendência 12m ±8; >3 vendedores no buy box −8 (canibalização) |
-| **Palavras-chave** | Joom Pulse + IA (§3) | o próprio score de oportunidade de palavras |
-
-Anel sem medição fica cinza com "—" — **sem dado não é nota baixa**, é
-ausência declarada (mesmo princípio do §1). O tooltip de cada anel diz a
-fonte e a medida crua que gerou a nota.
+Sem demanda válida, o índice não é apresentado como nota confirmada. As informações da Joom Pulse sobre vendedores, concentração de vendas, sazonalidade e palavras-chave continuam separadas das visitas oficiais indisponíveis. O painel mostra fonte e data, sem transformar falta de informação em aprovação.
 
 ## 5. Instruções para o agente (a parte qualitativa)
 
@@ -180,13 +145,12 @@ roda a etapa, SEMPRE seguindo este documento:
 5. Na dúvida sobre limiar, **não muda o número na mão** — propõe a mudança
    aqui e em `config/pre-analise.json`.
 
-## 6. Coleta do anúncio nesta máquina (Chrome logado)
+## 6. Coleta de detalhes públicos no navegador
 
 O ML devolve **403 no `/items` de terceiros** para apps não certificados, e a
-página do anúncio via fetch simples cai em bot-wall. Mesma saída do
-`coleta-chrome.js`: **título, ficha e descrição saem de uma aba do Chrome
-logado** (o agente navega no anúncio e extrai do DOM). Visitas, avaliações,
-trends e campos da categoria continuam vindo da API oficial normalmente.
+página do anúncio via fetch simples cai em bot-wall. O receptor `scripts/pre-analise-chrome.js` recebe **título, ficha e descrição coletados de uma página do anúncio no navegador** (o agente navega no anúncio e extrai do DOM). O Mercado Livre não informa mais visitas e avaliações. Outros dados podem estar restritos; a consulta de categoria não comprova acesso ao anúncio.
+
+A coleta não pede login ao IAnalytic. Se a página do Mercado Livre exigir autenticação, registre o dado como indisponível. Se a página restringir o acesso, registre a indisponibilidade e mantenha os detalhes pendentes, sem pedir autenticação.
 
 O agente grava `pre-analise/anuncios-brutos.json` neste contrato, e o script
 usa ele como fonte quando existe (senão tenta a API e avisa):
@@ -212,10 +176,10 @@ script casa por nome (`ficha.nomesQueViramBusca`) além de casar por id da API.
 
 ## 7. Dados da Joom Pulse (vocabulário de mercado)
 
-O MCP JoomPulse enriquece a pré-análise, respeitando a regra de cota do
+O cubo da Joom Pulse enriquece a pré-análise, respeitando a regra de cota do
 REGRAS.md §3: consultas em LOTE (poucas, grandes), resultado em
 `pre-analise/mercado-joompulse.json`, e o `pre-analise.js` lê o arquivo —
-nunca o MCP.
+nunca o cubo.
 
 **O arquivo é gerado por script, sem gastar token de agente:**
 
@@ -224,11 +188,10 @@ node scripts/mercado-joompulse.js "eixo flexível para micro retifica" \
   --contem "eixo flex,chicote" --contem2 "retifica,dremel,micro"
 ```
 
-O script fala o protocolo MCP direto com https://joompulse.com/mcp reusando
-o token OAuth do cofre local do Claude (`~/.claude/.credentials.json`) e
-**renova sozinho** com o refresh token quando expira (cache próprio em
-`~/.joompulse-script-token.json`; o arquivo do Claude nunca é alterado —
-token JAMAIS versionado ou impresso). Ele descobre a categoria dominante
+O script consulta o cubo pela sessão do navegador (`scripts/sessao-pulse.json`,
+criada por `node scripts/conectar-joompulse.js --login`). Sem essa sessão,
+conecte a Joom Pulse pelo IAnalytic. Nenhum login de outro programa é lido.
+Ele descobre a categoria dominante
 pela moda dos líderes e faz as 6 consultas abaixo numa passada. Fluxo
 completo do modo rápido: `mercado-joompulse.js` → `pre-analise.js --mercado N`.
 O bloco `reviews` (consulta 6 da lista) é o único ainda manual — opcional.
@@ -272,26 +235,14 @@ Contrato do arquivo:
 vocabulário e como contexto no card ("~N vendas/mês (estimativa)"), NUNCA no
 score de demanda — esse continua só com visitas/avaliações **medidas**.
 
-### Aterrar a estimativa na medida (o ponto central)
+### Limite da estimativa de mercado
 
-A visita dá para **medir em qualquer anúncio** pela API oficial — e é ela que
-faz a estimativa da Joom Pulse fazer sentido:
+O Mercado Livre não informa mais visitas e avaliações oficiais. As vendas estimadas da Joom Pulse são estimativas e não podem ser confirmadas por uma conversão calculada sobre visitas ausentes. O relatório não aprova demanda nem recomenda compra com esses dados faltando.
 
-> **conversão implícita = vendas estimadas ÷ visitas medidas (30 dias)**
-
-| Conversão | Leitura |
-|---|---|
-| 0,5%–15% (`estimativas.conversaoMinPct/MaxPct`) | estimativa consistente com o tráfego |
-| > 15% | **estimativa provavelmente inflada** — selo "estimativa suspeita" no card |
-| < 0,5% | estimativa baixa ou tráfego fraco (visita sem venda) |
-| visitas = 0 com venda estimada | estimativa não se sustenta — **OU** o id é de catálogo (visitas de catálogo dão zero, REGRAS.md §3): confira o anúncio antes de descartar |
-
-Isso roda em dois níveis: no **card** (vendasMes da fila × visitas do produto)
-e no **termômetro do mercado** — os `lideres` do arquivo (nível anúncio, com
-id) têm as visitas medidas na hora (`estimativas.lideresParaMedir` primeiros;
-reusa `dados/fila/visitas.json` quando o anúncio já foi medido). O termômetro abre o
-relatório: antes de confiar no tamanho do mercado estimado, olhe quais líderes
-se sustentam.
-
-`MlbListingsScores` (score competitivo pronto por anúncio) só cobre lojas
-conectadas à Joom Pulse — quando a loja do cliente conectar, vale plugar aqui.
+`MlbListingsScores` traz o score competitivo pronto por anúncio. Ele **não** é
+restrito à loja de quem está logado: medido em 12/11/2026, a mesma consulta
+sem filtro, agrupada por loja, devolve pelo menos 100 lojas. Sem agrupar, as
+primeiras 100 linhas podem ser todas de uma loja só e parecer a conta logada —
+não são. Para usar o score da loja do cliente,
+filtre pelo vendedor — quem sabe qual é a loja conectada é o
+`nucleo/loja-pulse.js`.

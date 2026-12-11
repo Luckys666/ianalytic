@@ -306,7 +306,25 @@ function conferirSessao() {
      • copiar deixa a pessoa ajustar a cópia dela sem que a próxima atualização
        do painel apague o ajuste.
 
-   Nunca sobrescreve: skill que já existe no destino fica como está. */
+   ATUALIZA A CÓPIA INTOCADA, E SÓ ELA. Até 01/10/2026 a regra era "nunca
+   sobrescreve": protegia o ajuste de quem usa e, de quebra, congelava a cópia
+   intocada na versão em que a pessoa instalou. Medido: uma instalação com o
+   `comecar` da v1.2.0 passava por aqui e continuava mandando o AGENTE ligar a
+   Joom Pulse pelo MCP, um mês depois de isso deixar de ser verdade — e o
+   --conferir respondia "3 instaladas", ok.
+
+   Quem decide é a IMPRESSÃO (sha256) de cada SKILL.md. Ao copiar, ela fica
+   gravada em .claude/skills-do-pacote.json; na próxima vez, para cada skill
+   do pacote:
+     · a cópia bate com o pacote atual ............ em dia, nada a fazer;
+     · bate com uma impressão conhecida ........... cópia intocada de versão
+       (a gravada, ou uma das já publicadas)        anterior → atualiza;
+     · não bate com nada .......................... foi editada → fica como
+                                                    está, e UMA linha diz qual
+                                                    ficou para trás e onde está
+                                                    a nova.
+   Skill que não é do pacote nunca entra no laço: a de outro nome, que a
+   pessoa criou, não é lida nem tocada. */
 /* A raiz é parâmetro (e não a constante do módulo) para que a trava
    scripts/testar-skills.js possa exercitar a cópia de verdade numa pasta
    descartável: um instalador que só se prova na máquina onde foi escrito é
@@ -332,45 +350,178 @@ function ehAOficina(raiz) {
   return fs.existsSync(path.join(raiz || RAIZ, "docs", "time"));
 }
 
-function conferirSkills(raiz) {
+/* QUEM INSTALOU ANTES DO MANIFESTO não tem impressão gravada. Para esses, a
+   lista abaixo: as impressões de TODAS as versões de cada SKILL.md que
+   passaram pela main até o manifesto existir — cinco, tiradas do git
+   (`git log -- agente/skills/<nome>/SKILL.md`). Todas, e não só as das tags,
+   porque o README manda clonar a main: quem clonou pode estar em qualquer
+   commit dela.
+
+   A lista é CONGELADA. Daqui em diante toda cópia grava a própria impressão,
+   então versão nova de skill não entra aqui. O scripts/testar-skills.js
+   confere, contra o histórico, que ela cobre tudo o que veio antes.
+
+   Se o manifesto se perder (alguém apagou o arquivo), uma cópia intocada de
+   versão posterior a esta lista não é reconhecida e é tratada como editada:
+   fica como está, com o aviso. O erro cai do lado seguro — o de não apagar o
+   ajuste de ninguém. */
+var SKILLS_PUBLICADAS = {
+  "buscar-produto": [
+    "cdae6105bb8b70916b237d6bb6b0f987d0e511b317c35202315e93bc0102c3fe"  /* 26/08, v1.2.0 */
+  ],
+  "comecar": [
+    "1fb61cf4d7cc75874a14ff9ae3684258ba88a7369a6b48ad1746a2061b6422ca", /* 26/08, v1.2.0 (manda ligar a Joom Pulse pelo MCP) */
+    "ce47759fc44960a3d4eab130d0f511ded8a6ea441ac0a7b0ad5c3fb7e2a93b0f"  /* 01/10, PR #120 */
+  ],
+  "destravar": [
+    "e9afe13781ea5fc4b3f3b454e6f1cb2b05d657f08d8af5b93d8b5bbc87ac445a", /* 26/08, v1.2.0 */
+    "bae1f252ea1b5d2c9a7913bea239dd93df1aeb6e0a0d00646703d9168e2a681a"  /* 03/09 */
+  ]
+};
+
+function arquivoManifesto(raiz) { return path.join(raiz || RAIZ, ".claude", "skills-do-pacote.json"); }
+
+/* BOM e CRLF fora da conta: a mesma skill, aberta e salva num editor do
+   Windows, não pode virar "editada" só pelo fim de linha. */
+function impressaoSkill(texto) {
+  return require("crypto").createHash("sha256")
+    .update(String(texto).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n"), "utf8").digest("hex");
+}
+
+function lerManifesto(raiz) {
+  try {
+    var j = JSON.parse(fs.readFileSync(arquivoManifesto(raiz), "utf8"));
+    return (j && j.impressoes) || {};
+  } catch (e) { return {}; }
+}
+
+function gravarManifesto(raiz, impressoes) {
+  var arq = arquivoManifesto(raiz);
+  var conteudo = JSON.stringify({
+    _leia_me: "Gerado pelo instalar.js. A impressão (sha256) de cada skill que ele copiou de " +
+      "agente/skills/ para .claude/skills/. Cópia que ainda bate com a impressão é intocada e " +
+      "acompanha as atualizações do pacote; a que você editou fica como está. Apagar este " +
+      "arquivo não apaga skill nenhuma.",
+    impressoes: impressoes
+  }, null, 2) + "\n";
+  var atual = null;
+  try { atual = fs.readFileSync(arq, "utf8"); } catch (e) { /* ainda não existe */ }
+  if (atual === conteudo) return;
+  fs.mkdirSync(path.dirname(arq), { recursive: true });
+  fs.writeFileSync(arq, conteudo, "utf8");
+}
+
+/* O diagnóstico de UMA skill — o mesmo para conferir e para garantir, então os
+   dois nunca discordam sobre o que está desatualizado. */
+function estadoDaSkill(nome, raiz, manifesto, publicadas) {
+  var hPacote = impressaoSkill(fs.readFileSync(path.join(origemSkills(raiz), nome, "SKILL.md"), "utf8"));
+  var arq = path.join(destinoSkills(raiz), nome, "SKILL.md");
+  if (!fs.existsSync(arq)) return { estado: "faltando", impressao: hPacote };
+  var hCopia = impressaoSkill(fs.readFileSync(arq, "utf8"));
+  if (hCopia === hPacote) return { estado: "em dia", impressao: hPacote };
+  var conhecida = hCopia === manifesto[nome] || (publicadas[nome] || []).indexOf(hCopia) >= 0;
+  return { estado: conhecida ? "desatualizada" : "editada", impressao: hPacote };
+}
+
+function avisoDeEditada(nome) {
+  return "  skill \"" + nome + "\" foi editada nesta máquina e ficou como está, na versão antiga — " +
+    "a nova está em agente/skills/" + nome + "/SKILL.md (compare e traga o que quiser)";
+}
+
+/* `opcoes.publicadas` existe para a trava exercitar o caso "instalou antes do
+   manifesto" sem depender do histórico do git, que o checkout do CI não traz. */
+function conferirSkills(raiz, opcoes) {
   var todas = skillsDoPacote(raiz);
   if (!todas.length) return resultado("Skills do agente", true, "nenhuma no pacote");
   if (ehAOficina(raiz)) return resultado("Skills do agente", true, todas.length + " no pacote (oficina: não se instalam aqui)");
 
-  var faltando = todas.filter(function (n) {
-    return !fs.existsSync(path.join(destinoSkills(raiz), n, "SKILL.md"));
-  });
-  if (!faltando.length) return resultado("Skills do agente", true, todas.length + " instaladas");
-  return resultado("Skills do agente", false, "faltando: " + faltando.join(", "), "node instalar.js");
+  var publicadas = (opcoes && opcoes.publicadas) || SKILLS_PUBLICADAS;
+  var manifesto = lerManifesto(raiz);
+  var por = { "faltando": [], "desatualizada": [], "editada": [], "em dia": [] };
+  todas.forEach(function (n) { por[estadoDaSkill(n, raiz, manifesto, publicadas).estado].push(n); });
+
+  var falta = [];
+  if (por.faltando.length) falta.push("faltando: " + por.faltando.join(", "));
+  if (por.desatualizada.length) falta.push("desatualizadas: " + por.desatualizada.join(", "));
+  if (falta.length) return resultado("Skills do agente", false, falta.join("; "), "node instalar.js");
+  return resultado("Skills do agente", true, todas.length + " instaladas" + (por.editada.length
+    ? " (editadas por você, na versão antiga: " + por.editada.join(", ") + ")" : ""));
 }
 
-function garantirSkills(log, raiz) {
+function garantirSkills(log, raiz, opcoes) {
   log = log || function () {};
   var todas = skillsDoPacote(raiz);
   if (!todas.length) return resultado("Skills do agente", true, "nenhuma no pacote");
   if (ehAOficina(raiz)) return resultado("Skills do agente", true, todas.length + " no pacote (oficina: não se instalam aqui)");
 
-  var copiadas = [];
+  var publicadas = (opcoes && opcoes.publicadas) || SKILLS_PUBLICADAS;
+  var manifesto = lerManifesto(raiz);
+  var copiadas = [], atualizadas = [], editadas = [];
   try {
     todas.forEach(function (nome) {
-      var destino = path.join(destinoSkills(raiz), nome);
-      if (fs.existsSync(path.join(destino, "SKILL.md"))) return;
-      fs.mkdirSync(destino, { recursive: true });
-      fs.copyFileSync(path.join(origemSkills(raiz), nome, "SKILL.md"), path.join(destino, "SKILL.md"));
-      copiadas.push(nome);
+      var e = estadoDaSkill(nome, raiz, manifesto, publicadas);
+      if (e.estado === "editada") {
+        /* a impressão gravada continua a da última cópia intocada: se a pessoa
+           desfizer o ajuste, a próxima atualização volta a chegar */
+        editadas.push(nome);
+        return;
+      }
+      if (e.estado !== "em dia") {
+        var destino = path.join(destinoSkills(raiz), nome);
+        fs.mkdirSync(destino, { recursive: true });
+        fs.copyFileSync(path.join(origemSkills(raiz), nome, "SKILL.md"), path.join(destino, "SKILL.md"));
+        (e.estado === "faltando" ? copiadas : atualizadas).push(nome);
+      }
+      /* em dia também grava: é como quem instalou antes do manifesto passa a tê-lo */
+      manifesto[nome] = e.impressao;
     });
+    gravarManifesto(raiz, manifesto);
   } catch (e) {
     return resultado("Skills do agente", false, "não deu para copiar — " + (e.message || e),
       "Copie a pasta agente/skills para .claude/skills à mão.");
   }
 
   if (copiadas.length) log("  skills do agente instaladas: " + copiadas.join(", "));
-  return resultado("Skills do agente", true,
-    copiadas.length ? copiadas.length + " instaladas agora" : todas.length + " já instaladas");
+  if (atualizadas.length) log("  skills do agente atualizadas para a versão do pacote: " + atualizadas.join(", "));
+  editadas.forEach(function (nome) { log(avisoDeEditada(nome)); });
+
+  function n(lista, um, varios) { return lista.length + " " + (lista.length === 1 ? um : varios); }
+  var partes = [];
+  if (copiadas.length) partes.push(n(copiadas, "instalada agora", "instaladas agora"));
+  if (atualizadas.length) partes.push(n(atualizadas, "atualizada", "atualizadas"));
+  if (editadas.length) partes.push(n(editadas, "editada por você, mantida", "editadas por você, mantidas"));
+  return resultado("Skills do agente", true, partes.length ? partes.join(", ") : todas.length + " em dia");
+}
+
+/* A ÚNICA INSTRUÇÃO QUE TODO MUNDO LÊ
+
+   É a última linha do `npm install`, e a primeira frase que este projeto diz a
+   quem acabou de clonar — lida por quem ainda não sabe nada para desconfiar
+   dela. Num clone limpo do GitHub, medido em 03/09/2026, ela estava errada nas
+   duas pontas:
+
+     · sem sessão, mandava `node instalar.js` — o comando que a pessoa ACABOU
+       de rodar. Rodar de novo repete a mesma mensagem: um laço fechado no
+       primeiro minuto de uso;
+     · com sessão, mandava `node server.js`, que sobe o painel sem o vigia. Os
+       botões gravam o pedido e ninguém o executa. Foi o que custou a sessão de
+       28/08/2026, e quem tropeçou ali foi um agente com o projeto inteiro à
+       disposição.
+
+   Mora aqui, e não inline no instalar.js, para a trava poder CHAMAR a decisão
+   nos dois estados em vez de procurar a frase no texto do arquivo. A primeira
+   versão da trava fazia isso com regex e passou verde com a instrução errada
+   de volta — um comentário no meio empurrou a frase para fora da janela que a
+   expressão olhava. Comportamento se testa executando. */
+function proximoPasso(temSessao) {
+  return temSessao
+    ? "  node abrir-painel.js   → painel + vigia em http://localhost:8777"
+    : "  node scripts/conectar-joompro.js --login   (falta conectar sua conta JoomPro)";
 }
 
 module.exports = {
   NODE_MINIMO: NODE_MINIMO,
+  proximoPasso: proximoPasso,
   autoinstalacaoLigada: autoinstalacaoLigada,
   dentroDoNpm: dentroDoNpm,
   rodar: rodar,                   /* exportado para scripts/testar-instalacao.js */
@@ -382,6 +533,8 @@ module.exports = {
   conferirSessao: conferirSessao,
   conferirSkills: conferirSkills,
   skillsDoPacote: skillsDoPacote,
+  SKILLS_PUBLICADAS: SKILLS_PUBLICADAS,   /* exportados para scripts/testar-skills.js */
+  impressaoSkill: impressaoSkill,
 
   garantirDependencias: garantirDependencias,
   garantirNavegador: garantirNavegador,

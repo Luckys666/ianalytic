@@ -132,7 +132,8 @@ function sugerir(tema, quantas) {
 
 /* Uma busca por vez, do começo ao fim, antes de começar a próxima. Cada termo
    chama `buscar.js "<termo>"` — a BUSCA INTEIRA, que consulta o cubo do Mercado
-   Livre pelo MCP, abre o pedido, monta a fila e só então roda a esteira.
+   Livre (pela sessão do navegador; o MCP é reserva), abre o pedido, monta a fila
+   e só então roda a esteira.
 
    ATÉ 20/08/2026 ISTO CHAMAVA `esteira.js`, e a esteira não busca nada: ela roda
    sobre a fila que já está em `dados/fila/`. O termo do item nunca era passado
@@ -163,6 +164,7 @@ function rodar() {
     gravarFila(f);
 
     try {
+      var inicioBusca = Date.now();
       cp.execFileSync(process.execPath, [BUSCA, item.termo], {
         stdio: "inherit", env: process.env
       });
@@ -170,6 +172,10 @@ function rodar() {
       /* lê o data.js recém-escrito e arquiva na base do cliente */
       var dados = lerDataJs();
       if (dados) {
+        var arqData = process.env.JOOM_LOTE_DATA || path.join(RAIZ,"data.js");
+        if (fs.statSync(arqData).mtimeMs < inicioBusca || String(dados.consulta || "").trim().toLowerCase() !== String(item.termo).trim().toLowerCase()) {
+          throw new Error("O resultado na tela é de outra busca; esta não foi guardada. Refaça o termo pela fila de buscas.");
+        }
         Banco.salvarBusca(dados, { modo: "palavra-chave", lote: f.lote });
         item.publicados = (dados.achados || []).length;
       }
@@ -192,7 +198,7 @@ function rodar() {
 
 function lerDataJs() {
   try {
-    var src = fs.readFileSync(path.join(RAIZ, "data.js"), "utf8");
+    var src = fs.readFileSync(process.env.JOOM_LOTE_DATA || path.join(RAIZ, "data.js"), "utf8");
     var m = src.match(/window\.JOOM_DATA\s*=\s*([\s\S]*?);?\s*$/);
     if (!m) return null;
     return JSON.parse(m[1].replace(/;\s*$/, ""));
@@ -219,9 +225,13 @@ function status() {
       (i.erro ? "  (" + i.erro.slice(0, 60) + ")" : ""));
   });
 
-  var r = Banco.resumo();
-  console.log("\nBase do cliente: " + r.buscas + " busca(s) · " +
-    r.produtosDistintos + " produto(s) distinto(s) · " + r.onde);
+  try {
+    var r = Banco.resumo();
+    console.log("\nBase do cliente: " + r.buscas + " busca(s) · " +
+      r.produtosDistintos + " produto(s) distinto(s) · " + r.onde);
+  } catch (e) {
+    console.warn("\nBase do cliente: resumo indisponível. " + e.message);
+  }
 }
 
 /* -------------------------------------------------------------- principal */

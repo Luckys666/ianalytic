@@ -4,8 +4,8 @@
    Parte da etapa MODULAR de pré-análise (docs/regras/pre-analise.md §6).
    O /items de terceiros devolve 403 para apps não certificados e a
    página do anúncio bloqueia fetch fora de navegador — então quem
-   extrai título/ficha/descrição é uma aba do Chrome logado, e ela
-   POSTa aqui (mesmo padrão do coleta-chrome.js).
+   extrai título/ficha/descrição é uma aba do navegador, e ela faz POST aqui.
+   Se a página pedir autenticação, registre indisponibilidade, sem pedir login.
 
    Uso:
        node scripts/pre-analise-chrome.js     # escuta em http://localhost:8791

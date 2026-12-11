@@ -18,6 +18,7 @@
 
 var fs = require("fs");
 var path = require("path");
+var ColetaFornecedor = require("../nucleo/coleta-fornecedor.js");
 
 var RAIZ = path.join(__dirname, "..");
 var SAIDA = path.join(RAIZ, "dados", "calculado");
@@ -40,9 +41,7 @@ var resumo = { produtos: 0, candidatos: 0, semCusto: 0, acimaDaVenda: 0, semVari
 
 jobs.forEach(function (job) {
   var arq = path.join(RAIZ, "dados", "resultados", job.id + ".json");
-  if (!fs.existsSync(arq)) return;
-
-  var r = lerJson(arq);
+  var r = ColetaFornecedor.ler(arq);
   var v = venda[job.id] || {};
   var precoVenda = v.menorPreco != null ? v.menorPreco : null;
 
@@ -139,6 +138,7 @@ jobs.forEach(function (job) {
   fs.writeFileSync(path.join(SAIDA, job.id + ".json"), JSON.stringify({
     id: job.id,
     nome: job.nome,
+    coleta: ColetaFornecedor.doResultado(r),
     venda: {
       preco: precoVenda,
       vendasMes: v.vendasMes,

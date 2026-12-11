@@ -4,8 +4,9 @@
        node scripts/testar-fotos-da-busca.js
 
    POR QUE ESTA TRAVA EXISTE
-   O roteiro que o painel grava em CADA pedido (campo `instrucoes`) manda, no
-   item 6: "Rodar de 3 a 4 fotos DIFERENTES do mesmo produto, PARA CADA
+   O roteiro que o painel gravava em CADA pedido até 01/10/2026 (campo
+   `instrucoes`; hoje ele guarda só um registro) mandava, no item 6: "Rodar de
+   3 a 4 fotos DIFERENTES do mesmo produto, PARA CADA
    PRODUTO — cada foto devolve um conjunto distinto de fornecedores, e é isso
    que aumenta a chance de achar preço melhor. Não cortar."
 

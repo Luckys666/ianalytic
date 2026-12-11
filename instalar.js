@@ -6,7 +6,7 @@
  *
  * POR QUE ISSO EXISTE
  * Este projeto deixou de ser "a pasta onde a gente trabalha" e virou algo que
- * outra pessoa baixa do GitHub. Essa pessoa não leu o CLAUDE.md, não sabe o que
+ * outra pessoa baixa do GitHub. Essa pessoa não leu o AGENTS.md, não sabe o que
  * é Playwright e não tem por que saber. O que ela tem é um terminal aberto na
  * pasta e a pergunta "e agora?".
  *
@@ -75,9 +75,9 @@ function posNpm() {
   var sessao = Instalar.conferirSessao();
   console.log("");
   console.log("IAnalytic instalado. Próximo passo:");
-  console.log(sessao.ok
-    ? "  node server.js   → http://localhost:8777"
-    : "  node instalar.js   (falta conectar sua conta JoomPro)");
+  /* A frase mora no módulo, e o cabeçalho de `proximoPasso` diz por quê: ela
+     já esteve errada nas duas pontas, e a trava precisa CHAMAR a decisão. */
+  console.log(Instalar.proximoPasso(sessao.ok));
   console.log("");
 
   process.exit(0);

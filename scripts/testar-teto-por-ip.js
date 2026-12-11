@@ -80,7 +80,20 @@ process.env.PARCEIROS = JSON.stringify([
 
 var TETO = 5;              /* pequeno de propósito: o teste mede o comportamento, não o número */
 process.env.TETO_CLIQUES = String(TETO);
-process.env.TETO_JANELA_MIN = "1";
+
+/* A JANELA É LONGA DE PROPÓSITO — era 1 minuto, e isso é uma reprovação
+   intermitente esperando acontecer.
+
+   A contagem é por janela FIXA: a chave carrega `floor(agora / janela)`. Esta
+   trava faz 19 cliques em sequência; se a virada do minuto cair no meio, o
+   contador zera e um clique que devia estar barrado é creditado. Com dez
+   minutos, nenhuma suíte chega perto da virada.
+
+   Não é hipótese: a trava irmã (`testar-teto-das-rotas-ml.js`) nasceu com
+   janela de 1 minuto em 03/09/2026, passou sempre isolada e reprovou uma vez
+   em duas dentro da suíte, que leva uns 35 s. O caso 8 aqui embaixo continua
+   usando janela de ~1 s, porque lá a virada é justamente o que se quer medir. */
+process.env.TETO_JANELA_MIN = "10";
 
 var Links = require("../nucleo/links.js");
 var cofre = require(path.join(RAIZ, "servidor", "lib", "cofre.js"));
@@ -148,7 +161,12 @@ function capturar() {
 }
 function devolver() { console.log = logOriginal; console.warn = warnOriginal; console.error = errOriginal; }
 
-var PORTA = Number(process.env.PORTA_TESTE_TETO) || 8907;
+/* Era `|| 8907` até 01/10/2026: com outra suíte rodando ao mesmo tempo, a
+   segunda reprovava com EADDRINUSE sem defeito nenhum no teto. O servidor de
+   teste vive neste processo, então pedir a porta ao sistema basta — o listen
+   ou é meu ou falha; não existe "responder no lugar". PORTA_TESTE_TETO ainda
+   fixa a porta. */
+var PORTA = Number(process.env.PORTA_TESTE_TETO) || 0;
 
 /* ------------------------------------------------ o clique */
 
@@ -319,14 +337,35 @@ async function rodar() {
 
   dizer("\na janela expira");
   process.env.TETO_JANELA_MIN = "0.0167";   /* ≈ 1 s: a régua é o comportamento, não a duração */
-  var curto = "192.0.2.30";
-  for (var n = 0; n < TETO; n++) await clicar({ headers: de(curto) });
-  var barrado = await clicar({ headers: de(curto) });
-  conferir("estourou dentro da janela curta", cru(barrado), "destino " + barrado.destino);
-  await esperar(1300);
-  var depois = await clicar({ headers: de(curto) });
-  conferir("e volta a creditar na janela seguinte", creditado(depois), "destino " + depois.destino);
-  process.env.TETO_JANELA_MIN = "1";
+
+  /* A JANELA DE 1 s TAMBÉM É FIXA: o teto conta por `floor(agora / 1000)`.
+     Começando numa fase qualquer do segundo, os seis cliques atravessavam a
+     virada quando a máquina estava cheia, o contador zerava e o sexto saía
+     creditado. Medido em 01/10/2026: 1 reprovação em 4 suítes rodando duas a
+     duas, nenhuma com a suíte sozinha. Agora a rodada começa logo depois de
+     uma virada, e só vale se os seis cliques couberam no mesmo segundo — senão,
+     outro IP e outra tentativa. */
+  var JANELA_MS = 1000;
+  var indiceDaJanela = function () { return Math.floor(Date.now() / JANELA_MS); };
+  var curto = null;
+  var barrado = null;
+  for (var tentativa = 0; tentativa < 3 && !barrado; tentativa++) {
+    curto = "192.0.2." + (30 + tentativa);
+    await esperar(JANELA_MS - (Date.now() % JANELA_MS) + 20);
+    var inicio = indiceDaJanela();
+    for (var n = 0; n < TETO; n++) await clicar({ headers: de(curto) });
+    var sexto = await clicar({ headers: de(curto) });
+    if (indiceDaJanela() === inicio) barrado = sexto;
+  }
+  conferir("os seis cliques couberam numa janela de 1 s (em até 3 tentativas)", !!barrado,
+    "a máquina está lenta demais para medir a virada de 1 s");
+  if (barrado) {
+    conferir("estourou dentro da janela curta", cru(barrado), "destino " + barrado.destino);
+    await esperar(JANELA_MS - (Date.now() % JANELA_MS) + 50);
+    var depois = await clicar({ headers: de(curto) });
+    conferir("e volta a creditar na janela seguinte", creditado(depois), "destino " + depois.destino);
+  }
+  process.env.TETO_JANELA_MIN = "10";   /* devolve a janela longa do topo */
 
   /* ---- 9. teto mal configurado não vira "teto zero" ---- */
 
@@ -375,6 +414,7 @@ async function rodar() {
 /* ------------------------------------------------ a volta */
 
 servidor.listen(PORTA, "127.0.0.1", function () {
+  PORTA = servidor.address().port;   /* a que o sistema deu, quando era 0 */
   capturar();
   rodar().then(function () {
     devolver();
@@ -400,6 +440,9 @@ servidor.listen(PORTA, "127.0.0.1", function () {
 
 servidor.on("error", function (e) {
   console.error("o servidor de teste não subiu na porta " + PORTA + ": " + (e && e.message));
-  console.error("Se a porta estiver ocupada: PORTA_TESTE_TETO=8908 node scripts/testar-teto-por-ip.js");
+  if (PORTA) {
+    console.error("Essa porta veio de PORTA_TESTE_TETO e está ocupada. Sem a variável, o sistema");
+    console.error("escolhe uma livre: node scripts/testar-teto-por-ip.js");
+  }
   process.exit(1);
 });

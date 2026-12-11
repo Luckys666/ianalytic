@@ -30,16 +30,29 @@
 
 var fs = require("fs");
 var path = require("path");
-var { execFileSync } = require("child_process");
+var { execFileSync, spawn } = require("child_process");
 
 var RAIZ = path.join(__dirname, "..");
 var ids = process.argv.slice(2).filter(function (a) { return /^MLB/i.test(a); });
 
 function log(m) { console.log("[" + new Date().toTimeString().slice(0, 8) + "] " + m); }
 
+/* AS ETAPAS LONGAS ESPERAM SEM PARAR O LAÇO. A ficha leva ~20 min e a
+   conferência ~47 min (busca real de 01/10/2026), e este processo é o DONO da
+   trava enquanto elas rodam. Com execFileSync o laço de eventos ficava parado
+   esse tempo todo — e o batimento da trava (nucleo/trava.js, manterViva) sai
+   justamente do laço. Aqui a espera é assíncrona: mesmo filho, mesma saída no
+   terminal, mesmo erro quando ele sai com código diferente de zero. */
 function rodar(script, args) {
-  execFileSync(process.execPath, [path.join(__dirname, script)].concat(args || []),
-    { stdio: "inherit" });
+  return new Promise(function (resolve, reject) {
+    var filho = spawn(process.execPath, [path.join(__dirname, script)].concat(args || []),
+      { stdio: "inherit" });
+    filho.on("error", reject);
+    filho.on("exit", function (codigo, sinal) {
+      if (codigo === 0) return resolve();
+      reject(new Error(script + " saiu com " + (sinal ? "sinal " + sinal : "código " + codigo)));
+    });
+  });
 }
 
 /* A busca acabou, mesmo quando a cauda não roda.
@@ -51,9 +64,8 @@ function rodar(script, args) {
    busca sem reescrever painel nenhum. Cosmético: nunca derruba a esteira. */
 function marcarConcluido(motivo) {
   try {
-    var ultimo = JSON.parse(fs.readFileSync(
-      path.join(RAIZ, "dados", "pedidos", "ULTIMO.json"), "utf8").replace(/^﻿/, ""));
-    var pasta = path.join(RAIZ, ultimo.pasta);
+    var Pedido = require("../nucleo/pedido.js");
+    var pasta = Pedido.pastaDe(Pedido.ultimo());
     if (!fs.existsSync(pasta)) return;
     fs.writeFileSync(path.join(pasta, "estado.json"),
       JSON.stringify({ fase: "concluido", em: new Date().toISOString(), motivo: motivo }, null, 2), "utf8");
@@ -133,12 +145,68 @@ if (require.main !== module) return;
 (async function () {
   var t0 = Date.now();
 
-  try {
-    log("1/3 · escrevendo a ficha de cada produto");
-    rodar("ficha-produto.js", ids);
+  /* A TRAVA, NOS DOIS CAMINHOS (ver tomarParaConferir em nucleo/trava.js).
+     Disparado pela coleta, este processo HERDA a trava da esteira (posse
+     passada no fim dela, batimento desde já). Disparado pelo botão do painel
+     ou no terminal, sobre uma busca já coletada, ele a TOMA — e se houver uma
+     busca rodando, recusa antes de gastar uma chamada, com a frase da esteira.
+     Até 02/10/2026 este segundo caminho rodava sem trava nenhuma. */
+  var posse = { ok: true };
+  try { posse = require("../nucleo/trava.js").tomarParaConferir(); }
+  catch (e) { posse = { ok: false, mensagem: "Não foi possível confirmar a trava da busca. Tente novamente antes de conferir." }; }
+  if (!posse.ok) {
+    console.error("\n⛔ " + posse.mensagem);
+    process.exit(1);
+  }
 
+  /* SEM IDS, O QUE O BOTÃO PROMETE — e não tudo que está em disco.
+     O botão diz "Conferir as fotos dos N produtos" contando os produtos do
+     painel ainda sem veredito; a tarefa que ele dispara chega aqui sem ids.
+     Até 02/10/2026, sem ids, a ficha saía para todos os produtos da busca e a
+     conferência percorria TODAS as fichas do fichas.json — na T28, o botão
+     disse 29, a ficha rodou 60 e a conferência passou por 122, re-julgando um
+     produto de uma busca antiga. Agora os dois perguntam ao nucleo/a-conferir.js:
+     o número da tela e os ids daqui são a mesma conta. */
+  if (!ids.length) {
+    var pendente = require("../nucleo/a-conferir.js").doDisco(RAIZ);
+    ids = pendente ? pendente.ids : [];
+    if (!ids.length) {
+      log("nada a conferir: " + (pendente
+        ? "os " + pendente.total + " produtos do painel já têm o veredito das fotos"
+        : "não há painel montado (data.js) para dizer o que conferir"));
+      try { require("../nucleo/trava.js").soltar(); } catch (e) {}
+      return;
+    }
+    log("conferindo os " + ids.length + " produto(s) do painel ainda sem veredito" +
+      " (o mesmo número do botão: " + pendente.faltam + " de " + pendente.total + ")");
+  }
+
+  /* SÓ QUEM TEM FINALISTA GANHA FICHA (corte 1, 13/11/2026). O produto em que
+     nenhum candidato fecha a margem mínima com o próprio preço, ou cuja
+     demanda o corte de visitas vai esconder, não vai à IA — nem para a ficha.
+     Ver nucleo/finalistas.js. Sem conseguir ler o resultado, ele segue (na
+     dúvida, a conferência roda como antes). */
+  var comFinalista = ids.filter(function (id) {
+    try {
+      var res = JSON.parse(fs.readFileSync(path.join(RAIZ, "dados", "resultados", id + ".json"), "utf8").replace(/^﻿/, ""));
+      var visao = require("../nucleo/visao.js");
+      var cands = (res.candidatos || []).filter(function (c) { return !c.cortado && c.img && !visao.julgadoPorPessoa(c); });
+      var plano = require("../nucleo/finalistas.js").filaDoProduto(RAIZ, res, { nome: res.nome }, { candidatos: cands });
+      return !plano.demandaReprovada && plano.fila.length > 0;
+    } catch (e) { return true; }
+  });
+  if (comFinalista.length < ids.length) {
+    log((ids.length - comFinalista.length) + " de " + ids.length + " produto(s) sem finalista " +
+      "(margem ou demanda abaixo das Regras) — não vão à IA");
+  }
+
+  try {
+    if (comFinalista.length) {
+      log("1/3 · escrevendo a ficha de cada produto com finalista");
+      await rodar("ficha-produto.js", comFinalista);
+    }
     log("2/3 · medindo os candidatos contra a ficha");
-    rodar("conferir-candidatos.js", ids);
+    await rodar("conferir-candidatos.js", ids);
   } catch (e) {
     log("a conferência falhou: " + String(e.message).slice(0, 120));
   }
@@ -173,7 +241,23 @@ if (require.main !== module) return;
   }
 
   log("conferência por ficha em " + ((Date.now() - t0) / 1000).toFixed(1) + "s");
+  /* o custo medido desta busca (corte 7) — a mesma frase que vai à tela */
+  try {
+    var CustoIA = require("../nucleo/custo-ia.js");
+    var frase = CustoIA.frase(CustoIA.somar(CustoIA.buscaAtual(RAIZ), RAIZ));
+    if (frase) log(frase);
+    /* e na tela, também quando o painel não foi remontado acima (sem
+       veredito novo, remontagem que falhou): só o campo do custo, só no
+       painel desta busca — ver atualizarNoPainel. JOOM_SEM_REMONTAR promete
+       não mexer no painel no ar, e é respeitado. */
+    if (!process.env.JOOM_SEM_REMONTAR) CustoIA.atualizarNoPainel(RAIZ);
+  } catch (e) { /* medir nunca derruba a conferência */ }
 
-  /* Fora do try de propósito — ver o cabeçalho. */
+  /* Fora do try de propósito — ver o cabeçalho.
+     Aqui os processos que esta conferência disparou já terminaram (o `await
+     rodar` e os `execFileSync` acima esperam por eles). Se a trava ainda é da
+     esteira, o soltar() não solta nada e deixa o atestado de saída limpa ao
+     lado do lock: é por ele que a saída da esteira libera a próxima busca sem
+     depender da lista de processos do sistema (LUC-511). */
   try { require("../nucleo/trava.js").soltar(); } catch (e) {}
 })();

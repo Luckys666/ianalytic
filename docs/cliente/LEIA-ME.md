@@ -1,45 +1,49 @@
 # IAnalytic — por dentro da busca
 
 Este documento é para quem quer entender, ou ajustar, o que acontece entre
-clicar em **Procurar produto** e os cards aparecerem na tela. Para instalar,
+conectar as duas contas na aba **Conexões**, abrir **Buscar**, clicar em
+**Procurar produto** e os resultados aparecerem na tela. O formulário continua
+visível, mas fica desabilitado quando o painel identifica Joom Pulse ou JoomPro
+desconectada. Se a conferência está em andamento ou fica inconclusiva, ele pode
+ficar liberado; isso não confirma que as contas estão conectadas. Para instalar,
 veja o [README](../../README.md); para o passo a passo do dia a dia, o
 [GUIA](GUIA.md).
 
 Joom Pulse e JoomPro são serviços da Joom: é de lá que vêm, respectivamente, a
-demanda do Mercado Livre e o custo de importação.
+demanda do Mercado Livre e o custo de importação. São serviços de terceiros,
+com as regras deles.
 
 ---
 
 ## Quem roda a busca
 
 O painel **registra** o pedido — a palavra-chave ou as fotos que você enviou — e
-manda executá-lo no mesmo clique. Quem executa não é o servidor: essa fronteira
-é de propósito, porque um servidor HTTP que roda comandos é um servidor HTTP que
-roda comandos, mesmo escutando só em `127.0.0.1`.
+manda executá-lo no mesmo clique. O servidor inicia o vigia, um processo
+separado que aceita somente as tarefas da lista do programa. O painel escolhe
+uma tarefa dessa lista, sem enviar comandos para executar.
 
 O trabalho é dividido em três:
 
     o painel    pede uma tarefa de uma lista fechada
-    o servidor  grava o pedido, e não executa nada
+    o servidor  grava o pedido e inicia o vigia
     o vigia     lê o pedido, executa e escreve o andamento
 
 O vigia é um processo à parte, e sobe junto quando o painel é aberto pelo atalho
 de duplo clique (`IAnalytic.cmd` / `IAnalytic.command`) ou pelo
-`node abrir-painel.js`. Subir só o `server.js` deixa o painel sem braço: o
-pedido é gravado e ninguém o pega.
+`node abrir-painel.js`. O comando `node server.js` também inicia o vigia.
 
 ```bash
 node abrir-painel.js                        # painel + vigia, em http://localhost:8777
-node server.js                              # só o painel — os botões pedem e ninguém executa
+node server.js                              # painel e executor das tarefas
 node scripts/buscar.js "tesoura de poda"    # a busca inteira, a partir da palavra
 node scripts/buscar.js                      # a mesma coisa, usando o pedido do painel
 node scripts/modo-foto.js                   # a busca inteira, a partir da foto do pedido
 ```
 
-Se você clicar em Procurar produto e a barra de andamento não sair do lugar por
-uns quarenta segundos, o próprio painel explica: o pedido ficou guardado e
-ninguém o pegou. O aviso vem com um botão que inicia a busca — é o plano B de
-quando não há vigia de pé, não o caminho normal.
+Se a busca ficar na fila e o painel avisar que ninguém pegou o pedido,
+feche a janela preta IAnalytic (ou o Terminal no Mac/Linux) que iniciou o
+programa e abra novamente pelo atalho. Se abriu pelo agente, peça a ele para
+reiniciar o painel desta pasta. Sem agente nem janela preta, reinicie o computador.
 
 **Uma busca por vez, e o programa trava isso.** O pedido ativo, a fila e o
 `data.js` são de uma busca só. Começar outra enquanto uma roda é recusado, com o
@@ -62,11 +66,9 @@ Uma busca por palavra-chave faz, nesta ordem:
 1. **Pergunta pelo lado da venda.** Pela Joom Pulse, quais anúncios do Mercado
    Livre têm o termo no título — e monta a fila da busca. O filtro é literal:
    cada palavra do termo precisa aparecer no nome do anúncio. Quem responde é a
-   sessão do navegador — a mesma que a busca por foto usa. Em máquina que ainda
-   não fez esse login, o MCP `joompulse` do Claude Code serve de reserva.
-2. **Mede a demanda**, três coisas nesta ordem: a comissão real daquele anúncio
-   (ela varia por categoria e por tipo de anúncio, não é um número fixo), as
-   avaliações e as visitas.
+   sessão do navegador — a mesma que a busca por foto usa. Sem esse login,
+   conecte a Joom Pulse pelo IAnalytic. Logins de outros programas não são usados.
+2. **Lê a comissão da tabela oficial por categoria e tipo**, com fonte e data, sem login do Mercado Livre. Sem cobertura, usa o percentual da Memória de custos e identifica esse padrão. O Mercado Livre não informa mais visitas e avaliações.
 3. **Roda a esteira** — o nome que damos aos passos que trazem o custo e montam
    o painel: sobe as fotos de cada anúncio na JoomPro e traz os candidatos com o
    preço real → monta a conta → escolhe os fornecedores de cada card → gera o
@@ -100,15 +102,26 @@ casos reais para provar isso: `node scripts/testar-funcao.js`.
 
 **Pela foto.** Compara a foto do anúncio com a de cada candidato e confirma se é
 o **mesmo modelo**, não só a mesma categoria. É o que separa margem real de
-margem falsa.
+margem falsa. A conferência por foto precisa do **Claude Code instalado e
+logado** e usa créditos da sua conta; sem ele, as fotos não são conferidas e,
+com a exigência de aprovação ligada por padrão, produtos sem confirmação
+ficam fora dos cards e são contados entre os cortados.
 
-Essa segunda camada **vem desligada** neste pacote, porque ela consome créditos
-da sua conta de IA e acrescenta uns 3,5 minutos à busca. Para ligar, há dois
-caminhos:
+Essa segunda camada **vem ligada** neste pacote. Precisa do Claude Code instalado e com sua conta conectada neste computador.
+Consome o uso pago da conta do Claude (assinatura ou créditos de API). O tempo varia conforme a quantidade de produtos e fornecedores
+e a disponibilidade do Claude. Vem ligada mesmo assim porque é ela que sustenta a
+promessa do painel: sem a conferência por foto, o fornecedor mais barato que
+"parece" o produto entra no card, e a margem que você lê é de outra peça.
 
-- na aba **Regras da busca** do painel, em *Refino de visão* — fica ligada para
-  as próximas buscas;
-- só numa busca: `JOOM_VISAO=1 node scripts/buscar.js "tesoura de poda"`.
+Se quiser desligar — para uma busca rápida, ou para poupar créditos:
+
+- na aba **Regras da busca** do painel, em *Conferência por foto (Refino de visão)* — vale para as
+  próximas buscas, e o ajuste é seu (fica em `config/regras.json`);
+- ou, deixando a regra desligada, ligar só numa busca:
+  `JOOM_VISAO=1 node scripts/buscar.js "tesoura de poda"`.
+
+Com o refino desligado, desligue também *Exigir visão aprovada* — ela depende
+dele: sem conferência, não há fornecedor conferido para aprovar.
 
 A mesma aba escolhe qual modelo de IA faz a comparação. O padrão é o mais
 preciso, e foi escolhido por um caso concreto: distinguir prata de dourado na
@@ -134,12 +147,11 @@ Como vem de fábrica:
 | regra | como vem | o que faz |
 |---|---|---|
 | Contribuição mínima | 25% | abaixo disso o produto não vira card — vai para a lista de "sem margem", nunca some calado |
-| Demanda mínima | 5 visitas/dia | só é aplicada quando alguma visita foi medida; sem a conta do ML conectada o corte não roda e o painel diz isso |
 | Fornecedores por card | 3 | quantos aparecem de cara; o resto fica atrás de um clique |
-| Exigir visão aprovada | desligado | só entra fornecedor que a comparação de fotos confirmou — exige ter rodado com o refino ligado |
-| Refino de visão | desligado | a comparação de fotos descrita acima |
+| Conferência por foto (Refino de visão) | **ligado** | a comparação de fotos descrita acima. O tempo varia conforme a quantidade de produtos e fornecedores e a disponibilidade do Claude e consome o uso pago da conta do Claude (assinatura ou créditos de API) — mas é o que separa margem real de margem de outro produto |
+| Exigir visão aprovada | **ligado** | O produto só aparece se o fornecedor em destaque foi aprovado pela comparação de fotos ou pela ficha. Fornecedores ainda não conferidos podem aparecer abaixo dele. Sem essa aprovação, o produto fica de fora. |
 
-Corte não é sumiço. Os produtos que ficaram abaixo da margem ou da demanda
+Corte não é sumiço. Os produtos que ficaram abaixo da margem
 aparecem no painel atrás de um clique, com o quanto faltou em cada um — e isso
 vale também quando NENHUM passou e a tela diz "nenhum produto foi encontrado".
 É por ali que se vê se o corte é que está apertado demais para o nicho: um
@@ -155,9 +167,9 @@ o painel avisa na tela quando isso está acontecendo.
 
 | variável | efeito |
 |---|---|
-| `JOOM_VISAO=1` | liga a comparação de fotos nessa busca |
+| `JOOM_VISAO=1` | liga a comparação de fotos nessa busca; com o painel aberto com ela, vale para todas as buscas dele. Para desligar, abra o painel sem a variável e, se a conferência estiver marcada na aba Regras da busca, desmarque lá também |
+| `JOOM_SEM_VISAO=1` | desliga a comparação de fotos por cima de tudo: vale mais que `JOOM_VISAO` e que a aba Regras da busca. Com o painel aberto com ela, a caixinha da conferência fica travada em desligada; para voltar, abra o painel sem a variável |
 | `JOOM_MIN_CONTRIBUICAO_PCT` | piso de margem de contribuição |
-| `JOOM_MIN_VISITAS_DIA` | piso de demanda, em visitas por dia |
 | `JOOM_TETO_FORNECEDORES` | quantos candidatos ficam guardados por produto (padrão 60) |
 | `JOOM_FOTOS_POR_PRODUTO` | quantas fotos do mesmo produto vão à JoomPro (padrão 3, teto 8) |
 | `JOOM_RELATORIO=1` | gera o relatório em HTML e PDF no fim da busca |
@@ -168,6 +180,18 @@ o painel avisa na tela quando isso está acontecendo.
 Quanto sai de cada venda — imposto, comissão padrão, custo operacional, peso — é
 outro assunto e fica na aba **Memória de custos**, em `config/custos.json`.
 Regra é o que você aceita; custo é o que a conta desconta.
+
+Os custos seguem o mesmo trato das regras: `config/custos.json` é **seu**, e o
+peso que você escolhe no card de cada produto vai para `config/pesos.json`, que
+também é seu. Os dois nascem dos padrões que vêm no pacote
+(`config/custos.padrao.json` e `config/pesos.padrao.json`) quando o painel sobe,
+e uma atualização troca só os padrões: o imposto e os pesos que você informou
+ficam.
+
+Vale o mesmo para os limiares e pesos do Pulse Index, que a pré-análise
+(`node scripts/pre-analise.js`) usa e que se ajustam à mão: o seu é o
+`config/pre-analise.json`, que nasce do `config/pre-analise.padrao.json` — e a
+atualização não passa por cima dele.
 
 ---
 
@@ -190,7 +214,8 @@ ninguém e não coloque no git — o `.gitignore` que vem no pacote já protege 
 arquivos, e é por isso que ele acompanha a distribuição.
 
 O painel escuta só em `127.0.0.1`, de propósito. Trocar por `0.0.0.0` deixa
-qualquer um na mesma rede baixar esses arquivos pela porta 8777.
+qualquer um na mesma rede acessar os dados do painel, as fotos enviadas e os
+botões de tarefa pela porta 8777.
 
 ---
 
@@ -203,5 +228,5 @@ palavra ampla.
 
 O painel não espera o fim de tudo para aparecer: ele sobe assim que a esteira
 monta o resultado com a peneira do título aplicada, e se remonta sozinho quando
-a comparação de fotos termina. Ligada, ela acrescenta cerca de **3,5 minutos** e
-roda em segundo plano — os cards já estão na tela enquanto isso.
+a comparação de fotos termina. O tempo varia conforme a quantidade de produtos e fornecedores e a disponibilidade do Claude.
+Ela roda em segundo plano — os cards já estão na tela enquanto isso.

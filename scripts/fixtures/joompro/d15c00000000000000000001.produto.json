@@ -1,0 +1,172 @@
+{
+ "_nota": "Resposta SINTÉTICA no formato de POST /main-api/products/<id>: mesmas chaves, tipos e aninhamento medidos na JoomPro em 01/10/2026, com ids, nomes, preços e imagens inventados. É o molde do data.demo.js — estrutura real, dado inventado —, porque arquivo versionado é arquivo distribuído (LICENSE, condição 2).",
+ "payload": {
+  "id": "d15c00000000000000000001",
+  "name": "Disco de corte de teste para esmerilhadeira angular",
+  "engName": "Test cutting disc for angle grinder",
+  "description": "Produto de teste da trava testar-variantes.",
+  "mainImage": {
+   "id": "https://example.com/img/:disco-teste",
+   "images": [
+    {
+     "width": 100,
+     "height": 100,
+     "url": "https://example.com/img/disco-teste_100_100.webp"
+    },
+    {
+     "width": 400,
+     "height": 400,
+     "url": "https://example.com/img/disco-teste_400_400.webp"
+    }
+   ],
+   "extraImages": {
+    "jpeg": [
+     {
+      "width": 400,
+      "height": 400,
+      "url": "https://example.com/img/disco-teste_400_400.jpeg"
+     }
+    ]
+   }
+  },
+  "defaultVariantId": "d15c000000000000000000a1",
+  "pricingCurrency": "RUB",
+  "inStock": true,
+  "attributes": [
+   {
+    "key": "Marca",
+    "value": "Marca de teste"
+   },
+   {
+    "key": "Especificações",
+    "value": "107, 115, 125 e 180 mm"
+   }
+  ],
+  "variants": [
+   {
+    "id": "d15c000000000000000000a1",
+    "productId": "d15c00000000000000000001",
+    "mainImage": {
+     "id": "https://example.com/img/:disco-teste-1",
+     "images": [
+      {
+       "width": 100,
+       "height": 100,
+       "url": "https://example.com/img/disco-teste-1_100_100.webp"
+      },
+      {
+       "width": 800,
+       "height": 800,
+       "url": "https://example.com/img/disco-teste-1_original.webp"
+      }
+     ]
+    },
+    "mainAttribute": {
+     "id": "9001",
+     "key": "Especificações",
+     "value": "Disco 107*1.2*16mm (800 pieces/box)"
+    },
+    "pricing": [
+     11.5
+    ],
+    "samplePrice": {
+     "amount": 11.5,
+     "ccy": "RUB"
+    }
+   },
+   {
+    "id": "d15c000000000000000000a2",
+    "productId": "d15c00000000000000000001",
+    "mainImage": {
+     "id": "https://example.com/img/:disco-teste-2",
+     "images": [
+      {
+       "width": 100,
+       "height": 100,
+       "url": "https://example.com/img/disco-teste-2_100_100.webp"
+      },
+      {
+       "width": 800,
+       "height": 800,
+       "url": "https://example.com/img/disco-teste-2_original.webp"
+      }
+     ]
+    },
+    "mainAttribute": {
+     "id": "9002",
+     "key": "Especificações",
+     "value": "Disco 115*1.2*22mm (600 pieces/box)"
+    },
+    "pricing": [
+     15.2
+    ],
+    "samplePrice": {
+     "amount": 15.2,
+     "ccy": "RUB"
+    }
+   },
+   {
+    "id": "d15c000000000000000000a3",
+    "productId": "d15c00000000000000000001",
+    "mainImage": {
+     "id": "https://example.com/img/:disco-teste-3",
+     "images": [
+      {
+       "width": 100,
+       "height": 100,
+       "url": "https://example.com/img/disco-teste-3_100_100.webp"
+      },
+      {
+       "width": 800,
+       "height": 800,
+       "url": "https://example.com/img/disco-teste-3_original.webp"
+      }
+     ]
+    },
+    "mainAttribute": {
+     "id": "9003",
+     "key": "Especificações",
+     "value": "Disco 125*1.2*22mm (400 pieces/box)"
+    },
+    "pricing": [
+     18.9
+    ],
+    "samplePrice": {
+     "amount": 18.9,
+     "ccy": "RUB"
+    }
+   },
+   {
+    "id": "d15c000000000000000000a4",
+    "productId": "d15c00000000000000000001",
+    "mainImage": {
+     "id": "https://example.com/img/:disco-teste-4",
+     "images": [
+      {
+       "width": 100,
+       "height": 100,
+       "url": "https://example.com/img/disco-teste-4_100_100.webp"
+      },
+      {
+       "width": 800,
+       "height": 800,
+       "url": "https://example.com/img/disco-teste-4_original.webp"
+      }
+     ]
+    },
+    "mainAttribute": {
+     "id": "9004",
+     "key": "Especificações",
+     "value": "Disco 180*1.6*22mm (300 pieces/box)"
+    },
+    "pricing": [
+     30.4
+    ],
+    "samplePrice": {
+     "amount": 30.4,
+     "ccy": "RUB"
+    }
+   }
+  ]
+ }
+}

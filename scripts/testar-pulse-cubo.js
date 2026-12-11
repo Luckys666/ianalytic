@@ -24,6 +24,8 @@ var Cubo = require("../nucleo/pulse-cubo.js");   /* reatribuído abaixo quando n
 
 var erros = 0;
 var casos = 0;
+/* declarada aqui em cima: o fecharTrava() pode ser chamado antes da linha dele */
+var esperaTestada = null;
 
 function conferir(rotulo, obtido, esperado) {
   casos++;
@@ -210,12 +212,12 @@ var Mercado = require("../scripts/mercado-joompulse.js");
    token que ele não promete guardar — foi de onde viemos. */
 conferir("com sessão em disco, a porta é a da sessão",
   Mercado.escolherFonte({ temSessao: true }), "sessao");
-conferir("sem sessão, cai no MCP em vez de desistir",
-  Mercado.escolherFonte({ temSessao: false }), "mcp");
+conferir("sem sessão, continua exigindo o login do IAnalytic",
+  Mercado.escolherFonte({ temSessao: false }), "sessao");
 
 /* Escape para depurar e para comparar as duas fontes lado a lado. */
-conferir("JOOM_CUBO=mcp força o MCP mesmo com sessão",
-  Mercado.escolherFonte({ temSessao: true, JOOM_CUBO: "mcp" }), "mcp");
+conferir("JOOM_CUBO=mcp não importa credenciais externas",
+  Mercado.escolherFonte({ temSessao: true, JOOM_CUBO: "mcp" }), "sessao");
 conferir("JOOM_CUBO=sessao força a sessão mesmo sem ela (para o erro ser claro)",
   Mercado.escolherFonte({ temSessao: false, JOOM_CUBO: "sessao" }), "sessao");
 
@@ -238,8 +240,16 @@ var rotasVistas = [];
    — testar a frase de erro isolada diria que a peça funciona, que é o que já
    se sabia. */
 var proximoStatus = 200;
+/* quantas respostas "Continue wait" o servidor dá antes da resposta boa —
+   é o CubeJS dizendo que ainda está calculando (defeito de 10/12/2026) */
+var continueWaitPendentes = 0;
 var servidor = http.createServer(function (req, res) {
   rotasVistas.push(req.url);
+  if (continueWaitPendentes > 0) {
+    continueWaitPendentes--;
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ error: "Continue wait" }));
+  }
   if (proximoStatus !== 200) {
     res.writeHead(proximoStatus, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ error: "recusado" }));
@@ -254,12 +264,19 @@ var servidor = http.createServer(function (req, res) {
   res.end(JSON.stringify({ results: [{ query: q, data: [] }] }));
 });
 
-var PORTA_FALSA = Number(process.env.PORTA_TESTE_CUBO) || 8896;
+/* Era `|| 8896` até 01/10/2026: com duas suítes ao mesmo tempo, a segunda
+   morria aqui com EADDRINUSE e a pilha inteira do Node na tela. O servidor
+   de mentira vive neste processo, então a porta é pedida ao sistema e o
+   endereço sai dela. PORTA_TESTE_CUBO ainda fixa a porta. */
+var PORTA_FALSA = Number(process.env.PORTA_TESTE_CUBO) || 0;
 
 function comServidor(fn) {
   return new Promise(function (ok, falhou) {
+    /* porta ocupada (só com a fixada à mão) cai no catch de quem chama, que a
+       conta como erro com uma frase — não como exceção sem dono */
+    servidor.once("error", falhou);
     servidor.listen(PORTA_FALSA, "127.0.0.1", function () {
-      process.env.JOOM_PULSE_BASE = "http://127.0.0.1:" + PORTA_FALSA;
+      process.env.JOOM_PULSE_BASE = "http://127.0.0.1:" + servidor.address().port;
       Promise.resolve()
         .then(fn)
         .then(function (r) { servidor.close(); ok(r); },
@@ -300,6 +317,45 @@ if (temPlaywright && !Cubo.temSessao()) {
     delete require.cache[require.resolve("../nucleo/pulse-cubo.js")];
     Cubo = require("../nucleo/pulse-cubo.js");
   } catch (e) { /* sem tmp: cai no aviso de sempre */ }
+}
+
+/* ── A POLÍTICA DE ESPERA, SEM REDE (roda em toda máquina) ──
+   O comEspera() é a única cópia do laço do "Continue wait": o consultar() da
+   busca e o loja-pulse.js a usam. Aqui ela roda com um relógio de mentira. */
+async function testesDaEspera() {
+  console.log("\no \"Continue wait\" do cubo é espera, não recusa");
+  var dormidas = [];
+  function relogio(ms) { dormidas.push(ms); return Promise.resolve(); }
+
+  var respostas = [{ error: "Continue wait" }, { error: "Continue wait" }, { results: [] }];
+  var pedidos = 0;
+  var r = await Cubo.comEspera(function () { return Promise.resolve(respostas[pedidos++]); },
+    { esperar: relogio });
+  conferir("pergunta de novo até a resposta boa", pedidos, 3);
+  conferir("e devolve a resposta boa", r, { results: [] });
+  conferir("com espera crescente entre as tentativas", dormidas, [1500, 2400]);
+
+  pedidos = 0; dormidas = [];
+  var erroTeto = null;
+  try {
+    await Cubo.comEspera(function () { pedidos++; return Promise.resolve({ error: "Continue wait" }); },
+      { esperar: relogio });
+  } catch (e) { erroTeto = e.message; }
+  conferir("tem teto: pergunta " + Cubo.TENTATIVAS_ESPERA + " vezes e desiste", pedidos, Cubo.TENTATIVAS_ESPERA);
+  conferir("e não dorme depois da última", dormidas.length, Cubo.TENTATIVAS_ESPERA - 1);
+  conferir("e diz que ainda estava calculando, sem chamar de recusa",
+    /ainda estava calculando/.test(erroTeto || "") && !/recusou/.test(erroTeto || ""), true);
+
+  pedidos = 0;
+  var outro = await Cubo.comEspera(function () { pedidos++; return Promise.resolve({ error: "Cube 'X' not found" }); },
+    { esperar: relogio });
+  conferir("erro de verdade não é repetido: volta na primeira", pedidos, 1);
+  conferir("e chega inteiro a quem traduz (o emColunar diagnostica)", outro, { error: "Cube 'X' not found" });
+
+  var fonteLoja = fs.readFileSync(path.join(__dirname, "..", "nucleo", "loja-pulse.js"), "utf8");
+  conferir("o loja-pulse.js usa a mesma função, sem laço próprio",
+    /Cubo\.comEspera\(/.test(fonteLoja) &&
+    !/continue wait/i.test(fonteLoja.replace(/\/\*[\s\S]*?\*\//g, "")), true);
 }
 
 if (!temPlaywright) {
@@ -350,6 +406,20 @@ if (!temPlaywright) {
     conferir("e diz quantos valores o filtro tinha", /100 valores/.test(erro403 || ""), true);
     conferir("e manda dividir em lotes", /lotes menores/.test(erro403 || ""), true);
     proximoStatus = 200;
+
+    /* ── "CONTINUE WAIT" NÃO É RECUSA ──
+       Em 10/12/2026 a busca de prova "escova churrasqueira" morreu na primeira
+       tentativa com "o cubo recusou a consulta: Continue wait". O CubeJS
+       responde isso enquanto ainda calcula; o loja-pulse.js já esperava e
+       perguntava de novo, o consultar() desistia na hora. */
+    continueWaitPendentes = 1;
+    var erroEspera = null, respostaEspera = null;
+    try {
+      respostaEspera = await Cubo.consultar({ dimensions: ["MlbCategoryShop.categoryId"] });
+    } catch (e) { erroEspera = e.message; }
+    conferir("consultar() espera o \"Continue wait\" e pergunta de novo", erroEspera, null);
+    conferir("e devolve a resposta que veio depois", !!(respostaEspera && respostaEspera.columns), true);
+    continueWaitPendentes = 0;
   }).then(function () {
     var pedida = rotasVistas.join(" ");
 
@@ -373,6 +443,14 @@ if (!temPlaywright) {
 }
 
 function fecharTrava() {
+  if (!esperaTestada) {
+    esperaTestada = testesDaEspera().then(fecharTrava, function (e) {
+      console.log("  ERRO a política de espera estourou: " + e.message);
+      erros++; casos++;
+      fecharTrava();
+    });
+    return;
+  }
   if (erros) {
     console.error("\n" + erros + " de " + casos + " casos falharam.");
     console.error("Trocar a fonte do cubo sem traduzir o formato dá produto sem preço, não erro.");

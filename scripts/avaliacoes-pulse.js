@@ -30,11 +30,12 @@
 
 var fs = require("fs");
 var path = require("path");
-var pulse = require("./mercado-joompulse.js");
 
 var RAIZ = path.join(__dirname, "..");
-var ARQ_MELI = path.join(RAIZ, "dados", "fila", "meli.json");
-var SAIDA = path.join(RAIZ, "dados", "fila", "avaliacoes.json");
+var Demanda = require("../nucleo/demanda.js");
+var FILA = process.env.JOOM_DEMANDA_DIR || path.join(RAIZ, "dados", "fila");
+var ARQ_MELI = path.join(FILA, "meli.json");
+var SAIDA = path.join(FILA, "avaliacoes.json");
 
 function lerJson(p) { return JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, "")); }
 
@@ -48,9 +49,11 @@ function inicioDaJanela() {
   return d.toISOString().slice(0, 10);
 }
 
-(async function () {
+async function main(opcoes) {
+  opcoes = opcoes || {};
+  var pulse = opcoes.pulse || require("./mercado-joompulse.js");
   var meli;
-  try { meli = lerJson(ARQ_MELI); }
+  try { meli = opcoes.fila || lerJson(ARQ_MELI); }
   catch (e) {
     console.error("sem dados/fila/meli.json — rode a esteira antes.");
     process.exit(1);
@@ -72,12 +75,17 @@ function inicioDaJanela() {
     limit: 100
   });
 
-  var porId = {};
+  var porId = {}, estados = {}, quando = opcoes.quando || new Date().toISOString();
+  function estado(valor, motivo) { return Demanda.normalizar({estado: motivo ? "indisponivel" : "medida", motivo: motivo || null, valor: valor, fonte: "joom_pulse", pedido: meli.pedido, quando: quando, escopo: "desconhecido"}); }
+  ids.forEach(function(id) { estados[id] = estado(null, "ausente"); });
   resumo.forEach(function (r) {
+    estados[r.id] = estado(typeof r.reviewsCount === "number" && isFinite(r.reviewsCount) && r.reviewsCount >= 0 ? Math.round(r.reviewsCount) : null, r.reviewsCount == null ? "ausente" : null);
+    estados[r.id].componentes = {serie:estado(null,"ausente")};
+    if (estados[r.id].valor === null) return;
     porId[r.id] = {
-      total: r.reviewsCount != null ? Math.round(r.reviewsCount) : 0,
+      total: estados[r.id].valor,
       media: r.reviewsRating != null ? Math.round(r.reviewsRating * 10) / 10 : null,
-      estrelas: [0, 0, 0, 0, 0],   /* o cubo não guarda a distribuição */
+      estrelas: null,   /* o cubo não guarda a distribuição */
       porMes: {},
       fonte: "joompulse"
     };
@@ -120,6 +128,7 @@ function inicioDaJanela() {
       });
       tudo = tudo.concat(linhas);
       if (linhas.length < 100) break;
+      if (pagina === 2) tudo._parcial = true;
     }
     return tudo;
   }
@@ -129,7 +138,7 @@ function inicioDaJanela() {
     if (!porId[id]) continue;
     var serie;
     try { serie = await serieDe(id); }
-    catch (e) { falhas++; continue; }
+    catch (e) { falhas++; estados[id].componentes.serie = estado(null, /timeout|abort/i.test(e.name + " " + e.message) ? "timeout" : "erro_rede"); continue; }
     if (!serie.length) continue;
 
     /* Último valor de cada mês. A série é ESPARSA (faltam dias), então não dá
@@ -139,13 +148,16 @@ function inicioDaJanela() {
       var quando = String(l.date || "").slice(0, 10);
       var mes = quando.slice(0, 7);
       var valor = l.reviewsCount;
-      if (!mes || valor == null) return;
+      if (!mes || typeof valor !== "number" || !isFinite(valor) || valor < 0) return;
       if (!fimDoMes[mes] || quando >= fimDoMes[mes].quando) fimDoMes[mes] = { quando: quando, valor: valor };
     });
 
     var meses = Object.keys(fimDoMes).sort();
+    estados[id].componentes.serie = estado(null, "ausente");
+    var acumuladoCaiu = false;
     for (var k = 1; k < meses.length; k++) {
       var delta = fimDoMes[meses[k]].valor - fimDoMes[meses[k - 1]].valor;
+      if (delta < 0) acumuladoCaiu = true;
       /* Delta negativo acontece de verdade: este acumulado já caiu de 364 para
          207 numa virada de ano (avaliação removida, troca de catálogo). Não é
          "menos avaliações naquele mês" — é dado que não dá para interpretar,
@@ -165,10 +177,19 @@ function inicioDaJanela() {
        pior do que gráfico nenhum. */
     var mesesMontados = Object.keys(porId[id].porMes);
     var somaMeses = mesesMontados.reduce(function (s, m) { return s + porId[id].porMes[m]; }, 0);
-    if (mesesMontados.length && somaMeses > porId[id].total) {
+    if (meses.length >= 2) {
+      estados[id].componentes.serie = estado(somaMeses);
+      estados[id].componentes.serie.serie = porId[id].porMes;
+      if (serie._parcial) {
+        estados[id].componentes.serie.estado = "parcial";
+        estados[id].componentes.serie.motivo = "paginacao_parcial";
+      }
+    }
+    if (acumuladoCaiu || (mesesMontados.length && somaMeses > porId[id].total)) {
       porId[id].porMes = {};
-      porId[id].serieDescartada = "a soma dos meses (" + somaMeses + ") passou o total (" +
-        porId[id].total + ") — acumulado da fonte não é monotônico";
+      porId[id].serieDescartada = acumuladoCaiu ? "acumulado da fonte diminuiu; serie nao interpretavel" :
+        "a soma dos meses (" + somaMeses + ") passou o total (" + porId[id].total + ") — acumulado da fonte não é monotônico";
+      estados[id].componentes.serie = estado(null,"resposta_invalida");
       incoerentes++;
     } else if (mesesMontados.length) {
       comSerie++;
@@ -182,21 +203,24 @@ function inicioDaJanela() {
   var itens = {};
   ids.forEach(function (id) { if (porId[id]) itens[id] = porId[id]; });
 
-  fs.mkdirSync(path.dirname(SAIDA), { recursive: true });
-  fs.writeFileSync(SAIDA, JSON.stringify({
+  var saida = {
     _nota: "Avaliações da JoomPulse, NÃO da API oficial do Mercado Livre — o " +
            "endpoint /reviews/item devolve 403 para aplicação não certificada " +
            "(verificado em 08/08/2026). Contagem e nota são dados reais do " +
            "cubo; a distribuição por estrela não existe nessa fonte.",
     fonte: "joompulse",
-    quando: new Date().toISOString(),
-    itens: itens
-  }, null, 2), "utf8");
+    quando: quando, pedido: meli.pedido,
+    itens: itens, estados: estados, resumoDemanda: Demanda.resumir(Object.values(estados))
+  };
+  if (!opcoes.semGravar) { fs.mkdirSync(path.dirname(SAIDA), {recursive:true}); fs.writeFileSync(SAIDA,JSON.stringify(saida,null,2),"utf8"); }
 
   var comNota = Object.keys(itens).filter(function (k) { return itens[k].media != null; }).length;
   console.log("dados/fila/avaliacoes.json escrito · " + Object.keys(itens).length +
     " anúncios · " + comNota + " com nota · " + comSerie + " com série mensal");
-})().catch(function (e) {
+  return saida;
+}
+module.exports = {main:main};
+if (require.main === module) main().catch(function (e) {
   console.error("avaliacoes-pulse falhou: " + (e && e.message ? e.message : e));
   process.exit(1);
 });

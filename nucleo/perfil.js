@@ -29,33 +29,12 @@
 
 var fs = require("fs");
 var path = require("path");
-var os = require("os");
 
 var RAIZ = path.join(__dirname, "..");
 
 /* Nome fixo, não configurável à toa: o valor de um padrão é todo mundo achar
    no mesmo lugar. Para casos pontuais existe a variável de ambiente. */
 var PADRAO = path.join(RAIZ, "_browser_profile");
-
-/* Legado: onde o extrair-sessao.js procurava antes. Continua na lista para não
-   quebrar quem já tinha a sessão lá. */
-function legadoMcp() {
-  if (!process.env.LOCALAPPDATA) return null;
-  var base = path.join(process.env.LOCALAPPDATA, "ms-playwright-mcp");
-  if (!fs.existsSync(base)) return null;
-  /* aquela pasta guarda VÁRIOS perfis; vale o mais recente */
-  try {
-    var dirs = fs.readdirSync(base)
-      .map(function (n) {
-        var p = path.join(base, n);
-        try { return fs.statSync(p).isDirectory() ? { p: p, m: fs.statSync(p).mtimeMs } : null; }
-        catch (e) { return null; }
-      })
-      .filter(Boolean)
-      .sort(function (a, b) { return b.m - a.m; });
-    return dirs.length ? dirs[0].p : null;
-  } catch (e) { return null; }
-}
 
 /* Um perfil "existe de verdade" quando tem banco de cookies — pasta vazia é
    perfil que nunca foi usado, e tratá-la como válida faria a esteira abrir um
@@ -66,7 +45,7 @@ function temCookies(dir) {
     .some(function (rel) { return fs.existsSync(path.join(dir, rel.replace(/\//g, path.sep))); });
 }
 
-/* Ordem: o que a pessoa mandou > o padrão do projeto > o legado do MCP.
+/* Ordem: o que a pessoa mandou > o padrão do projeto.
    `paraCriar` devolve o padrão mesmo sem cookies — é o caminho de quem ainda
    vai logar pela primeira vez. */
 function resolver(opcoes) {
@@ -77,10 +56,6 @@ function resolver(opcoes) {
   }
   if (temCookies(PADRAO)) {
     return { caminho: PADRAO, origem: "padrão do projeto (_browser_profile/)", logado: true };
-  }
-  var mcp = legadoMcp();
-  if (temCookies(mcp)) {
-    return { caminho: mcp, origem: "perfil do MCP do Playwright (legado)", logado: true };
   }
   if (opcoes.paraCriar) {
     return { caminho: PADRAO, origem: "padrão do projeto (a criar)", logado: false };

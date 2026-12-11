@@ -32,10 +32,15 @@ var fs = require("fs");
 var os = require("os");
 var path = require("path");
 var http = require("http");
-var childProcess = require("child_process");
+var ServidorDeTeste = require("./servidor-de-teste.js");
 
 var RAIZ = path.join(__dirname, "..");
-var PORTA = Number(process.env.PORTA_TESTE_TELA) || 8898;
+/* Até 01/10/2026 era `|| 8898`. Com outro server.js na porta, as perguntas
+   iam para ele, que lia a pasta de pedidos DELE: 3 de 57 casos reprovavam
+   ("modo" undefined) sem defeito nenhum no produto. Agora a porta vem do
+   próprio servidor de teste, depois de ele provar que é o desta trava (ver
+   servidor-de-teste.js). PORTA_TESTE_TELA ainda fixa a porta. */
+var PORTA = 0;
 var tmp = fs.mkdtempSync(path.join(os.tmpdir(), "joom-tela-"));
 
 var erros = 0;
@@ -145,11 +150,8 @@ conferir("e ela roda SEM --login — é reler o perfil, não logar de novo",
 conferir("a lista fechada conhece o login da Joom Pulse",
   TarefasCx.existe("conectar-joompulse"), true);
 
-/* O conectar-ml NÃO entra, e isso é decisão, não esquecimento: ele termina com
-   alguém colando as chaves da conta no terminal. Quem prova que ele ficaria
-   travado é o testar-tarefas.js, que lê o código; aqui só se cobra que ele
-   continue fora. */
-conferir("o conectar-ml continua FORA da lista — ele termina no teclado",
+/* O login removido não pode reaparecer no catálogo. */
+conferir("o login ML removido continua fora da lista",
   TarefasCx.existe("conectar-ml"), false);
 
 /* O servidor não oferece como TEXTO um comando que a lista fechada sabe
@@ -186,8 +188,8 @@ conferir("e o recado dele é de outro id", /id="prevoo-estado-'/.test(appSrc), t
    Duas significam que alguém pôs de volta a que a tarefa substituiu.
 
    O corpo de cada função é recortado do arquivo antes de medir. Contar no
-   arquivo inteiro somaria a caixa do `npm install` — que é legítima e não tem
-   nada a ver com estas duas. */
+   arquivo inteiro somaria caixas de outros contextos. Instalação incompleta
+   usa orientação própria para reiniciar, sem caixa de comando na tela. */
 function corpoDaFuncao(nome) {
   var i = appSrc.indexOf("\n  function " + nome + "(");
   if (i < 0) return "";
@@ -244,11 +246,6 @@ function pedirJson(rota) {
 
 function pedirProgresso() { return pedirJson("/api/progresso"); }
 
-var env = Object.assign({}, process.env, {
-  PORTA: String(PORTA),
-  JOOM_PEDIDOS_DIR: path.join(tmp, "pedidos")
-});
-
 /* O pedido de mentira nasce pelo nucleo/pedido.js, não escrito à mão: o formato
    do pedido.json é dele, e duas cópias divergem no primeiro campo novo.
 
@@ -258,28 +255,24 @@ var env = Object.assign({}, process.env, {
 process.env.JOOM_PEDIDOS_DIR = path.join(tmp, "pedidos");
 var Pedido = require("../nucleo/pedido.js");
 
-var servidor = childProcess.spawn(process.execPath, [path.join(RAIZ, "server.js")], {
-  cwd: RAIZ, env: env, stdio: "ignore"
-});
-
-function esperarSubir(tentativas) {
-  return new Promise(function (resolve) {
-    function tentar(n) {
-      if (n <= 0) return resolve(false);
-      var s = require("net").connect(PORTA, "127.0.0.1");
-      s.on("connect", function () { s.destroy(); resolve(true); });
-      s.on("error", function () { setTimeout(function () { tentar(n - 1); }, 120); });
-    }
-    tentar(tentativas);
-  });
-}
+var servidor = null;
 
 (async function () {
-  var subiu = await esperarSubir(40);
-  if (!subiu) {
-    console.log("  ERRO o servidor de teste não subiu na porta " + PORTA);
+  var falhaAoSubir = null;
+  try {
+    servidor = await ServidorDeTeste.subir({
+      portaFixa: Number(process.env.PORTA_TESTE_TELA) || 0,
+      env: { JOOM_PEDIDOS_DIR: path.join(tmp, "pedidos") }
+    });
+    PORTA = servidor.porta;
+  } catch (e) { falhaAoSubir = e; }
+
+  if (falhaAoSubir) {
+    console.log("  ERRO o servidor de teste não subiu: " + falhaAoSubir.message);
     erros++; casos++;
   } else {
+    console.log("  --   servidor de teste: pid " + servidor.pid + " na porta " + PORTA +
+      ", e quem responde ali é ele (X-IAnalytic-Pid)");
     Pedido.criar({ palavraChave: "tesoura de poda", fotos: [] });
     var p1 = await pedirProgresso();
     conferir("pedido com palavra → modo \"palavra\"", p1.modo, "palavra");
@@ -287,6 +280,18 @@ function esperarSubir(tentativas) {
     Pedido.criar({ palavraChave: "", fotos: [{ dados: "data:image/png;base64,iVBORw0KGgo=", nome: "x.png" }] });
     var p2 = await pedirProgresso();
     conferir("pedido só com foto → modo \"foto\"", p2.modo, "foto");
+
+    /* LUC-457: com os pedidos em OUTRO DISCO o registro guarda a pasta
+       absoluta, e o servidor juntava com a raiz — o pedido.json não era achado
+       e uma busca só com foto aparecia como "palavra". A pasta absoluta é
+       gravada aqui do jeito que o criar() a grava entre discos, para o caso
+       valer também com um disco só. */
+    var ultimoArq = path.join(tmp, "pedidos", "ULTIMO.json");
+    var registroFoto = JSON.parse(fs.readFileSync(ultimoArq, "utf8"));
+    registroFoto.pasta = path.resolve(path.join(tmp, "pedidos", registroFoto.id)).replace(/\\/g, "/");
+    fs.writeFileSync(ultimoArq, JSON.stringify(registroFoto), "utf8");
+    var p2b = await pedirProgresso();
+    conferir("pedido só com foto, pasta em outro disco → modo \"foto\"", p2b.modo, "foto");
 
     Pedido.criar({ palavraChave: "berloque", fotos: [{ dados: "data:image/png;base64,iVBORw0KGgo=", nome: "x.png" }] });
     var p3 = await pedirProgresso();
@@ -305,13 +310,13 @@ function esperarSubir(tentativas) {
        que a caixa de copiar vivia. */
     var cx = await pedirJson("/api/conexoes");
     var cartoes = [];
-    ["mercadoLivre", "joomPulse", "joomPro"].forEach(function (k) {
+    ["joomPulse", "joomPro"].forEach(function (k) {
       var c = cx[k] || {};
       cartoes.push({ nome: k, dados: c });
       if (c.foto) cartoes.push({ nome: k + ".foto", dados: c.foto });
     });
 
-    conferir("as três conexões respondem", cartoes.length >= 3, true);
+    conferir("as conexões Joom respondem", cartoes.length >= 2, true);
 
     cartoes.forEach(function (cart) {
       var c = cart.dados;
@@ -347,8 +352,8 @@ function esperarSubir(tentativas) {
        JoomPro, o conserto é um BOTÃO.
 
        Menos numa cópia sem `npm install`, e essa ressalva não é conveniência do
-       teste: a regra 8 abre a exceção com todas as letras, porque o botão
-       chamaria um script que estoura no primeiro require. Foi o que aconteceu
+       teste: o botão chamaria um script que estoura no primeiro require;
+       a tela orienta concluir a instalação pelo atalho. Foi o que aconteceu
        em 27/08, num worktree sem dependências — o cartão exibiu um
        MODULE_NOT_FOUND com pilha do Node. */
     var temDeps = fs.existsSync(path.join(RAIZ, "node_modules"));
@@ -363,6 +368,11 @@ function esperarSubir(tentativas) {
     } else {
       console.log("  --   (esta máquina tem sessão da JoomPro; o caso do login roda em quem não tem)");
     }
+
+    /* o pedido de mentira mora na MINHA pasta; se outro processo tivesse pegado
+       a porta no meio, as respostas acima seriam do estado dele */
+    conferir("o servidor medido do começo ao fim foi o que esta trava subiu",
+      await servidor.aindaEhOMeu(), true);
   }
 
 
@@ -462,7 +472,7 @@ function esperarSubir(tentativas) {
     /naturalWidth/.test(appSrc) &&
     /img\.onerror/.test(appSrc), true);
 
-  try { servidor.kill(); } catch (e) {}
+  if (servidor) servidor.encerrar();
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
 
   console.log("");

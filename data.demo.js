@@ -16,11 +16,11 @@ window.JOOM_DATA = {
   "atualizadoEm": "13/08/2026",
   "semCusto": 2,
   "ocultadosSemMargem": 3,
-  "ocultadosPoucaVisita": 5,
+  "ocultadosPoucaVisita": 0,
   "ocultadosVisaoReprovou": 1,
   "rateio": null,
   "semAfiliacao": false,
-  "demandaMedida": true,
+  "demandaMedida": false,
   "destaquesNaoConferidos": 1,
   "minVisitasDia": 5,
   "abaixoDaDemanda": [],
@@ -40,35 +40,37 @@ window.JOOM_DATA = {
         "precoLider": 129.9,
         "comissaoPct": 14,
         "comissaoTipo": "clássico",
-        "visitas30d": 2100,
-        "visitasTotal": 8400,
-        "indice": 74,
+        "visitas30d": null,
+        "visitasTotal": null,
+        "indice": null,
         "referencias": [],
         "demanda": {
           "anuncios": 3,
           "janelaDias": 30,
           "inicio": "2026-07-14",
-          "visitasPorDia": 70,
-          "visitasJanela": 2100,
-          "avaliacoesTotal": 218,
-          "avaliacoesMedia": 4.6,
-          "estrelas": {
-            "1": 4,
-            "2": 7,
-            "3": 15,
-            "4": 61,
-            "5": 131
+          "visitasPorDia": [],
+          "visitasJanela": null,
+          "avaliacoesTotal": null,
+          "avaliacoesMedia": null,
+          "estrelas": {},
+          "avaliacoesPorMes": [],
+          "aprovacao": "pendente",
+          "visitasEstado": {
+            "estado": "indisponivel",
+            "motivo": "403",
+            "fonte": "mercado_livre",
+            "valor": null,
+            "pedido": "DEMONSTRACAO",
+            "quando": "2026-10-16T00:00:00Z"
           },
-          "avaliacoesPorMes": [
-            {
-              "mes": "2026-06",
-              "n": 87
-            },
-            {
-              "mes": "2026-07",
-              "n": 131
-            }
-          ]
+          "avaliacoesEstado": {
+            "estado": "indisponivel",
+            "motivo": "403",
+            "fonte": "mercado_livre",
+            "valor": null,
+            "pedido": "DEMONSTRACAO",
+            "quando": "2026-10-16T00:00:00Z"
+          }
         }
       },
       "custo": {
@@ -141,35 +143,37 @@ window.JOOM_DATA = {
         "precoLider": 89,
         "comissaoPct": 19,
         "comissaoTipo": "clássico",
-        "visitas30d": 640,
-        "visitasTotal": 2560,
-        "indice": 41,
+        "visitas30d": null,
+        "visitasTotal": null,
+        "indice": null,
         "referencias": [],
         "demanda": {
           "anuncios": 1,
           "janelaDias": 30,
           "inicio": "2026-07-14",
-          "visitasPorDia": 21,
-          "visitasJanela": 640,
-          "avaliacoesTotal": 37,
-          "avaliacoesMedia": 4.1,
-          "estrelas": {
-            "1": 1,
-            "2": 1,
-            "3": 3,
-            "4": 10,
-            "5": 22
+          "visitasPorDia": [],
+          "visitasJanela": null,
+          "avaliacoesTotal": null,
+          "avaliacoesMedia": null,
+          "estrelas": {},
+          "avaliacoesPorMes": [],
+          "aprovacao": "pendente",
+          "visitasEstado": {
+            "estado": "indisponivel",
+            "motivo": "403",
+            "fonte": "mercado_livre",
+            "valor": null,
+            "pedido": "DEMONSTRACAO",
+            "quando": "2026-10-16T00:00:00Z"
           },
-          "avaliacoesPorMes": [
-            {
-              "mes": "2026-06",
-              "n": 15
-            },
-            {
-              "mes": "2026-07",
-              "n": 22
-            }
-          ]
+          "avaliacoesEstado": {
+            "estado": "indisponivel",
+            "motivo": "403",
+            "fonte": "mercado_livre",
+            "valor": null,
+            "pedido": "DEMONSTRACAO",
+            "quando": "2026-10-16T00:00:00Z"
+          }
         }
       },
       "custo": {
@@ -220,35 +224,37 @@ window.JOOM_DATA = {
         "precoLider": 47.5,
         "comissaoPct": 14,
         "comissaoTipo": "clássico",
-        "visitas30d": 380,
-        "visitasTotal": 1520,
-        "indice": 33,
+        "visitas30d": null,
+        "visitasTotal": null,
+        "indice": null,
         "referencias": [],
         "demanda": {
           "anuncios": 2,
           "janelaDias": 30,
           "inicio": "2026-07-14",
-          "visitasPorDia": 13,
-          "visitasJanela": 380,
-          "avaliacoesTotal": 12,
-          "avaliacoesMedia": 4.8,
-          "estrelas": {
-            "1": 0,
-            "2": 0,
-            "3": 1,
-            "4": 3,
-            "5": 7
+          "visitasPorDia": [],
+          "visitasJanela": null,
+          "avaliacoesTotal": null,
+          "avaliacoesMedia": null,
+          "estrelas": {},
+          "avaliacoesPorMes": [],
+          "aprovacao": "pendente",
+          "visitasEstado": {
+            "estado": "indisponivel",
+            "motivo": "403",
+            "fonte": "mercado_livre",
+            "valor": null,
+            "pedido": "DEMONSTRACAO",
+            "quando": "2026-10-16T00:00:00Z"
           },
-          "avaliacoesPorMes": [
-            {
-              "mes": "2026-06",
-              "n": 5
-            },
-            {
-              "mes": "2026-07",
-              "n": 7
-            }
-          ]
+          "avaliacoesEstado": {
+            "estado": "indisponivel",
+            "motivo": "403",
+            "fonte": "mercado_livre",
+            "valor": null,
+            "pedido": "DEMONSTRACAO",
+            "quando": "2026-10-16T00:00:00Z"
+          }
         }
       },
       "custo": {

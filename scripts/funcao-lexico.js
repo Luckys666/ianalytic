@@ -242,6 +242,54 @@ function montagemDe(texto) {
   return melhor ? melhor.chave : null;
 }
 
+/* ── O DISCO QUE CORTA × O DISCO QUE LIXA ──
+   A busca por imagem de um disco de corte devolve tudo que é redondo e preso
+   numa esmerilhadeira: lixa flap, disco de polimento, lixa de veludo com
+   velcro. Mesma forma, mesma máquina, outra FUNÇÃO — e mais barato. Medido na
+   busca real "disco de corte" (01/10/2026): um "Disco de Lixa de Veludo
+   Vermelho com Flocos" saía "exato" para um kit de 50 discos de corte (a
+   família ferramenta_rotativa casa a ferramenta E os acessórios dela), e virou
+   o destaque a R$ 0,27.
+
+   É a mesma regra do material e da montagem: DECLARADO DOS DOIS LADOS E
+   DIFERENTE = outro produto. O anúncio declara que corta; o candidato declara,
+   na abertura do título, que lixa ou pole — e não diz "corte" em lugar
+   nenhum. Os dois lados têm de declarar, e por isso ela é estreita:
+     - o anúncio tem de ABRIR com a peça (disco, lâmina, serra): numa
+       "Esmerilhadeira ... Com 2 Discos De Corte" o produto é a máquina, e a
+       esmerilhadeira "exato" do fornecedor tem de continuar exato;
+     - o anúncio não pode ele mesmo ser de lixa ou polimento;
+     - o candidato que cita "corte" em qualquer ponto fica de fora: "Discos de
+       Corte para Exportação, Discos de Polimento" é o produto certo.
+   Uma versão larga ("lixa sem corte", sem olhar a abertura) foi medida antes
+   sobre os 2.100 candidatos da busca e cortava a esmerilhadeira — descartada.
+   Esta pega 17 que hoje passam como exato/variação, todos lixa ou polimento.
+
+   Clips de mola e "acessórios de almofada" para um disco não entram aqui: o
+   título deles não tem palavra nenhuma do anúncio e já sai "indefinido". O que
+   impede esses de virar destaque é a ordem do escolhas-da-funcao.js, não o
+   léxico — palavra de acessório não é lista que se feche. */
+var ACAO_CORTE = /\bcort(e|es|ar|a|ador|adora)\b/;
+var ACAO_ABRASIVA = /\blixas?\b|\blixar\b|\blixamento\b|\bpolimento\b|\bpolir\b|\bflocad|\bflocos\b|\bflocagem\b|\bvelcro\b|\bfeltro\b|\bflap\b/;
+var PECA_DE_CORTE = /\bdiscos?\b|\blaminas?\b|\bserras?\b/;
+
+function aberturaDe(texto, n) {
+  return normalizarLeve(texto).split(/\s+/).slice(0, n).join(" ");
+}
+
+/* o anúncio É um disco/lâmina/serra (abre com a peça), corta, e não lixa */
+function discoQueCorta(alvo) {
+  var t = normalizarLeve(alvo);
+  return PECA_DE_CORTE.test(aberturaDe(alvo, 5)) && ACAO_CORTE.test(t) && !ACAO_ABRASIVA.test(t);
+}
+
+/* o candidato abre dizendo que lixa ou pole, e não corta em lugar nenhum.
+   Seis palavras, e não as quatro da montagem: o título traduzido abre com
+   "Direto da fábrica 75/80 lixa de flocagem", e a lixa está na quinta. */
+function abreComoAbrasivo(titulo) {
+  return ACAO_ABRASIVA.test(aberturaDe(titulo, 6)) && !ACAO_CORTE.test(normalizarLeve(titulo));
+}
+
 function extrairSpecs(texto) {
   var t = normalizarLeve(texto);
   var specs = {};
@@ -320,6 +368,10 @@ function classificar(alvo, titulo) {
      nada, e quem julga a foto vem depois. */
   var monA = montagemDe(alvo), monC = montagemDe(titulo);
   if (monA && monC && monA !== monC) return "lixo";
+
+  /* O DISCO QUE CORTA × O QUE LIXA: mesma regra, outra dimensão — ver
+     discoQueCorta/abreComoAbrasivo acima. */
+  if (discoQueCorta(alvo) && abreComoAbrasivo(titulo)) return "lixo";
 
   /* sem lixo: familia funcional OU sobreposicao ALTA (bigrama tecnico) = exato;
      sobreposicao media (2 palavras) = variacao; nada = indefinido (LLM). */

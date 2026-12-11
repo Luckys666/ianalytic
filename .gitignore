@@ -5,7 +5,7 @@
 #  de dados/, e dados/ inteiro é ignorado. Isso troca uma regra que as pessoas
 #  precisam lembrar ("não commite a saída da esteira") por uma que o git aplica
 #  sozinho. Se você criou um arquivo gerado fora de dados/, o lugar está errado
-#  — veja a seção "Onde cada arquivo nasce" no CLAUDE.md.
+#  — veja a seção "Onde cada arquivo nasce" no AGENTS.md.
 # ============================================================
 
 # dependências
@@ -45,6 +45,24 @@ data.js
 # arquivo de quem roda fica de fora, o de referência fica dentro.
 config/regras.json
 
+# O MESMO PAR para a memória de custos e o peso de cada produto (01/10/2026).
+# A aba Memória de custos grava o custos.json; o seletor de peso do
+# card grava o pesos.json. Versionados, quem descompactava a
+# release nova por cima perdia o imposto e os pesos que tinha informado — a
+# margem seguinte saía com o imposto de fábrica, sem erro nenhum. O que fica
+# no git é o config/custos.padrao.json e o config/pesos.padrao.json, e quem
+# lê os dois é o nucleo/custos.js.
+config/custos.json
+config/pesos.json
+
+# E o irmão que ficou para trás: os limiares e pesos do Pulse Index. Ninguém
+# grava nele por código — o cliente ajusta à mão —, e a release descompactada
+# por cima devolvia o limiar ao de fábrica do mesmo jeito. Desde então TODO
+# arquivo de config/ é um par (.padrao.json no git, o de quem opera fora), e o
+# caminho é montado só no nucleo/config.js.
+config/pre-analise.json
+config/comissoes-ml.json
+
 # ─────────── tudo que a esteira gera
 # (fila, resultados, calculado, detalhes, pedidos, pre-analise, relatorio-final,
 #  o log do rodízio de parceria e o banco de buscas do cliente)
@@ -80,3 +98,5 @@ conferencia-*.png
 # ─────────── sistema
 .DS_Store
 Thumbs.db
+# Pacotes de distribuição locais (Node e Chromium incluídos).
+dist/
