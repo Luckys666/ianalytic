@@ -4,7 +4,7 @@
 
 O **IAnalytic-Setup.exe** está nos arquivos da última versão, na página de downloads. Enquanto o repositório for privado, o download exige acesso a ele.
 
-No Windows, abra a [página de downloads](https://github.com/Luckys666/ianalytic/releases/latest)
+No Windows, abra a [página de downloads](https://github.com/lucassertori/ianalytic/releases/latest)
 e baixe **IAnalytic-Setup.exe**. Abra o arquivo, siga a instalação e use o
 atalho **IAnalytic** na Área de Trabalho ou no Menu Iniciar.
 
@@ -84,7 +84,7 @@ Se você tem o [Claude Code](https://claude.com/claude-code) instalado, não
 precisa saber nenhum comando deste README. Clone, abra e peça:
 
 ```bash
-git clone https://github.com/Luckys666/ianalytic.git
+git clone https://github.com/lucassertori/ianalytic.git
 cd ianalytic
 claude
 ```
@@ -110,7 +110,7 @@ mesmos.
 
 ### Sem o Claude Code: dois cliques
 
-Baixe o `.zip` da [última release](https://github.com/Luckys666/ianalytic/releases/latest) e extraia. Clique
+Baixe o `.zip` da [última release](https://github.com/lucassertori/ianalytic/releases/latest) e extraia. Clique
 duas vezes em **`IAnalytic.cmd`** (Windows) ou **`IAnalytic.command`** (Mac e
 Linux). Na primeira vez ele instala o que falta, sobe o painel e abre o
 navegador sozinho; nas seguintes, só abre. Se o Node não estiver instalado, ele
@@ -317,7 +317,7 @@ Para procurar por foto, conecte a Joom Pulse pela aba Conexões. Uma falha de ac
 
 ## Windows: pacote completo
 
-[Baixe o instalador na última release](https://github.com/Luckys666/ianalytic/releases/latest):
+[Baixe o instalador na última release](https://github.com/lucassertori/ianalytic/releases/latest):
 escolha `IAnalytic-Setup.exe` e clique duas vezes no arquivo baixado.
 Enquanto o repositório for privado, o download exige acesso a ele.
 
