@@ -33,7 +33,7 @@ Quer entender o que acontece por dentro, ou ajustar os cortes da busca?
 
 O **IAnalytic-Setup.exe** está nos arquivos da última versão, na página de downloads. Enquanto o repositório for privado, o download exige acesso a ele.
 
-No Windows, [baixe o instalador](https://github.com/Luckys666/ianalytic/releases/latest)
+No Windows, [baixe o instalador](https://github.com/lucassertori/ianalytic/releases/latest)
 **IAnalytic-Setup.exe**, abra o arquivo e siga a instalação. Depois, abra o
 atalho **IAnalytic** na Área de Trabalho ou no Menu Iniciar. Os programas
 necessários para abrir o painel já vêm incluídos.
@@ -204,7 +204,7 @@ Para procurar por foto, conecte a Joom Pulse pela aba Conexões. Uma falha de ac
 
 ## Windows: pacote completo
 
-[Baixe o instalador na última release](https://github.com/Luckys666/ianalytic/releases/latest):
+[Baixe o instalador na última release](https://github.com/lucassertori/ianalytic/releases/latest):
 escolha `IAnalytic-Setup.exe` e clique duas vezes no arquivo baixado.
 Enquanto o repositório for privado, o download exige acesso a ele.
 
